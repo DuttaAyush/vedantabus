@@ -509,9 +509,21 @@ export default function CustomerProfilePage() {
                       ? `Hey, ${userProfile.name}`
                       : 'Hey Traveller'}
                   </h1>
-                  <span className="px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950 font-extrabold text-[11px] border border-amber-300 shadow-sm flex items-center gap-1 whitespace-nowrap">
-                    ⭐ VIP Club Member
-                  </span>
+                  {userProfile?.isVip || (upcomingTrips.length + pastTrips.length >= 5) ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950 font-extrabold text-[11px] border border-amber-300 shadow-sm flex items-center gap-1 whitespace-nowrap">
+                      ⭐ VIP Club Member
+                    </span>
+                  ) : (upcomingTrips.length + pastTrips.length >= 1) ? (
+                    <span className="px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-900 font-extrabold text-[11px] border border-sky-300 shadow-sm flex items-center gap-1.5 whitespace-nowrap">
+                      <span className="material-symbols-outlined text-[13px] text-sky-700">explore</span>
+                      <span>Frequent Voyager</span>
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-extrabold text-[11px] border border-emerald-300 shadow-sm flex items-center gap-1 whitespace-nowrap">
+                      <span className="material-symbols-outlined text-[13px] text-emerald-700">verified</span>
+                      <span>Verified Traveller</span>
+                    </span>
+                  )}
                 </div>
 
                 <p className="text-xs font-semibold text-slate-700">
@@ -654,18 +666,18 @@ export default function CustomerProfilePage() {
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                   <Link
-                    href="/search"
+                    href="/"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-scarlet text-white font-bold text-xs shadow-md shadow-red-600/20 hover:bg-brand-hover transition-all"
                   >
                     <span className="material-symbols-outlined text-[16px]">directions_bus</span>
-                    <span>Search Bus Routes</span>
+                    <span>Book Bus Tickets</span>
                   </Link>
                   <Link
-                    href="/spiritual"
+                    href="/packages"
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-xs shadow-md hover:bg-slate-800 transition-all"
                   >
-                    <span className="material-symbols-outlined text-[16px]">temple_hindu</span>
-                    <span>Explore Devsthan Yatras</span>
+                    <span className="material-symbols-outlined text-[16px]">luggage</span>
+                    <span>Browse Tour Packages</span>
                   </Link>
                 </div>
               </div>
