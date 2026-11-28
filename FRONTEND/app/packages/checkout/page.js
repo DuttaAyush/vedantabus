@@ -35,8 +35,8 @@ function PackageCheckoutContent() {
   const [includeTravelInsurance, setIncludeTravelInsurance] = useState(true);
   const [includeAirportTransfer, setIncludeAirportTransfer] = useState(true);
 
-  const [contactEmail, setContactEmail] = useState('rajesh.patel@gmail.com');
-  const [contactPhone, setContactPhone] = useState('+91-8208024895');
+  const [contactEmail, setContactEmail] = useState('');
+  const [contactPhone, setContactPhone] = useState('');
   const [whatsappSync, setWhatsappSync] = useState(true);
 
   const [travelers, setTravelers] = useState([
@@ -567,7 +567,7 @@ function PackageCheckoutContent() {
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-scarlet outline-none transition-all"
-                  placeholder="+91-8208024895"
+                  placeholder="e.g. 98765 43210"
                 />
               </div>
             </div>

@@ -214,7 +214,7 @@ export default function CustomerProfilePage() {
           totalFare: Number(b.totalAmount || 850),
           status: b.status || 'Confirmed',
           driverName: 'Assigned Driver',
-          driverPhone: '+91-8208024895',
+          driverPhone: 'Shared on departure',
           currentLocation: 'Terminal Bay (Scheduled)',
           speed: '0 km/h',
           nextStop: 'Departure Scheduled',
@@ -515,7 +515,13 @@ export default function CustomerProfilePage() {
                 </div>
 
                 <p className="text-xs font-semibold text-slate-700">
-                  {userProfile?.email || 'traveller@VedantaBus.in'} <span className="mx-1 font-normal text-slate-400">|</span> {userProfile?.phone || '+91-8208024895'}
+                  {userProfile?.email || 'traveller@vedantabus.in'}
+                  {userProfile?.phone && (
+                    <>
+                      <span className="mx-1 font-normal text-slate-400">|</span>
+                      <span>{userProfile.phone}</span>
+                    </>
+                  )}
                 </p>
 
                 <div className="flex items-center gap-1 text-[11px] font-bold text-emerald-700 pt-0.5">
@@ -1011,9 +1017,9 @@ export default function CustomerProfilePage() {
                           <span className="material-symbols-outlined text-[16px]">person</span>
                         </div>
                         <span className="text-xs font-semibold text-slate-700">
-                          Driver: <strong className="text-slate-900">{trip.driverName || 'Sunil Sharma'}</strong>
+                          Driver: <strong className="text-slate-900">{trip.driverName || 'Assigned Fleet Captain'}</strong>
                           <span className="text-slate-300 mx-1.5">|</span>
-                          <span className="text-slate-600">{trip.driverPhone || '+91-8208024895'}</span>
+                          <span className="text-slate-600">{trip.driverPhone || 'Shared on departure'}</span>
                         </span>
                       </div>
 
@@ -1595,7 +1601,7 @@ export default function CustomerProfilePage() {
                     required
                     value={accountFormData.phone}
                     onChange={(e) => setAccountFormData({ ...accountFormData, phone: e.target.value })}
-                    placeholder="+91-8208024895"
+                    placeholder="e.g. 98765 43210"
                     className="w-full bg-transparent outline-none border-none text-xs font-bold text-slate-800 placeholder:text-slate-400 p-0"
                   />
                 </div>

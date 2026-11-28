@@ -313,7 +313,7 @@ export default function Header() {
                     />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-white truncate">{currentUser.name || 'Traveler'}</p>
-                      <p className="text-[10px] text-slate-400 truncate">{currentUser.email || currentUser.phone || '+91-8208024895'}</p>
+                      <p className="text-[10px] text-slate-400 truncate">{currentUser.email || currentUser.phone || 'Verified Customer'}</p>
                     </div>
                   </div>
 
