@@ -182,7 +182,14 @@ function PackageCheckoutContent() {
 
   const updateTraveler = (index, field, value) => {
     const updated = [...travelers];
-    updated[index][field] = value;
+    if (field === 'age') {
+      const sanitized = value.replace(/\D/g, '').slice(0, 3);
+      if (sanitized === '' || Number(sanitized) <= 120) {
+        updated[index][field] = sanitized;
+      }
+    } else {
+      updated[index][field] = value;
+    }
     setTravelers(updated);
   };
 
@@ -562,13 +569,22 @@ function PackageCheckoutContent() {
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                   Mobile Number (WhatsApp)
                 </label>
-                <input
-                  type="tel"
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-scarlet outline-none transition-all"
-                  placeholder="e.g. 98765 43210"
-                />
+                <div className="flex items-center rounded-xl bg-slate-50 border border-slate-200 focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all">
+                  <span className="px-3.5 py-2.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-600 select-none">
+                    +91
+                  </span>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={contactPhone.replace(/^\+91/, '').trim()}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setContactPhone(digits);
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-transparent text-sm font-bold text-slate-900 outline-none"
+                    placeholder="98765 43210"
+                  />
+                </div>
               </div>
             </div>
 
@@ -648,8 +664,13 @@ function PackageCheckoutContent() {
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Age</label>
                     <input
                       type="number"
+                      min="1"
+                      max="110"
                       value={traveler.age}
                       onChange={(e) => updateTraveler(index, 'age', e.target.value)}
+                      onKeyDown={(e) => {
+                        if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
+                      }}
                       className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none"
                       placeholder="Age"
                     />

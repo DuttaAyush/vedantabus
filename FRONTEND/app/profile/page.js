@@ -1592,17 +1592,22 @@ export default function CustomerProfilePage() {
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
                   Mobile Number *
                 </label>
-                <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border border-slate-300 focus-within:border-brand-scarlet focus-within:ring-2 focus-within:ring-brand-scarlet/20 bg-white transition-all">
-                  <span className="material-symbols-outlined text-[18px] text-slate-700 shrink-0 select-none">
-                    call
+                <div className="flex items-center rounded-xl border border-slate-300 focus-within:border-brand-scarlet focus-within:ring-2 focus-within:ring-brand-scarlet/20 bg-white overflow-hidden transition-all">
+                  <span className="px-3 py-2.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-600 select-none flex items-center gap-1">
+                    <span className="material-symbols-outlined text-[15px] text-slate-500">call</span>
+                    <span>+91</span>
                   </span>
                   <input
-                    type="text"
+                    type="tel"
                     required
-                    value={accountFormData.phone}
-                    onChange={(e) => setAccountFormData({ ...accountFormData, phone: e.target.value })}
-                    placeholder="e.g. 98765 43210"
-                    className="w-full bg-transparent outline-none border-none text-xs font-bold text-slate-800 placeholder:text-slate-400 p-0"
+                    maxLength={10}
+                    value={(accountFormData.phone || '').replace(/^\+91/, '').trim()}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setAccountFormData({ ...accountFormData, phone: digits });
+                    }}
+                    placeholder="98765 43210"
+                    className="w-full bg-transparent outline-none border-none text-xs font-bold text-slate-800 placeholder:text-slate-400 px-3 py-2.5"
                   />
                 </div>
               </div>

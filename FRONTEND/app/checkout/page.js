@@ -184,7 +184,14 @@ export default function CheckoutPage() {
 
   const updatePassenger = (index, field, value) => {
     const updated = [...passengers];
-    updated[index][field] = value;
+    if (field === 'age') {
+      const sanitized = value.replace(/\D/g, '').slice(0, 3);
+      if (sanitized === '' || Number(sanitized) <= 120) {
+        updated[index][field] = sanitized;
+      }
+    } else {
+      updated[index][field] = value;
+    }
     setPassengers(updated);
   };
 
@@ -592,13 +599,22 @@ export default function CheckoutPage() {
 
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Mobile Number (WhatsApp)</label>
-                <input
-                  type="text"
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  className="w-full bg-slate-50 text-slate-900 rounded-xl px-3.5 py-2.5 border border-slate-200 text-xs font-bold focus:border-brand-scarlet outline-none"
-                  placeholder="e.g. 98765 43210"
-                />
+                <div className="flex items-center rounded-xl bg-slate-50 border border-slate-200 focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all">
+                  <span className="px-3.5 py-2.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-600 select-none">
+                    +91
+                  </span>
+                  <input
+                    type="tel"
+                    maxLength={10}
+                    value={contactPhone.replace(/^\+91/, '').trim()}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
+                      setContactPhone(digits);
+                    }}
+                    className="w-full bg-transparent text-slate-900 px-3.5 py-2.5 text-xs font-bold outline-none"
+                    placeholder="98765 43210"
+                  />
+                </div>
               </div>
             </div>
 
@@ -696,8 +712,13 @@ export default function CheckoutPage() {
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Age</label>
                       <input
                         type="number"
+                        min="1"
+                        max="110"
                         value={p.age}
                         onChange={(e) => updatePassenger(idx, 'age', e.target.value)}
+                        onKeyDown={(e) => {
+                          if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
+                        }}
                         placeholder="35"
                         className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold outline-none focus:border-brand-scarlet"
                       />
