@@ -12,7 +12,7 @@ export default function Navbar() {
   };
 
   return (
-    <nav className="hidden lg:flex items-center gap-3 xl:gap-5 2xl:gap-7 text-xs xl:text-[13px] 2xl:text-sm font-semibold text-white/90 tracking-wide">
+    <nav className="hidden xl:flex items-center gap-3.5 2xl:gap-7 text-xs xl:text-[13px] 2xl:text-sm font-semibold text-white/90 tracking-wide">
       {/* 1. Popular Routes */}
       <Link
         className="hover:text-white transition-colors duration-200 py-1 px-2 flex items-center gap-1 drop-shadow-sm whitespace-nowrap rounded-lg hover:bg-white/10"

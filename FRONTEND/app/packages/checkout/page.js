@@ -632,8 +632,8 @@ function PackageCheckoutContent() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                  <div className="md:col-span-6">
+                <div className="grid grid-cols-12 gap-3">
+                  <div className="col-span-12 sm:col-span-6">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Full Name (As per Govt ID)</label>
                     <input
                       type="text"
@@ -644,7 +644,7 @@ function PackageCheckoutContent() {
                     />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="col-span-6 sm:col-span-3">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Age</label>
                     <input
                       type="number"
@@ -655,7 +655,7 @@ function PackageCheckoutContent() {
                     />
                   </div>
 
-                  <div className="md:col-span-3">
+                  <div className="col-span-6 sm:col-span-3">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Gender</label>
                     <select
                       value={traveler.gender}

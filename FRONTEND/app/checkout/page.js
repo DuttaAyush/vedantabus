@@ -680,8 +680,8 @@ export default function CheckoutPage() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
-                    <div className="sm:col-span-6 space-y-1">
+                  <div className="grid grid-cols-12 gap-3 items-center">
+                    <div className="col-span-12 sm:col-span-6 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Full Name</label>
                       <input
                         type="text"
@@ -692,7 +692,7 @@ export default function CheckoutPage() {
                       />
                     </div>
 
-                    <div className="sm:col-span-3 space-y-1">
+                    <div className="col-span-6 sm:col-span-3 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Age</label>
                       <input
                         type="number"
@@ -703,7 +703,7 @@ export default function CheckoutPage() {
                       />
                     </div>
 
-                    <div className="sm:col-span-3 space-y-1">
+                    <div className="col-span-6 sm:col-span-3 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Gender</label>
                       <select
                         value={p.gender}

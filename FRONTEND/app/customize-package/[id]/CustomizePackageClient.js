@@ -194,9 +194,9 @@ export default function CustomizePackageClient({ params }) {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-extrabold text-slate-900">{tier.title}</h4>
-                      {hotelTier === tier.id && <span className="text-brand-scarlet font-bold text-xs">✓ Selected</span>}
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-extrabold text-slate-900 truncate">{tier.title}</h4>
+                      {hotelTier === tier.id && <span className="text-brand-scarlet font-bold text-[11px] shrink-0">✓ Selected</span>}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{tier.subtitle}</p>
                   </div>
@@ -231,9 +231,9 @@ export default function CustomizePackageClient({ params }) {
                   }`}
                 >
                   <div>
-                    <div className="flex items-center justify-between">
-                      <h4 className="text-xs font-extrabold text-slate-900">{t.title}</h4>
-                      {transportMode === t.id && <span className="text-brand-scarlet font-bold text-xs">✓ Selected</span>}
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-xs font-extrabold text-slate-900 truncate">{t.title}</h4>
+                      {transportMode === t.id && <span className="text-brand-scarlet font-bold text-[11px] shrink-0">✓ Selected</span>}
                     </div>
                     <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{t.desc}</p>
                   </div>
@@ -297,23 +297,25 @@ export default function CustomizePackageClient({ params }) {
                 <div
                   key={addon.id}
                   onClick={() => toggleAddon(addon.id)}
-                  className={`flex items-center justify-between p-4 rounded-2xl border-2 transition-all cursor-pointer ${
+                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-4 rounded-2xl border-2 transition-all cursor-pointer ${
                     addon.selected
                       ? 'bg-red-50/40 border-brand-scarlet shadow-sm'
                       : 'bg-slate-50 border-slate-200 hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
                     <input
                       type="checkbox"
                       checked={Boolean(addon.selected)}
                       onChange={() => toggleAddon(addon.id)}
                       onClick={(e) => e.stopPropagation()}
-                      className="w-4 h-4 rounded text-brand-scarlet focus:ring-brand-scarlet cursor-pointer"
+                      className="w-4 h-4 rounded text-brand-scarlet focus:ring-brand-scarlet cursor-pointer shrink-0"
                     />
-                    <span className="text-xs font-extrabold text-slate-900">{addon.label}</span>
+                    <span className="text-xs font-extrabold text-slate-900 leading-snug">{addon.label}</span>
                   </div>
-                  <span className="text-xs font-extrabold text-brand-scarlet">+₹{Number(addon.price || 0).toLocaleString('en-IN')} / person</span>
+                  <span className="text-xs font-extrabold text-brand-scarlet shrink-0 sm:text-right pl-7 sm:pl-0">
+                    +₹{Number(addon.price || 0).toLocaleString('en-IN')} / person
+                  </span>
                 </div>
               ))}
             </div>
