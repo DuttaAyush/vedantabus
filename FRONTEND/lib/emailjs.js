@@ -31,6 +31,7 @@ export async function sendOtpEmail(email, otp) {
             otp: otp,
             otp_code: otp,
             passcode: otp,
+            companymail: 'vedantagroupofcom@gmail.com',
             app_name: 'VedantaBus',
             company_name: 'VedantaBus Travels',
           },
