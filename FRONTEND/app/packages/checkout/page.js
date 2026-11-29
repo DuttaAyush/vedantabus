@@ -346,7 +346,7 @@ function PackageCheckoutContent() {
       </div>
 
       {/* MAIN CHECKOUT ARENA */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-24 lg:pb-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         
         {/* LEFT COLUMN: PACKAGE SUMMARY, TRAVELER DETAILS, OPTIONS, PAYMENT */}
         <div className="lg:col-span-8 space-y-6">
@@ -897,6 +897,34 @@ function PackageCheckoutContent() {
           </div>
         </div>
       </main>
+
+      {/* MOBILE STICKY BOTTOM ACTION BAR */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 lg:hidden p-3 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-2xl flex items-center justify-between">
+        <div>
+          <div className="text-[10px] uppercase font-bold tracking-wider text-slate-500">Total Payable</div>
+          <div className="text-lg font-black text-brand-scarlet">₹{grandTotal.toLocaleString('en-IN')}</div>
+        </div>
+        <button
+          type="button"
+          onClick={handlePayNow}
+          disabled={isProcessing}
+          className={`py-2.5 px-5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 ${
+            isProcessing ? 'opacity-70 cursor-not-allowed' : ''
+          }`}
+        >
+          {isProcessing ? (
+            <>
+              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+              <span>Confirming...</span>
+            </>
+          ) : (
+            <>
+              <span className="material-symbols-outlined text-[16px]">lock</span>
+              <span>PAY NOW</span>
+            </>
+          )}
+        </button>
+      </div>
 
       {/* CONFIRMATION SUCCESS MODAL */}
       {isSuccessModalOpen && (

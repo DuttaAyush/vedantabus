@@ -154,7 +154,7 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-base font-serif font-bold text-white tracking-wide">YATRA<span className="text-amber-400">BUS</span></span>
+                    <span className="text-base font-serif font-bold text-white tracking-wide">VEDANTA<span className="text-brand-scarlet font-black">BUS</span></span>
                     <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950">CONFIRMED</span>
                   </div>
                   <p className="text-xs text-slate-300 font-medium">{operator}</p>

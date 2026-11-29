@@ -201,7 +201,7 @@ export default function BusHero() {
 
         {/* ULTRA-TRANSPARENT GLASS SEARCH BAR CAPSULE */}
         <div ref={searchContainerRef} className="w-full max-w-[calc(100vw-1.5rem)] sm:max-w-6xl mx-auto relative z-30">
-          <div className="w-full max-w-[calc(100vw-1.5rem)] sm:max-w-full rounded-full p-1 sm:p-2 md:py-2 md:pl-4 md:pr-4 bg-white/[0.07] backdrop-blur-md border border-white/15 shadow-2xl relative">
+          <div className="w-full max-w-[calc(100vw-1.5rem)] sm:max-w-full rounded-3xl md:rounded-full p-2.5 sm:p-3 md:py-2 md:pl-4 md:pr-4 bg-slate-950/85 md:bg-white/[0.07] backdrop-blur-2xl md:backdrop-blur-md border border-white/20 md:border-white/15 shadow-2xl relative">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -216,8 +216,10 @@ export default function BusHero() {
                 });
                 router.push(`/search?${params.toString()}`);
               }}
-              className="flex flex-row items-center justify-between w-full"
+              className="flex flex-col md:flex-row items-stretch md:items-center justify-between w-full gap-2.5 md:gap-0"
             >
+              {/* ROUTE GROUP: FROM & TO */}
+              <div className="flex flex-col md:flex-row flex-1 md:items-center bg-white/[0.05] md:bg-transparent rounded-2xl md:rounded-none border border-white/10 md:border-none p-1 md:p-0 relative">
               {/* 1. FROM FIELD */}
               <div className="relative flex-1 min-w-0 px-1 sm:px-2 md:px-3 lg:px-4 py-1 sm:py-2 md:py-2.5 flex items-center gap-1 sm:gap-2 md:gap-3">
                 <span className="material-symbols-outlined text-amber-300 text-[15px] sm:text-[20px] md:text-[24px] shrink-0">
@@ -345,15 +347,15 @@ export default function BusHero() {
               </div>
 
               {/* CENTER DIVIDER LINE & SWAP ARROW */}
-              <div className="flex items-center justify-center relative shrink-0 w-5 sm:w-7 md:w-8 self-stretch">
-                <div className="h-4 sm:h-5 md:h-6 w-[1px] bg-white/20 pointer-events-none" />
+              <div className="flex items-center justify-center relative shrink-0 w-full md:w-8 py-1 md:py-0 self-stretch">
+                <div className="w-full h-[1px] md:w-[1px] md:h-6 bg-white/15 md:bg-white/20 pointer-events-none" />
                 <button
                   type="button"
                   onClick={handleSwap}
-                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full bg-slate-900/80 hover:bg-slate-800 border border-white/25 flex items-center justify-center text-amber-300 hover:text-amber-200 hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer z-10"
+                  className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 sm:w-7 sm:h-7 md:w-8 md:h-8 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-white/25 flex items-center justify-center text-amber-300 hover:text-amber-200 hover:scale-110 active:scale-95 transition-all shadow-md cursor-pointer z-10"
                   title="Swap From and To"
                 >
-                  <span className="material-symbols-outlined text-[11px] sm:text-[15px] md:text-[17px]">swap_horiz</span>
+                  <span className="material-symbols-outlined text-[14px] md:text-[17px] rotate-90 md:rotate-0 transition-transform">swap_horiz</span>
                 </button>
               </div>
 
@@ -496,51 +498,55 @@ export default function BusHero() {
                 )}
               </div>
 
-              {/* DIVIDER */}
-              <div className="h-4 sm:h-5 md:h-6 w-[1px] bg-white/20 shrink-0 mx-0.5 sm:mx-1" />
-
-              {/* 3. DATE OF JOURNEY FIELD */}
-              <div
-                className={`relative flex-1 min-w-0 px-1 sm:px-2 md:px-3 lg:px-4 py-1 sm:py-2 md:py-2.5 flex items-center gap-1 sm:gap-2 md:gap-3 cursor-pointer hover:bg-white/5 rounded-full transition-all ${
-                  isDatePickerOpen ? 'z-[9999]' : 'z-10'
-                }`}
-                onClick={() => {
-                  setIsDatePickerOpen(!isDatePickerOpen);
-                  setIsFromOpen(false);
-                  setIsToOpen(false);
-                  setIsPassengerOpen(false);
-                }}
-              >
-                <span className="material-symbols-outlined text-amber-300 text-[15px] sm:text-[20px] md:text-[24px] shrink-0">
-                  calendar_month
-                </span>
-                <div className="min-w-0 flex-1">
-                  <label className="block text-[8px] sm:text-[10px] md:text-xs font-semibold uppercase tracking-wider text-amber-300/90 cursor-pointer truncate">
-                    DATE OF JOURNEY
-                  </label>
-                  <div className="text-[11px] sm:text-sm md:text-base lg:text-lg font-medium text-white truncate leading-tight sm:leading-snug">
-                    <span className="hidden sm:inline">{selectedDate.mainText}</span>
-                    <span className="sm:hidden">{selectedDate.mainText.replace(/^(Today|Tomorrow),\s*/, '')}</span>
-                  </div>
-                </div>
-
-                <DatePickerPopover
-                  isOpen={isDatePickerOpen}
-                  onClose={() => setIsDatePickerOpen(false)}
-                  onSelectDate={handleDateSelect}
-                  selectedDate={selectedDate.mainText}
-                  themeColor="red"
-                  position="auto"
-                  defaultPosition="top"
-                />
               </div>
 
-              {/* DIVIDER */}
-              <div className="h-4 sm:h-5 md:h-6 w-[1px] bg-white/20 shrink-0 mx-0.5 sm:mx-1" />
+              {/* DIVIDER (DESKTOP ONLY) */}
+              <div className="hidden md:block h-6 w-[1px] bg-white/20 shrink-0 mx-1" />
 
-              {/* 4. PASSENGERS FIELD */}
-              <div
-                className="relative flex-1 min-w-0 px-1 sm:px-2 md:px-3 lg:px-4 py-1 sm:py-2 md:py-2.5 flex items-center gap-1 sm:gap-2 md:gap-3 cursor-pointer hover:bg-white/5 rounded-full transition-all select-none"
+              {/* DATE & PASSENGERS GROUP */}
+              <div className="grid grid-cols-2 md:contents gap-2 md:gap-0">
+                {/* 3. DATE OF JOURNEY FIELD */}
+                <div
+                  className={`relative flex-1 min-w-0 bg-white/[0.05] md:bg-transparent rounded-2xl md:rounded-full border border-white/10 md:border-none px-2.5 sm:px-3 md:px-3 lg:px-4 py-2 sm:py-2 md:py-2.5 flex items-center gap-2 sm:gap-2.5 md:gap-3 cursor-pointer hover:bg-white/10 transition-all ${
+                    isDatePickerOpen ? 'z-[9999]' : 'z-10'
+                  }`}
+                  onClick={() => {
+                    setIsDatePickerOpen(!isDatePickerOpen);
+                    setIsFromOpen(false);
+                    setIsToOpen(false);
+                    setIsPassengerOpen(false);
+                  }}
+                >
+                  <span className="material-symbols-outlined text-amber-300 text-[18px] sm:text-[20px] md:text-[24px] shrink-0">
+                    calendar_month
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <label className="block text-[9px] sm:text-[10px] md:text-xs font-semibold uppercase tracking-wider text-amber-300/90 cursor-pointer truncate">
+                      DATE OF JOURNEY
+                    </label>
+                    <div className="text-xs sm:text-sm md:text-base lg:text-lg font-bold text-white truncate leading-tight sm:leading-snug">
+                      <span className="hidden sm:inline">{selectedDate.mainText}</span>
+                      <span className="sm:hidden">{selectedDate.mainText.replace(/^(Today|Tomorrow),\s*/, '')}</span>
+                    </div>
+                  </div>
+
+                  <DatePickerPopover
+                    isOpen={isDatePickerOpen}
+                    onClose={() => setIsDatePickerOpen(false)}
+                    onSelectDate={handleDateSelect}
+                    selectedDate={selectedDate.mainText}
+                    themeColor="red"
+                    position="auto"
+                    defaultPosition="top"
+                  />
+                </div>
+
+                {/* DIVIDER (DESKTOP ONLY) */}
+                <div className="hidden md:block h-6 w-[1px] bg-white/20 shrink-0 mx-1" />
+
+                {/* 4. PASSENGERS FIELD */}
+                <div
+                  className="relative flex-1 min-w-0 bg-white/[0.05] md:bg-transparent rounded-2xl md:rounded-full border border-white/10 md:border-none px-2.5 sm:px-3 md:px-3 lg:px-4 py-2 sm:py-2 md:py-2.5 flex items-center gap-2 sm:gap-2.5 md:gap-3 cursor-pointer hover:bg-white/10 transition-all select-none"
                 onClick={() => {
                   setIsPassengerOpen(!isPassengerOpen);
                   setIsFromOpen(false);
@@ -619,15 +625,18 @@ export default function BusHero() {
                 )}
               </div>
 
+              </div>
+
               {/* 5. SEARCH BUTTON */}
-              <div className="shrink-0 flex-shrink-0 p-0.5 sm:p-1">
+              <div className="w-full md:w-auto shrink-0 flex-shrink-0 pt-1 md:pt-0 p-0 sm:p-0 md:p-1">
                 <button
                   type="submit"
                   aria-label="Search buses"
-                  className="w-8 h-8 sm:w-9 sm:h-9 md:w-auto md:px-7 md:py-3.5 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center md:gap-2 shadow-lg md:shadow-xl md:shadow-red-600/35 hover:scale-[1.03] active:scale-95 cursor-pointer shrink-0 flex-shrink-0"
+                  className="w-full md:w-auto h-11 sm:h-12 md:h-auto px-5 md:px-7 py-3 md:py-3.5 rounded-2xl md:rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-extrabold text-xs sm:text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 shadow-lg md:shadow-xl md:shadow-red-600/35 hover:scale-[1.02] active:scale-95 cursor-pointer shrink-0 flex-shrink-0"
                   title="Search buses"
                 >
-                  <span className="material-symbols-outlined text-[16px] sm:text-[18px] md:text-[20px]">search</span>
+                  <span className="material-symbols-outlined text-[18px] sm:text-[18px] md:text-[20px]">search</span>
+                  <span className="inline md:hidden">SEARCH BUSES</span>
                   <span className="hidden md:inline">SEARCH</span>
                 </button>
               </div>

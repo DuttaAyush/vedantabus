@@ -658,7 +658,7 @@ function CinemaSeatBookingContent() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>🚌 Lower Deck (18 Seats)</span>
+              <span>🚌 Lower Deck (18)</span>
               {selectedSeats.filter(s => s.deck === 'lower').length > 0 && (
                 <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
                   {selectedSeats.filter(s => s.deck === 'lower').length}
@@ -674,7 +674,7 @@ function CinemaSeatBookingContent() {
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <span>🛌 Upper Deck (18 Seats)</span>
+              <span>🛌 Upper Deck (18)</span>
               {selectedSeats.filter(s => s.deck === 'upper').length > 0 && (
                 <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] font-bold flex items-center justify-center">
                   {selectedSeats.filter(s => s.deck === 'upper').length}
