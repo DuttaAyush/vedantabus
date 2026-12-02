@@ -219,7 +219,7 @@ export default function BusHero() {
               className="flex flex-col md:flex-row items-stretch md:items-center justify-between w-full gap-2.5 md:gap-0"
             >
               {/* ROUTE GROUP: FROM & TO */}
-              <div className="flex flex-col md:flex-row flex-1 md:items-center bg-white/[0.05] md:bg-transparent rounded-2xl md:rounded-none border border-white/10 md:border-none p-1 md:p-0 relative">
+              <div className="flex flex-col md:contents bg-white/[0.05] rounded-2xl border border-white/10 p-1 relative">
               {/* 1. FROM FIELD */}
               <div className="relative flex-1 min-w-0 px-1 sm:px-2 md:px-3 lg:px-4 py-1 sm:py-2 md:py-2.5 flex items-center gap-1 sm:gap-2 md:gap-3">
                 <span className="material-symbols-outlined text-amber-300 text-[15px] sm:text-[20px] md:text-[24px] shrink-0">
@@ -561,9 +561,8 @@ export default function BusHero() {
                   <label className="block text-[8px] sm:text-[10px] md:text-xs font-semibold uppercase tracking-wider text-amber-300/90 truncate cursor-pointer">
                     PASSENGERS
                   </label>
-                  <div className="text-[11px] sm:text-sm md:text-base lg:text-lg font-medium text-white truncate leading-tight sm:leading-snug">
-                    <span className="hidden sm:inline">{passengers} {passengers === 1 ? 'Passenger (1 Seat)' : `Passengers (${passengers} Seats)`}</span>
-                    <span className="sm:hidden">{passengers} Pax</span>
+                  <div className="text-xs sm:text-sm md:text-base lg:text-lg font-medium text-white truncate leading-tight sm:leading-snug">
+                    {passengers} {passengers === 1 ? 'Passenger' : 'Passengers'}
                   </div>
                 </div>
 
