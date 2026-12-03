@@ -312,12 +312,12 @@ export default function DomesticPackages() {
                   </h3>
                   <p className="text-[10px] sm:text-xs text-slate-600 leading-snug sm:leading-relaxed mb-1.5 sm:mb-3 line-clamp-1 sm:line-clamp-2">{pkg.shortPlan}</p>
                 </div>
-                <div className="pt-2 sm:pt-3 border-t border-slate-100 flex items-center justify-between gap-1">
-                  <div>
+                <div className="pt-2 sm:pt-3 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                  <div className="min-w-0">
                     <span className="text-[8px] sm:text-[10px] text-slate-400 block font-medium">Package from</span>
                     <div className="flex items-baseline gap-0.5 sm:gap-1">
-                      <span className="text-sm sm:text-xl font-extrabold text-brand-scarlet">{pkg.price}</span>
-                      <span className="text-[9px] sm:text-[11px] text-slate-400">/person</span>
+                      <span className="text-xs sm:text-xl font-extrabold text-brand-scarlet">{pkg.price}</span>
+                      <span className="text-[8px] sm:text-[11px] text-slate-400 truncate">/person</span>
                     </div>
                   </div>
                   <button
@@ -328,7 +328,8 @@ export default function DomesticPackages() {
                     className="px-2.5 py-1 sm:px-4 sm:py-2 text-[10px] sm:text-xs rounded-lg sm:rounded-xl bg-slate-900 hover:bg-brand-scarlet text-white font-bold transition-colors shrink-0"
                     type="button"
                   >
-                    Explore Package
+                    <span className="sm:hidden">Explore</span>
+                    <span className="hidden sm:inline">Explore Package</span>
                   </button>
                 </div>
               </div>
