@@ -161,15 +161,20 @@ function CinemaSeatBookingContent() {
 
   // Helper to get status of a seat
   const getSeatStatus = (seat) => {
-    if (bookedSeatIds.includes(seat.id) || bookedSeatIds.includes(`BK_${seat.id}`)) {
-      return 'booked';
-    }
     const adminStatus = seatStatuses[seat.id];
     if (adminStatus === 'blocked') {
       return 'booked';
     }
+    if (bookedSeatIds.includes(seat.id) || bookedSeatIds.includes(`BK_${seat.id}`)) {
+      if (adminStatus === 'ladies') return 'sold_female';
+      if (adminStatus === 'male') return 'sold_male';
+      return 'booked';
+    }
     if (adminStatus === 'ladies') {
       return 'sold_female';
+    }
+    if (adminStatus === 'male') {
+      return 'sold_male';
     }
     return seat.defaultStatus || 'available';
   };
@@ -208,7 +213,6 @@ function CinemaSeatBookingContent() {
 
     // If adjacent seat is sold to a female passenger:
     if (adjacentStatus === 'sold_female') {
-      // If user has chosen Female gender preference or booking 2+ seats where one will be female:
       if (travelerGenderPreference === 'female') {
         return { allowed: true };
       }
@@ -216,6 +220,17 @@ function CinemaSeatBookingContent() {
         allowed: false,
         reason: `Seat ${seat.name} is adjacent to a Female passenger (Seat ${adjacent.name}). Under RedBus safety policy, two unrelated male and female passengers cannot share an adjacent double berth. This seat is reserved for female travelers only.`,
         adjacentSeat: adjacent,
+        requiredGender: 'female',
+      };
+    }
+
+    // If adjacent seat is sold to a male passenger and solo female tries to book it:
+    if (adjacentStatus === 'sold_male' && travelerGenderPreference === 'female') {
+      return {
+        allowed: false,
+        reason: `Seat ${seat.name} is adjacent to a Male passenger (Seat ${adjacent.name}). Under RedBus safety policy, an unrelated female and male passenger cannot share an adjacent double berth. Please choose a solo berth or an available double berth.`,
+        adjacentSeat: adjacent,
+        requiredGender: 'male',
       };
     }
 
@@ -321,6 +336,7 @@ function CinemaSeatBookingContent() {
       boardingPoint: boardingPoint,
       droppingPoint: droppingPoint,
       selectedSeats: customSeats.map(s => ({ id: s.id, name: s.name, price: s.price, isWindow: s.isWindow, deck: s.deck })),
+      genderPreference: travelerGenderPreference,
       baseFare: customSeats.reduce((acc, s) => acc + (s?.price || busInfo.price), 0),
       taxes: Math.round(customSeats.reduce((acc, s) => acc + (s?.price || busInfo.price), 0) * 0.05),
       totalAmount: Math.round(customSeats.reduce((acc, s) => acc + (s?.price || busInfo.price), 0) * 1.05),
@@ -360,6 +376,7 @@ function CinemaSeatBookingContent() {
     const selected = isSeatSelected(seat.id);
     const adjacent = getAdjacentSeat(seat);
     const adjacentIsSoldFemale = adjacent && getSeatStatus(adjacent) === 'sold_female';
+    const adjacentIsSoldMale = adjacent && getSeatStatus(adjacent) === 'sold_male';
 
     // 1. Selected State (Royal Blue Border & Person Icon)
     if (selected) {
@@ -422,21 +439,27 @@ function CinemaSeatBookingContent() {
         type="button"
         onClick={() => handleSeatClick(seat)}
         className="group flex flex-col items-center cursor-pointer transition-transform hover:-translate-y-0.5 active:scale-95 select-none"
-        title={`Seat ${seat.name} - ₹${getSeatPrice(seat)} ${adjacentIsSoldFemale ? '(Adjacent to Female)' : '(Available)'}`}
+        title={`Seat ${seat.name} - ₹${getSeatPrice(seat)} ${adjacentIsSoldFemale ? '(Adjacent to Female • Female Only)' : adjacentIsSoldMale ? '(Adjacent to Male • Male Only)' : '(Available)'}`}
       >
         <div className={`w-[48px] sm:w-[54px] h-[96px] sm:h-[106px] rounded-2xl bg-white border-2 ${
-          adjacentIsSoldFemale ? 'border-pink-400 hover:border-pink-500' : 'border-[#16A34A] hover:border-[#15803D]'
+          adjacentIsSoldFemale
+            ? 'border-pink-400 hover:border-pink-500'
+            : adjacentIsSoldMale
+            ? 'border-sky-400 hover:border-sky-500'
+            : 'border-[#16A34A] hover:border-[#15803D]'
         } flex flex-col items-center justify-between py-2 px-1 relative shadow-xs group-hover:shadow-md transition-all`}>
           
-          {/* Top empty space or Ladies Badge */}
+          {/* Top empty space or Ladies / Gents Adjacent Badge */}
           {adjacentIsSoldFemale ? (
             <span className="text-[9px] font-black text-pink-600 px-1 py-0.5 bg-pink-50 rounded">♀ Only</span>
+          ) : adjacentIsSoldMale ? (
+            <span className="text-[9px] font-black text-sky-700 px-1 py-0.5 bg-sky-50 rounded">♂ Only</span>
           ) : (
             <div className="h-4" />
           )}
 
           {/* Pillow Bar Indicator */}
-          <div className={`w-[30px] h-[6px] rounded-full ${adjacentIsSoldFemale ? 'bg-pink-200' : 'bg-[#BBF7D0]'}`}></div>
+          <div className={`w-[30px] h-[6px] rounded-full ${adjacentIsSoldFemale ? 'bg-pink-200' : adjacentIsSoldMale ? 'bg-sky-200' : 'bg-[#BBF7D0]'}`}></div>
         </div>
         <span className="text-[11px] font-black text-slate-900 mt-1 group-hover:text-emerald-700 transition-colors">
           ₹{getSeatPrice(seat)}
@@ -843,20 +866,37 @@ function CinemaSeatBookingContent() {
               >
                 Select Another Seat
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setTravelerGenderPreference('female');
-                  const seatToSelect = genderSafetyModal.seat;
-                  setGenderSafetyModal({ isOpen: false, seat: null, adjacentSeat: null, message: '' });
-                  if (seatToSelect) {
-                    handleSeatClick(seatToSelect);
-                  }
-                }}
-                className="px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold tracking-wide uppercase shadow-md shadow-pink-600/20 transition-all"
-              >
-                I am Female • Book Seat
-              </button>
+              {travelerGenderPreference === 'female' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTravelerGenderPreference('male');
+                    const seatToSelect = genderSafetyModal.seat;
+                    setGenderSafetyModal({ isOpen: false, seat: null, adjacentSeat: null, message: '' });
+                    if (seatToSelect) {
+                      handleSeatClick(seatToSelect);
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold tracking-wide uppercase shadow-md shadow-blue-600/20 transition-all"
+                >
+                  Book for Male Passenger
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTravelerGenderPreference('female');
+                    const seatToSelect = genderSafetyModal.seat;
+                    setGenderSafetyModal({ isOpen: false, seat: null, adjacentSeat: null, message: '' });
+                    if (seatToSelect) {
+                      handleSeatClick(seatToSelect);
+                    }
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 text-white text-xs font-bold tracking-wide uppercase shadow-md shadow-pink-600/20 transition-all"
+                >
+                  I am Female • Book Seat
+                </button>
+              )}
             </div>
           </div>
         </div>

@@ -64,7 +64,7 @@ export default function CheckoutPage() {
             seat: s.name || s.id,
             name: idx === 0 ? (u?.name || 'Primary Passenger') : '',
             age: idx === 0 ? '34' : '28',
-            gender: idx === 0 ? 'male' : 'female',
+            gender: parsed.genderPreference === 'female' ? 'female' : (idx === 0 ? 'male' : 'female'),
           }))
         );
 
@@ -214,7 +214,7 @@ export default function CheckoutPage() {
           tripId: bookingData?.tripId || null,
           busId: bookingData?.busId || bookingData?.bus?.id || null,
           date: bookingData?.date || new Date().toISOString(),
-          selectedSeats: passengers.map(p => ({ id: p.seat, name: p.seat })),
+          selectedSeats: passengers.map(p => ({ id: p.seat, name: p.seat, gender: p.gender || 'male' })),
           totalAmount: grandTotal,
           lockHolderId: bookingData?.lockHolderId,
           userId: storedUser?.id || null,
@@ -506,73 +506,130 @@ export default function CheckoutPage() {
                 <span>⇄ Swipe to view coach layout</span>
               </div>
 
-              {/* Compact Horizontal Bus Frame */}
+              {/* Compact Horizontal Bus Frame (Lower & Upper Decks matching 36-Berth Sleeper) */}
               <div className="w-full overflow-x-auto pb-1 custom-scrollbar">
-                <div className="min-w-[660px] bg-slate-100/90 rounded-2xl border-2 border-slate-300 p-2.5 flex items-center gap-3">
-                  
-                  {/* Front / Driver Area */}
-                  <div className="w-14 flex-shrink-0 flex flex-col items-center justify-center border-r border-slate-300 pr-2">
-                    <div className="w-6 h-6 rounded-full border border-slate-700 flex items-center justify-center bg-white shadow-xs">
-                      <div className="w-1.5 h-1.5 rounded-full bg-slate-800"></div>
-                    </div>
-                    <span className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest mt-1">FRONT</span>
-                  </div>
-
-                  {/* 2 Horizontal Rows of Seats matching blueprint */}
-                  <div className="flex-1 flex flex-col gap-1.5">
-                    {/* Top Row: 1 to 10 */}
-                    <div className="flex justify-between items-center gap-1">
-                      {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(num => {
-                        const seatStr = String(num);
-                        const isSelected = passengers.some(p => String(p.seat).toUpperCase() === seatStr || String(p.seat).toUpperCase() === `L${seatStr}`);
-                        return (
-                          <div
-                            key={num}
-                            className={`flex-1 h-7 rounded-md flex items-center justify-center text-[10px] font-extrabold transition-all border ${
-                              isSelected
-                                ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-300 scale-105 z-10'
-                                : 'bg-white text-slate-400 border-slate-200'
-                            }`}
-                            title={`Seat ${num} ${isSelected ? '(Your Selected Seat)' : ''}`}
-                          >
-                            {isSelected ? `✓ ${num}` : num}
+                <div className="min-w-[660px] space-y-2">
+                  {[
+                    {
+                      label: 'LOWER DECK',
+                      topRows: [
+                        ['L2', 'L5', 'L8', 'L11', 'L14', 'L17'],
+                        ['L1', 'L4', 'L7', 'L10', 'L13', 'L16'],
+                      ],
+                      bottomRow: [null, 'L3', 'L6', 'L9', 'L12', 'L15'],
+                      extraRear: 'L18',
+                    },
+                    {
+                      label: 'UPPER DECK',
+                      topRows: [
+                        ['U3', 'U6', 'U9', 'U12', 'U15', 'U18'],
+                        ['U2', 'U5', 'U8', 'U11', 'U14', 'U17'],
+                      ],
+                      bottomRow: ['U1', 'U4', 'U7', 'U10', 'U13', 'U16'],
+                      extraRear: null,
+                    },
+                  ].map((deck) => (
+                    <div key={deck.label} className="bg-slate-100/90 rounded-2xl border-2 border-slate-300 p-2.5 flex items-center gap-3">
+                      {/* Front / Driver Area */}
+                      <div className="w-16 flex-shrink-0 flex flex-col items-center justify-center border-r border-slate-300 pr-2">
+                        {deck.label === 'LOWER DECK' ? (
+                          <div className="w-6 h-6 rounded-full border border-slate-700 flex items-center justify-center bg-white shadow-xs">
+                            <div className="w-1.5 h-1.5 rounded-full bg-slate-800"></div>
                           </div>
-                        );
-                      })}
-                    </div>
+                        ) : (
+                          <span className="material-symbols-outlined text-[18px] text-slate-600">bed</span>
+                        )}
+                        <span className="text-[8px] font-extrabold text-slate-600 uppercase tracking-wider mt-1 text-center leading-tight">
+                          {deck.label}
+                        </span>
+                      </div>
 
-                    {/* Aisle */}
-                    <div className="text-center text-[8px] font-extrabold text-slate-400 tracking-[0.4em] uppercase py-0.5">
-                      AISLE
-                    </div>
-
-                    {/* Bottom Row: 11 to 20 */}
-                    <div className="flex justify-between items-center gap-1">
-                      {[11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map(num => {
-                        const seatStr = String(num);
-                        const isSelected = passengers.some(p => String(p.seat).toUpperCase() === seatStr || String(p.seat).toUpperCase() === `L${seatStr}`);
-                        return (
-                          <div
-                            key={num}
-                            className={`flex-1 h-7 rounded-md flex items-center justify-center text-[10px] font-extrabold transition-all border ${
-                              isSelected
-                                ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-300 scale-105 z-10'
-                                : 'bg-white text-slate-400 border-slate-200'
-                            }`}
-                            title={`Seat ${num} ${isSelected ? '(Your Selected Seat)' : ''}`}
-                          >
-                            {isSelected ? `✓ ${num}` : num}
+                      {/* 2+1 Horizontal Sleeper Rows */}
+                      <div className="flex-1 flex flex-col gap-1">
+                        {deck.topRows.map((rowSeats, rIdx) => (
+                          <div key={rIdx} className="grid grid-cols-6 gap-1.5">
+                            {rowSeats.map((seatId) => {
+                              const isSelected = passengers.some((p) => String(p.seat).toUpperCase() === seatId);
+                              return (
+                                <div
+                                  key={seatId}
+                                  className={`h-7 rounded-md flex items-center justify-center text-[10px] font-extrabold transition-all border ${
+                                    isSelected
+                                      ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-300 scale-105 z-10'
+                                      : 'bg-white text-slate-400 border-slate-200'
+                                  }`}
+                                  title={`Seat ${seatId} ${isSelected ? '(Your Selected Seat)' : ''}`}
+                                >
+                                  {isSelected ? `✓ ${seatId}` : seatId}
+                                </div>
+                              );
+                            })}
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                        ))}
 
-                  {/* Rear Exit */}
-                  <div className="w-12 flex-shrink-0 flex flex-col items-center justify-center border-l border-slate-300 pl-2">
-                    <span className="material-symbols-outlined text-[16px] text-slate-400">door_open</span>
-                    <span className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest mt-0.5">EXIT</span>
-                  </div>
+                        {/* Aisle */}
+                        <div className="text-center text-[8px] font-extrabold text-slate-400 tracking-[0.4em] uppercase py-0.5">
+                          AISLE
+                        </div>
+
+                        {/* Single Window Row */}
+                        <div className="grid grid-cols-6 gap-1.5">
+                          {deck.bottomRow.map((seatId, idx) => {
+                            if (!seatId) {
+                              return (
+                                <div
+                                  key={`empty-${idx}`}
+                                  className="h-7 rounded-md bg-slate-200/50 border border-dashed border-slate-300 flex items-center justify-center text-[8px] font-bold text-slate-400"
+                                >
+                                  DRIVER
+                                </div>
+                              );
+                            }
+                            const isSelected = passengers.some((p) => String(p.seat).toUpperCase() === seatId);
+                            return (
+                              <div
+                                key={seatId}
+                                className={`h-7 rounded-md flex items-center justify-center text-[10px] font-extrabold transition-all border ${
+                                  isSelected
+                                    ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-300 scale-105 z-10'
+                                    : 'bg-white text-slate-400 border-slate-200'
+                                }`}
+                                title={`Seat ${seatId} ${isSelected ? '(Your Selected Seat)' : ''}`}
+                              >
+                                {isSelected ? `✓ ${seatId}` : seatId}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Rear Exit / L18 */}
+                      <div className="w-14 flex-shrink-0 flex flex-col items-center justify-center border-l border-slate-300 pl-2 gap-1">
+                        {deck.extraRear ? (
+                          (() => {
+                            const isSelected = passengers.some((p) => String(p.seat).toUpperCase() === deck.extraRear);
+                            return (
+                              <div
+                                className={`w-full h-7 rounded-md flex items-center justify-center text-[10px] font-extrabold transition-all border ${
+                                  isSelected
+                                    ? 'bg-emerald-500 text-white border-emerald-600 shadow-sm ring-2 ring-emerald-300 scale-105 z-10'
+                                    : 'bg-white text-slate-400 border-slate-200'
+                                }`}
+                                title={`Seat ${deck.extraRear} ${isSelected ? '(Your Selected Seat)' : ''}`}
+                              >
+                                {isSelected ? `✓ ${deck.extraRear}` : deck.extraRear}
+                              </div>
+                            );
+                          })()
+                        ) : (
+                          <>
+                            <span className="material-symbols-outlined text-[16px] text-slate-400">door_open</span>
+                            <span className="text-[8px] font-extrabold text-slate-500 uppercase tracking-widest mt-0.5">EXIT</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
