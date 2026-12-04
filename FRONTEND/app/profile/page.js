@@ -115,8 +115,10 @@ export default function CustomerProfilePage() {
         if (!isNaN(d.getTime()) && d.getTime() < Date.now()) return true;
       }
       if (t.date && typeof t.date === 'string') {
-        const d = new Date(t.date);
-        if (!isNaN(d.getTime()) && d.getTime() < Date.now()) return true;
+        const cleaned = t.date.replace(/^(Today|Tomorrow),\s*/i, '').trim();
+        const withYear = /\d{4}/.test(cleaned) ? cleaned : `${cleaned} ${new Date().getFullYear()}`;
+        const d = new Date(withYear);
+        if (!isNaN(d.getTime()) && d.getFullYear() > 2020 && d.getTime() < Date.now()) return true;
       }
       return false;
     };

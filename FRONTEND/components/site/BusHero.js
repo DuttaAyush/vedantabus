@@ -17,9 +17,18 @@ export default function BusHero() {
   const [isToOpen, setIsToOpen] = useState(false);
   const [isPassengerOpen, setIsPassengerOpen] = useState(false);
   const [passengers, setPassengers] = useState(2);
-  const [selectedDate, setSelectedDate] = useState({
-    mainText: 'Tomorrow, 24 Oct',
-    subText: 'Thursday',
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const now = new Date();
+    const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+    const istTomorrow = new Date(utcMs + 330 * 60000);
+    istTomorrow.setDate(istTomorrow.getDate() + 1);
+    const dayNum = istTomorrow.getDate();
+    const monthShort = istTomorrow.toLocaleDateString('en-US', { month: 'short' });
+    const fullDay = istTomorrow.toLocaleDateString('en-US', { weekday: 'long' });
+    return {
+      mainText: `Tomorrow, ${dayNum} ${monthShort} ${istTomorrow.getFullYear()}`,
+      subText: fullDay,
+    };
   });
   const [fromCity, setFromCity] = useState('Nagpur');
   const [toCity, setToCity] = useState('Pune');

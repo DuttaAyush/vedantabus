@@ -139,7 +139,7 @@ export default function DatePickerPopover({
     else if (isTomorrow) labelPrefix = 'Tomorrow, ';
 
     return {
-      mainText: `${labelPrefix}${dayNum} ${monthShort}`,
+      mainText: `${labelPrefix}${dayNum} ${monthShort} ${d.getFullYear()}`,
       subText: fullDayName,
       rawDate: d
     };
