@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { adminFetch } from "@/lib/api";
-import { sendOtpEmail } from "@/lib/emailjs";
 
 // Only this exact email (or a backend-returned role===SUPER_ADMIN) gets super admin access.
 // All other admin accounts get the ADMIN role.
@@ -13,11 +12,10 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [loginMethod, setLoginMethod] = useState("password");
+  const [otp, setOtp] = useState("");
+  const [step, setStep] = useState("credentials"); // "credentials" | "otp"
   const [otpSentMessage, setOtpSentMessage] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
-  const lastOtpSentRef = useRef(0);
-  const lastOtpEmailRef = useRef("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,67 +29,56 @@ export default function LoginPage() {
     return () => clearInterval(interval);
   }, [otpCooldown]);
 
-  const handleSendAdminOtp = async () => {
-    if (!email.trim()) {
-      setError("Please enter your admin email first.");
-      return;
-    }
+  const requestAdminOtp = async () => {
     const cleanEmail = email.trim().toLowerCase();
-    const now = Date.now();
-    if (now - lastOtpSentRef.current < 20000 && lastOtpEmailRef.current === cleanEmail) {
-      setOtpSentMessage("OTP sent successfully");
+    if (!cleanEmail || !password) {
+      setError("Please enter your admin email and password.");
       return;
     }
-    if (otpCooldown > 0) return;
 
+    setLoading(true);
     setError("");
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-
     try {
-      // 1. Dispatch via EmailJS (if configured)
-      await sendOtpEmail(cleanEmail, generatedOtp);
-
-      // 2. Store on backend for server-side verification
-      await adminFetch("/api/auth/send-otp", {
+      const res = await adminFetch("/api/auth/admin/request-otp", {
         method: "POST",
-        body: JSON.stringify({ email: cleanEmail, otp: generatedOtp }),
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
-    } catch {}
+      const data = await res.json();
 
-    setOtpCooldown(20);
-    lastOtpSentRef.current = Date.now();
-    lastOtpEmailRef.current = cleanEmail;
-    setOtpSentMessage("OTP sent successfully");
-  };
-
-  const handleSwitchToOtp = () => {
-    setLoginMethod("otp");
-    setPassword("");
-    setError("");
-
-    const cleanEmail = email.trim().toLowerCase();
-    const now = Date.now();
-    if (now - lastOtpSentRef.current < 20000 && lastOtpEmailRef.current === cleanEmail && cleanEmail) {
-      setOtpSentMessage("OTP sent successfully");
-      return;
-    }
-
-    if (cleanEmail) {
-      handleSendAdminOtp();
-    } else {
-      setOtpSentMessage("");
+      if (res.ok && data.success) {
+        setStep("otp");
+        setOtpCooldown(20);
+        setOtpSentMessage("OTP sent successfully (check backend logs)");
+      } else {
+        setError(data.message || "Invalid credentials. Please check your email and password.");
+      }
+    } catch {
+      setError("Could not reach the server. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
     }
   };
 
   const handleSubmit = async (e) => {
     if (e) e.preventDefault();
+    if (step === "credentials") {
+      await requestAdminOtp();
+      return;
+    }
+
+    const cleanEmail = email.trim().toLowerCase();
+    if (!otp.trim() || otp.trim().length !== 6) {
+      setError("Please enter the 6-digit OTP.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      const res = await adminFetch("/api/auth/login", {
+      const res = await adminFetch("/api/auth/admin/verify-otp", {
         method: "POST",
-        body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+        body: JSON.stringify({ email: cleanEmail, password, otp: otp.trim() }),
       });
       const data = await res.json();
 
@@ -102,7 +89,7 @@ export default function LoginPage() {
           // Only the designated superadmin email or an explicit SUPER_ADMIN role gets super access
           const isSuper =
             userObj.role === "SUPER_ADMIN" ||
-            email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+            cleanEmail === SUPER_ADMIN_EMAIL;
 
           const finalUser = {
             ...userObj,
@@ -116,7 +103,7 @@ export default function LoginPage() {
         }
         router.push("/dashboard");
       } else {
-        setError(data.message || "Invalid credentials. Please check your email and password.");
+        setError(data.message || "Invalid or expired OTP. Please try again.");
       }
     } catch {
       setError("Could not reach the server. Please check your connection and try again.");
@@ -217,146 +204,135 @@ export default function LoginPage() {
           onSubmit={handleSubmit}
           style={{ display: "flex", flexDirection: "column", gap: "1.125rem" }}
         >
-          {/* Method Selector: Password vs OTP */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background: "#F1F5F9",
-              borderRadius: 10,
-              padding: 4,
-              gap: 4,
-            }}
-          >
-            <button
-              type="button"
-              onClick={() => {
-                setLoginMethod("password");
-                setPassword("");
-                setOtpSentMessage("");
-                setError("");
-              }}
-              style={{
-                flex: 1,
-                padding: "8px 12px",
-                borderRadius: 8,
-                border: "none",
-                fontSize: "0.8125rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                backgroundColor: loginMethod === "password" ? "#FFFFFF" : "transparent",
-                color: loginMethod === "password" ? "#B91C1C" : "#64748B",
-                boxShadow: loginMethod === "password" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                transition: "all 150ms",
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>lock</span>
-              <span>Password</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleSwitchToOtp}
-              style={{
-                flex: 1,
-                padding: "8px 12px",
-                borderRadius: 8,
-                border: "none",
-                fontSize: "0.8125rem",
-                fontWeight: 700,
-                cursor: "pointer",
-                backgroundColor: loginMethod === "otp" ? "#FFFFFF" : "transparent",
-                color: loginMethod === "otp" ? "#B91C1C" : "#64748B",
-                boxShadow: loginMethod === "otp" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                transition: "all 150ms",
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>sms</span>
-              <span>Login via OTP</span>
-            </button>
-          </div>
+          {step === "credentials" ? (
+            <>
+              {/* Email */}
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                    marginBottom: 6,
+                  }}
+                >
+                  Admin Email
+                </label>
+                <div style={{ position: "relative" }}>
+                  <span
+                    className="material-symbols-outlined"
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 18,
+                      color: "#94A3B8",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    mail
+                  </span>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your admin email"
+                    required
+                    style={{
+                      width: "100%",
+                      paddingLeft: 38,
+                      paddingRight: 12,
+                      paddingTop: 10,
+                      paddingBottom: 10,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 8,
+                      fontSize: "0.875rem",
+                      color: "#0F172A",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      transition: "border-color 150ms",
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                    onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                  />
+                </div>
+              </div>
 
-          {/* Email */}
-          <div>
-            <label
-              style={{
-                display: "block",
-                fontSize: "0.8125rem",
-                fontWeight: 600,
-                color: "#334155",
-                marginBottom: 6,
-              }}
-            >
-              Admin Email
-            </label>
-            <div style={{ position: "relative" }}>
-              <span
-                className="material-symbols-outlined"
-                style={{
-                  position: "absolute",
-                  left: 12,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  fontSize: 18,
-                  color: "#94A3B8",
-                  pointerEvents: "none",
-                }}
-              >
-                mail
-              </span>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your admin email"
-                required
-                style={{
-                  width: "100%",
-                  paddingLeft: 38,
-                  paddingRight: 12,
-                  paddingTop: 10,
-                  paddingBottom: 10,
-                  border: "1px solid #CBD5E1",
-                  borderRadius: 8,
-                  fontSize: "0.875rem",
-                  color: "#0F172A",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  transition: "border-color 150ms",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
-                onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
-              />
-            </div>
-          </div>
-
-          {/* Password or OTP */}
-          <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-              <label
-                style={{
-                  fontSize: "0.8125rem",
-                  fontWeight: 600,
-                  color: "#334155",
-                }}
-              >
-                {loginMethod === "otp" ? "Verification OTP" : "Password"}
-              </label>
-              {loginMethod === "otp" && (
+              {/* Password */}
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                    marginBottom: 6,
+                  }}
+                >
+                  Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <span
+                    className="material-symbols-outlined"
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 18,
+                      color: "#94A3B8",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    lock
+                  </span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    required
+                    style={{
+                      width: "100%",
+                      paddingLeft: 38,
+                      paddingRight: 12,
+                      paddingTop: 10,
+                      paddingBottom: 10,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 8,
+                      fontSize: "0.875rem",
+                      color: "#0F172A",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      transition: "border-color 150ms",
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                    onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <label
+                  style={{
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                  }}
+                >
+                  Verification OTP
+                </label>
                 <button
                   type="button"
                   onClick={() => {
-                    setLoginMethod("password");
-                    setPassword("");
+                    setStep("credentials");
+                    setOtp("");
                     setOtpSentMessage("");
+                    setError("");
                   }}
                   style={{
                     background: "none",
@@ -368,117 +344,90 @@ export default function LoginPage() {
                     cursor: "pointer",
                   }}
                 >
-                  Login via Password
+                  Change Email / Password
                 </button>
+              </div>
+              <div style={{ position: "relative" }}>
+                <span
+                  className="material-symbols-outlined"
+                  style={{
+                    position: "absolute",
+                    left: 12,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    fontSize: 18,
+                    color: "#94A3B8",
+                    pointerEvents: "none",
+                  }}
+                >
+                  pin
+                </span>
+                <input
+                  type="text"
+                  maxLength={6}
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                  placeholder="Enter 6-digit OTP"
+                  required
+                  autoFocus
+                  style={{
+                    width: "100%",
+                    paddingLeft: 38,
+                    paddingRight: 12,
+                    paddingTop: 10,
+                    paddingBottom: 10,
+                    border: "1px solid #CBD5E1",
+                    borderRadius: 8,
+                    fontSize: "0.875rem",
+                    color: "#0F172A",
+                    outline: "none",
+                    boxSizing: "border-box",
+                    letterSpacing: "0.15em",
+                    transition: "border-color 150ms",
+                  }}
+                  onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                  onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                />
+              </div>
+
+              {otpSentMessage && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    marginTop: 8,
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#16A34A" }}>
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                      check_circle
+                    </span>
+                    <span>{otpSentMessage}</span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={otpCooldown > 0 || loading}
+                    onClick={requestAdminOtp}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      color: otpCooldown > 0 ? "#94A3B8" : "#B91C1C",
+                      cursor: otpCooldown > 0 ? "not-allowed" : "pointer",
+                      textDecoration: otpCooldown > 0 ? "none" : "underline",
+                    }}
+                  >
+                    {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
+                  </button>
+                </div>
               )}
             </div>
-            <div style={{ position: "relative" }}>
-              <span
-                className="material-symbols-outlined"
-                style={{
-                  position: "absolute",
-                  left: 12,
-                  top: "50%",
-                  transform: "translateY(-50%)",
-                  fontSize: 18,
-                  color: "#94A3B8",
-                  pointerEvents: "none",
-                }}
-              >
-                {loginMethod === "otp" ? "pin" : "lock"}
-              </span>
-              <input
-                type={loginMethod === "otp" ? "text" : "password"}
-                maxLength={loginMethod === "otp" ? 6 : undefined}
-                value={password}
-                onChange={(e) => setPassword(loginMethod === "otp" ? e.target.value.replace(/\D/g, "") : e.target.value)}
-                placeholder={loginMethod === "otp" ? "Enter 6-digit OTP (e.g. 123456)" : "••••••••"}
-                required
-                style={{
-                  width: "100%",
-                  paddingLeft: 38,
-                  paddingRight: 12,
-                  paddingTop: 10,
-                  paddingBottom: 10,
-                  border: "1px solid #CBD5E1",
-                  borderRadius: 8,
-                  fontSize: "0.875rem",
-                  color: "#0F172A",
-                  outline: "none",
-                  boxSizing: "border-box",
-                  letterSpacing: loginMethod === "otp" ? "0.15em" : "normal",
-                  transition: "border-color 150ms",
-                }}
-                onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
-                onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
-              />
-            </div>
-
-            {/* In green written: OTP sent successfully */}
-            {loginMethod === "otp" && otpSentMessage && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  marginTop: 6,
-                  fontSize: "0.75rem",
-                  fontWeight: 600,
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#16A34A" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                    check_circle
-                  </span>
-                  <span>{otpSentMessage}</span>
-                </div>
-                <button
-                  type="button"
-                  disabled={otpCooldown > 0}
-                  onClick={handleSendAdminOtp}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    padding: 0,
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                    color: otpCooldown > 0 ? "#94A3B8" : "#B91C1C",
-                    cursor: otpCooldown > 0 ? "not-allowed" : "pointer",
-                    textDecoration: otpCooldown > 0 ? "none" : "underline",
-                  }}
-                >
-                  {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
-                </button>
-              </div>
-            )}
-
-            {/* Small text saying Login via OTP below password box */}
-            {loginMethod === "password" && (
-              <div style={{ marginTop: 6, display: "flex", justifyContent: "flex-start" }}>
-                <button
-                  type="button"
-                  onClick={handleSwitchToOtp}
-                  style={{
-                    background: "none",
-                    border: "none",
-                    padding: 0,
-                    fontSize: "0.8125rem",
-                    fontWeight: 600,
-                    color: "#B91C1C",
-                    cursor: "pointer",
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 4,
-                  }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
-                    sms
-                  </span>
-                  <span>Login via OTP</span>
-                </button>
-              </div>
-            )}
-          </div>
+          )}
 
           {/* Submit */}
           <button
@@ -518,11 +467,11 @@ export default function LoginPage() {
                 >
                   progress_activity
                 </span>
-                <span>{loginMethod === "otp" ? "Verifying OTP..." : "Signing in..."}</span>
+                <span>{step === "otp" ? "Verifying OTP..." : "Verifying Credentials..."}</span>
               </>
             ) : (
               <>
-                <span>{loginMethod === "otp" ? "Verify & Sign In" : "Sign In"}</span>
+                <span>{step === "otp" ? "Verify OTP & Sign In" : "Send OTP"}</span>
                 <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
                   arrow_forward
                 </span>

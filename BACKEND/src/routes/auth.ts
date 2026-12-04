@@ -10,8 +10,8 @@ import { sendSuccess, sendError } from '../utils/response';
 
 const router = Router();
 
-// In-memory OTP store (email/phone -> { otp: string, expiresAt: number }) with 10-minute validity
-const otpStore = new Map<string, { otp: string; expiresAt: number }>();
+// In-memory OTP store (email/phone -> { otp: string, expiresAt: number, lastSentAt?: number }) with 10-minute validity
+const otpStore = new Map<string, { otp: string; expiresAt: number; lastSentAt?: number }>();
 
 const REFRESH_COOKIE = 'yatra_refresh';
 const COOKIE_OPTIONS = {
@@ -270,6 +270,160 @@ router.post('/send-otp', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[auth/send-otp]', err);
     return sendError(res, 'Failed to send OTP. Please try again.', 500);
+  }
+});
+
+// Helper to verify admin credentials against DB (with dev-only fallback)
+async function verifyAdminCredentials(email: string, password: string) {
+  const cleanEmail = email.trim().toLowerCase();
+  let adminUser: any = null;
+
+  try {
+    adminUser = await prisma.admin.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+    });
+  } catch (dbErr: any) {
+    console.warn('[auth/admin] DB lookup warning:', dbErr.message);
+  }
+
+  if (!adminUser && process.env.NODE_ENV !== 'production') {
+    const devAdminEmails = [
+      'superadmin@vedantabus.co.in',
+      'admin@vedantabus.co.in',
+      'ops@vedantabus.co.in',
+      'admin@vedantabus.com',
+      'admin@vedantabus.in',
+      'superadmin@vedantabus.com',
+      'superadmin@vedantabus.in',
+    ];
+    if (
+      devAdminEmails.includes(cleanEmail) &&
+      ['Password@123', 'admin123', 'admin', 'superadmin', 'Admin@123'].includes(password)
+    ) {
+      adminUser = {
+        id: 'dev-admin-uuid-001',
+        name: cleanEmail.startsWith('superadmin') ? 'Super Admin' : 'Operations Admin',
+        email: cleanEmail,
+        phone: '+91 99999 88888',
+        role: cleanEmail.startsWith('superadmin') ? 'SUPER_ADMIN' : 'ADMIN',
+        passwordHash: 'dev_mock_hash',
+        isActive: true,
+      };
+    }
+  }
+
+  if (!adminUser) {
+    return { error: 'Invalid admin email or password.', status: 401 };
+  }
+  if (adminUser.isActive === false) {
+    return { error: 'Your account has been disabled. Please contact the administrator.', status: 403 };
+  }
+  if (adminUser.passwordHash !== 'dev_mock_hash') {
+    const isMatch = await bcrypt.compare(password, adminUser.passwordHash);
+    if (!isMatch) {
+      return { error: 'Invalid admin email or password.', status: 401 };
+    }
+  }
+
+  return { adminUser };
+}
+
+// ── POST /api/auth/admin/request-otp ──────────────────────────────
+// Step 1 of Admin 2FA: Verifies email + password FIRST, then generates & logs OTP
+router.post('/admin/request-otp', async (req: Request, res: Response) => {
+  try {
+    const { email, password } = req.body;
+    if (!email || !password) {
+      return sendError(res, 'Admin email and password are required.', 400);
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const check = await verifyAdminCredentials(cleanEmail, String(password));
+    if (check.error || !check.adminUser) {
+      return sendError(res, check.error || 'Invalid credentials.', check.status || 401);
+    }
+
+    const storeKey = `admin:${cleanEmail}`;
+    const existing = otpStore.get(storeKey);
+    const now = Date.now();
+    if (existing?.lastSentAt && now - existing.lastSentAt < 20000) {
+      const waitSeconds = Math.ceil((20000 - (now - existing.lastSentAt)) / 1000);
+      return sendError(res, `Please wait ${waitSeconds}s before requesting a new OTP.`, 429);
+    }
+
+    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    otpStore.set(storeKey, {
+      otp: generatedOtp,
+      expiresAt: now + 10 * 60 * 1000, // 10 minutes
+      lastSentAt: now,
+    });
+
+    console.log(`[ADMIN LOGIN OTP] Email: ${cleanEmail} | OTP: ${generatedOtp} (expires in 10m)`);
+
+    return sendSuccess(
+      res,
+      { otpSent: true, message: 'OTP sent successfully' },
+      'Credentials verified. OTP sent to backend logs.'
+    );
+  } catch (err) {
+    console.error('[auth/admin/request-otp]', err);
+    return sendError(res, 'Failed to process admin OTP request.', 500);
+  }
+});
+
+// ── POST /api/auth/admin/verify-otp ───────────────────────────────
+// Step 2 of Admin 2FA: Re-verifies credentials + validates 6-digit OTP
+router.post('/admin/verify-otp', async (req: Request, res: Response) => {
+  try {
+    const { email, password, otp } = req.body;
+    if (!email || !password || !otp) {
+      return sendError(res, 'Admin email, password, and 6-digit OTP are required.', 400);
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const check = await verifyAdminCredentials(cleanEmail, String(password));
+    if (check.error || !check.adminUser) {
+      return sendError(res, check.error || 'Invalid credentials.', check.status || 401);
+    }
+
+    const storeKey = `admin:${cleanEmail}`;
+    const stored = otpStore.get(storeKey);
+    if (!stored || stored.expiresAt <= Date.now() || stored.otp !== String(otp).trim()) {
+      return sendError(res, 'Invalid or expired OTP. Please check the backend logs or resend.', 401);
+    }
+
+    // One-time use
+    otpStore.delete(storeKey);
+
+    const adminUser = check.adminUser;
+    const accessToken = generateAccessToken(adminUser.id, adminUser.role);
+    const refreshToken = generateRefreshToken(adminUser.id, adminUser.role);
+
+    res.cookie(REFRESH_COOKIE, refreshToken, COOKIE_OPTIONS);
+    res.cookie('yatra_access', accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict' as const,
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return sendSuccess(
+      res,
+      {
+        accessToken,
+        user: {
+          id: adminUser.id,
+          name: adminUser.name,
+          email: adminUser.email,
+          phone: adminUser.phone,
+          role: adminUser.role,
+        },
+      },
+      'Admin login successful.'
+    );
+  } catch (err) {
+    console.error('[auth/admin/verify-otp]', err);
+    return sendError(res, 'Failed to verify admin OTP.', 500);
   }
 });
 
