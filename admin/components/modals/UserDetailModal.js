@@ -2,7 +2,6 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
 
@@ -48,7 +47,7 @@ const TH = {
 };
 
 export default function UserDetailModal({ isOpen = true, onClose, userId: propUserId, onUpdated }) {
-    const rawId = routeParams?.id || params?.id || id || "";
+  const userId = propUserId || "";
 
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -57,37 +56,10 @@ export default function UserDetailModal({ isOpen = true, onClose, userId: propUs
   const [isUpdating, setIsUpdating] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
-  const [userId, setUserId] = useState(() => {
-    if (rawId && rawId !== "default") return rawId;
-    return "";
-  });
-
   const showToast = (msg) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
   };
-
-  useEffect(() => {
-    let resolved = routeParams?.id || id || params?.id || "";
-    if (!resolved || resolved === "default") {
-      if (typeof window !== "undefined") {
-        const urlParams = new URLSearchParams(window.location.search);
-        const qId = urlParams.get("id");
-        if (qId && qId !== "default") {
-          resolved = qId;
-        } else {
-          const segments = window.location.pathname.split("/").filter(Boolean);
-          const last = segments[segments.length - 1];
-          if (last && !["users", "view", "default"].includes(last)) {
-            resolved = decodeURIComponent(last);
-          }
-        }
-      }
-    }
-    if (resolved && resolved !== "default") {
-      setUserId(resolved);
-    }
-  }, [routeParams, id, params]);
 
   useEffect(() => {
     if (!isOpen || !userId) { setLoading(false); return; }
