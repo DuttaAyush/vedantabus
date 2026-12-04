@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
 
 function InfoRow({ icon, text }) {
@@ -47,9 +47,8 @@ const TH = {
   whiteSpace: "nowrap",
 };
 
-export default function UserDetailPage({ params, id }) {
-  const routeParams = useParams();
-  const rawId = routeParams?.id || params?.id || id || "";
+export default function UserDetailModal({ isOpen = true, onClose, userId: propUserId, onUpdated }) {
+    const rawId = routeParams?.id || params?.id || id || "";
 
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -91,10 +90,7 @@ export default function UserDetailPage({ params, id }) {
   }, [routeParams, id, params]);
 
   useEffect(() => {
-    if (!userId) {
-      setLoading(false);
-      return;
-    }
+    if (!isOpen || !userId) { setLoading(false); return; }
     setLoading(true);
     adminFetch(`/api/admin/users/${encodeURIComponent(userId)}`)
       .then(res => res.json())
@@ -107,7 +103,7 @@ export default function UserDetailPage({ params, id }) {
       })
       .catch(err => console.error("Error loading user details:", err))
       .finally(() => setLoading(false));
-  }, [userId]);
+  }, [isOpen, userId]);
 
   const handleToggleBlock = async () => {
     if (!userId || userId === "default") {
@@ -125,6 +121,7 @@ export default function UserDetailPage({ params, id }) {
       if (res.ok) {
         setIsBlocked(!isBlocked);
         showToast(action === "block" ? "User blocked successfully" : "User unblocked successfully");
+        onUpdated?.();
       } else {
         const err = await res.json();
         showToast(err.message || "Failed to update user status");
@@ -155,7 +152,7 @@ export default function UserDetailPage({ params, id }) {
     booked: b.bookingDate ? new Date(b.bookingDate).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "N/A",
     amount: `₹${Number(b.totalAmount || 0).toLocaleString('en-IN')}`,
     status: b.status || "Confirmed",
-    link: `/bookings/${b.id}`,
+    link: `/bookings?id=${b.id}`,
   })) : [];
 
   const pkgList = Array.isArray(user?.packageBookings) ? user.packageBookings.map(p => ({
@@ -166,51 +163,14 @@ export default function UserDetailPage({ params, id }) {
     booked: p.createdAt ? new Date(p.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "N/A",
     amount: `₹${Number(p.totalAmount || 0).toLocaleString('en-IN')}`,
     status: p.status || "Confirmed",
-    link: `/package-bookings/${p.id}`,
+    link: `/package-bookings?id=${p.id}`,
   })) : [];
 
   const combinedBookings = [...busList, ...pkgList];
 
   return (
-    <AdminShell>
-      {/* Breadcrumb */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
-        <Link href="/users" style={{ color: "#64748B", textDecoration: "none" }}>Users</Link>
-        <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <span style={{ color: "#0F172A", fontWeight: 500 }}>{displayName}</span>
-      </div>
-
-      {toastMessage && (
-        <div style={{
-          position: "fixed", top: 20, right: 20, zIndex: 9999,
-          backgroundColor: "#0F172A", color: "#fff", padding: "0.75rem 1.25rem",
-          borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, boxShadow: "0 4px 12px rgba(0,0,0,0.15)"
-        }}>
-          {toastMessage}
-        </div>
-      )}
-
-      {/* Page title row */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem" }}>
-        <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
-            User Details
-          </h1>
-          <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>
-            View user profile, live booking history, and manage customer access.
-          </p>
-        </div>
-        <Link href="/users" style={{
-          display: "inline-flex", alignItems: "center", gap: "0.375rem",
-          padding: "0.5rem 1rem",
-          border: "1px solid #E2E8F0", borderRadius: 8,
-          backgroundColor: "#fff", color: "#475569",
-          fontSize: "0.875rem", fontWeight: 500, textDecoration: "none",
-        }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
-          Back to Users
-        </Link>
-      </div>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={displayName} subtitle={"View user profile, live booking history, and manage customer access."}>
+      
 
       {/* Profile card */}
       <div className="user-profile-card" style={{
@@ -510,6 +470,6 @@ export default function UserDetailPage({ params, id }) {
           </table>
         </div>
       </div>
-    </AdminShell>
+    </AdminModal>
   );
 }

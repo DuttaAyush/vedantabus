@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
+import BusEditModal from "@/components/modals/BusEditModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
@@ -131,6 +132,13 @@ const TH = {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function BusesPage() {
+  const [editingBusId, setEditingBusId] = useState(null);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const editParam = new URLSearchParams(window.location.search).get("edit");
+      if (editParam) setEditingBusId(editParam);
+    }
+  }, []);
   const [buses, setBuses] = useState(MOCK_BUSES);
   const [isLoading, setIsLoading] = useState(false);
   const [search,       setSearch]       = useState("");
@@ -380,10 +388,10 @@ export default function BusesPage() {
                 >
                   {/* Registration */}
                   <td style={{ padding: "0.75rem 1rem" }}>
-                    <Link
-                      href={`/buses/${b.id || b.plate}/edit`}
-                      prefetch={false}
-                      style={{ display: "flex", alignItems: "center", gap: "0.75rem", textDecoration: "none" }}
+                    <button
+                      type="button"
+                      onClick={() => setEditingBusId(b.id || b.plate)}
+                      style={{ display: "flex", alignItems: "center", gap: "0.75rem", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}
                     >
                       <BusThumbnail style={b.busStyle} image={b.primaryImage} />
                       <div>
@@ -401,14 +409,14 @@ export default function BusesPage() {
                           )}
                         </div>
                       </div>
-                    </Link>
+                    </button>
                   </td>
 
                   {/* Bus Type */}
                   <td style={{ padding: "0.75rem 1rem", fontSize: "0.875rem", color: "#475569" }}>
-                    <Link href={`/buses/${b.id || b.plate}/edit`} prefetch={false} style={{ textDecoration: "none", color: "inherit", fontWeight: 500 }}>
+                    <button type="button" onClick={() => setEditingBusId(b.id || b.plate)} style={{ background: "none", border: "none", padding: 0, color: "inherit", fontWeight: 500, cursor: "pointer", font: "inherit" }}>
                       {b.type}
-                    </Link>
+                    </button>
                   </td>
 
                   {/* Seat Count */}
@@ -430,15 +438,15 @@ export default function BusesPage() {
                   {/* Actions */}
                   <td style={{ padding: "0.75rem 1rem", textAlign: "center" }}>
                     <div style={{ display: "inline-flex", alignItems: "center", gap: "0.375rem" }}>
-                      <Link
-                        href={`/buses/${b.plate}/edit`}
-                        prefetch={false}
+                      <button
+                        type="button"
+                        onClick={() => setEditingBusId(b.id || b.plate)}
                         style={{
                           display: "inline-flex", alignItems: "center", gap: "0.3rem",
                           padding: "0.3rem 0.75rem",
                           border: "1px solid #E2E8F0", borderRadius: 6,
                           backgroundColor: "#fff", color: "#475569",
-                          fontSize: "0.8125rem", fontWeight: 500, textDecoration: "none",
+                          fontSize: "0.8125rem", fontWeight: 500, cursor: "pointer",
                           transition: "all 150ms",
                         }}
                         onMouseEnter={e => { e.currentTarget.style.backgroundColor = "#F1F5F9"; e.currentTarget.style.color = "#0F172A"; }}
@@ -446,7 +454,7 @@ export default function BusesPage() {
                       >
                         <span className="material-symbols-outlined" style={{ fontSize: 14 }}>edit</span>
                         Edit
-                      </Link>
+                      </button>
                       <button
                         onClick={() => handleDeleteBus(b)}
                         title="Remove bus from fleet"
@@ -557,6 +565,11 @@ export default function BusesPage() {
         </div>
       </div>
     </div>
+    <BusEditModal
+      isOpen={Boolean(editingBusId)}
+      onClose={() => setEditingBusId(null)}
+      busId={editingBusId}
+    />
   </AdminShell>
   );
 }

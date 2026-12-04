@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import DateRangePicker from "@/components/ui/DateRangePicker";
+import BookingDetailModal from "@/components/modals/BookingDetailModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
@@ -49,6 +50,13 @@ const STATUS_MAP = {
 // ── Page Component ────────────────────────────────────────────────────────────
 
 export default function BusBookingsPage() {
+  const [selectedBookingId, setSelectedBookingId] = useState(null);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const idParam = new URLSearchParams(window.location.search).get("id");
+      if (idParam) setSelectedBookingId(idParam);
+    }
+  }, []);
   const [bookings, setBookings] = useState([]);
   const [activeTab, setActiveTab] = useState("All");
   const [search, setSearch] = useState("");
@@ -465,20 +473,20 @@ export default function BusBookingsPage() {
                     {/* Actions */}
                     <td style={{ padding: "0.875rem 0.875rem" }}>
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.375rem" }}>
-                        <Link
-                          href={`/bookings/${b.id}`}
-                          prefetch={false}
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBookingId(b.id)}
                           style={{
                             display: "inline-flex", alignItems: "center", gap: "0.25rem",
                             padding: "0.3rem 0.625rem", borderRadius: 6,
                             border: "1px solid #E2E8F0", backgroundColor: "#fff",
                             color: "#475569", fontSize: "0.75rem", fontWeight: 500,
-                            textDecoration: "none"
+                            cursor: "pointer"
                           }}
                         >
                           <span className="material-symbols-outlined" style={{ fontSize: 14 }}>visibility</span>
                           View
-                        </Link>
+                        </button>
                         <button style={{
                           width: 28, height: 28, borderRadius: 6,
                           border: "1px solid #E2E8F0", backgroundColor: "#fff",
@@ -572,6 +580,11 @@ export default function BusBookingsPage() {
 
       </div>
     </div>
+    <BookingDetailModal
+      isOpen={Boolean(selectedBookingId)}
+      onClose={() => setSelectedBookingId(null)}
+      bookingId={selectedBookingId}
+    />
   </AdminShell>
   );
 }

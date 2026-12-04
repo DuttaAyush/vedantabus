@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { adminFetch } from "@/lib/api";
 import Link from "next/link";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 
-export default function CreatePackagePage() {
+export default function PackageEditModal({ isOpen = true, onClose, packageId: propPackageId, initialPackage, onUpdated }) {
   const [formData, setFormData] = useState({
     title: "Kedarnath Yatra",
     category: "Spiritual",
@@ -40,6 +41,18 @@ export default function CreatePackagePage() {
     "Travel insurance",
     "Any additional sightseeing not mentioned"
   ]);
+
+  useEffect(() => {
+    if (!isOpen || !initialPackage) return;
+    setFormData(prev => ({
+      ...prev,
+      title: initialPackage.title || prev.title,
+      category: initialPackage.category || prev.category,
+      imageUrl: initialPackage.image || initialPackage.imageUrl || prev.imageUrl,
+      price: String(initialPackage.priceNum || initialPackage.pricePerPerson || prev.price).replace(/[^0-9]/g, "") || prev.price,
+      status: initialPackage.status || prev.status,
+    }));
+  }, [isOpen, initialPackage]);
 
   const [selectedTags, setSelectedTags] = useState([
     "Satvik Meals", "VIP Darshan Pass", "Couple Friendly", "Family Package"
@@ -85,37 +98,8 @@ export default function CreatePackagePage() {
   );
 
   return (
-    <AdminShell>
-      {/* Breadcrumb */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
-        <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
-        <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <Link href="/packages" style={{ color: "#64748B", textDecoration: "none" }}>Packages</Link>
-        <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <span style={{ color: "#0F172A", fontWeight: 500 }}>Create Package</span>
-      </div>
-
-      {/* Header */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem" }}>
-        <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
-            Create Package
-          </h1>
-          <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>
-            Add a new holiday package to showcase to your travellers.
-          </p>
-        </div>
-        <Link href="/packages" style={{
-          display: "inline-flex", alignItems: "center", gap: "0.375rem",
-          padding: "0.5625rem 1rem", border: "1px solid #E2E8F0",
-          borderRadius: 8, backgroundColor: "#fff", color: "#0F172A",
-          fontSize: "0.8125rem", fontWeight: 600, textDecoration: "none",
-          boxShadow: "0 1px 2px rgba(0,0,0,0.05)"
-        }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
-          Back to Packages
-        </Link>
-      </div>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Package ${formData.title || ""}`} subtitle={"Update package details, pricing, itinerary, and inclusions."}>
+      
 
       {/* SECTION 1: Basic Information */}
       <div style={CARD_SECTION}>
@@ -602,6 +586,6 @@ export default function CreatePackagePage() {
         </div>
       </div>
 
-    </AdminShell>
+    </AdminModal>
   );
 }

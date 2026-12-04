@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
+import UserDetailModal from "@/components/modals/UserDetailModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
@@ -87,6 +88,13 @@ function IconBtn({ icon, title, onClick, hoverColor = "#F1F5F9" }) {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function UsersPage() {
+  const [selectedUserId, setSelectedUserId] = useState(null);
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const idParam = new URLSearchParams(window.location.search).get("id");
+      if (idParam) setSelectedUserId(idParam);
+    }
+  }, []);
   const [users, setUsers] = useState(USERS);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
@@ -401,7 +409,7 @@ export default function UsersPage() {
 
                       {/* User */}
                       <td style={{ padding: "0.75rem 1rem" }}>
-                        <Link href={`/users/${u.id}`} prefetch={false} style={{ display: "flex", alignItems: "center", gap: "0.625rem", textDecoration: "none" }}>
+                        <button type="button" onClick={() => setSelectedUserId(u.id)} style={{ display: "flex", alignItems: "center", gap: "0.625rem", background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>
                           <Avatar name={u.name} color={u.color} />
                           <div>
                             <div style={{ fontWeight: 600, fontSize: "0.875rem", color: "#0F172A", transition: "color 150ms" }}
@@ -412,21 +420,21 @@ export default function UsersPage() {
                             </div>
                             {/* <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginTop: 1 }}>#{u.id}</div> */}
                           </div>
-                        </Link>
+                        </button>
                       </td>
 
                       {/* Email */}
                       <td style={{ padding: "0.75rem 1rem", fontSize: "0.8125rem", color: "#475569" }}>
-                        <Link href={`/users/${u.id}`} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
+                        <button type="button" onClick={() => setSelectedUserId(u.id)} style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer", textAlign: "left", font: "inherit" }}>
                           {u.email}
-                        </Link>
+                        </button>
                       </td>
 
                       {/* Phone */}
                       <td style={{ padding: "0.75rem 1rem", fontSize: "0.8125rem", color: "#475569", whiteSpace: "nowrap" }}>
-                        <Link href={`/users/${u.id}`} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
+                        <button type="button" onClick={() => setSelectedUserId(u.id)} style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer", textAlign: "left", font: "inherit" }}>
                           {u.phone}
-                        </Link>
+                        </button>
                       </td>
 
                       {/* Registered */}
@@ -441,9 +449,9 @@ export default function UsersPage() {
                       {/* Actions */}
                       <td style={{ padding: "0.75rem 1rem" }}>
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.375rem" }}>
-                          <Link
-                            href={`/users/${u.id}`}
-                            prefetch={false}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUserId(u.id)}
                             title="View user details"
                             style={{
                               background: "none", border: "1px solid #E2E8F0",
@@ -455,7 +463,7 @@ export default function UsersPage() {
                             onMouseLeave={e => { e.currentTarget.style.backgroundColor = "transparent"; e.currentTarget.style.color = "#94A3B8"; }}
                           >
                             <span className="material-symbols-outlined" style={{ fontSize: 15 }}>visibility</span>
-                          </Link>
+                          </button>
                           <IconBtn
                             icon={u.status === "Active" ? "block" : "check_circle"}
                             title={u.status === "Active" ? "Block user" : "Unblock user"}
@@ -580,6 +588,11 @@ export default function UsersPage() {
         </div>
       </div>
     </div>
+    <UserDetailModal
+      isOpen={Boolean(selectedUserId)}
+      onClose={() => setSelectedUserId(null)}
+      userId={selectedUserId}
+    />
   </AdminShell>
   );
 }

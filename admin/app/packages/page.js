@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
+import PackageEditModal from "@/components/modals/PackageEditModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
@@ -193,6 +194,7 @@ const STATUS_MAP = {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export default function PackagesPage() {
+  const [editingPackage, setEditingPackage] = useState(null);
   const [packagesList, setPackagesList] = useState(PACKAGES);
   const [activeTab, setActiveTab] = useState("All");
   const [search, setSearch] = useState("");
@@ -467,20 +469,20 @@ export default function PackagesPage() {
 
                 {/* 3 Action Buttons Footer */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.375rem", marginTop: "0.875rem" }}>
-                  <Link
-                    href={`/packages/${pkg.id}/edit`}
-                    prefetch={false}
+                  <button
+                    type="button"
+                    onClick={() => setEditingPackage(pkg)}
                     style={{
                       display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
                       padding: "0.35rem 0", borderRadius: 6,
                       border: "1px solid #E2E8F0", backgroundColor: "#fff",
                       color: "#475569", fontSize: "0.72rem", fontWeight: 500,
-                      textDecoration: "none"
+                      cursor: "pointer"
                     }}
                   >
                     <span className="material-symbols-outlined" style={{ fontSize: 13 }}>edit</span>
                     Edit
-                  </Link>
+                  </button>
 
                   <button style={{
                     display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
@@ -511,6 +513,12 @@ export default function PackagesPage() {
           );
         })}
       </div>
+      <PackageEditModal
+        isOpen={Boolean(editingPackage)}
+        onClose={() => setEditingPackage(null)}
+        packageId={editingPackage?.id}
+        initialPackage={editingPackage}
+      />
     </AdminShell>
   );
 }

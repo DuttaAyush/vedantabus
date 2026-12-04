@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
+import { adminFetch } from "@/lib/api";
 
 // ── Default Options Data ───────────────────────────────────────────────────────
 
@@ -70,8 +71,8 @@ const UPPER_DECK_SEATS = [
   { id: 'U18', name: 'U18', isSingle: false, row: 6 },
 ];
 
-export default function EditTripPage({ params }) {
-  const tripId = params?.id || "TRP1001";
+export default function TripEditModal({ isOpen = true, onClose, tripId: propTripId, onOpenSeats, onUpdated }) {
+  const tripId = propTripId || "TRP1001";
   const router = useRouter();
 
   const [routesList, setRoutesList] = useState(DEFAULT_ROUTES);
@@ -106,7 +107,7 @@ export default function EditTripPage({ params }) {
 
   // Load existing trip data if available
   useEffect(() => {
-    fetch(`/api/admin/trips/${tripId}`)
+    adminFetch(`/api/admin/trips/${tripId}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data?.data) {
@@ -211,7 +212,7 @@ export default function EditTripPage({ params }) {
         status: isActive ? "Scheduled" : "Cancelled",
       };
 
-      await fetch(`/api/admin/trips/${tripId}`, {
+      await adminFetch(`/api/admin/trips/${tripId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -245,7 +246,7 @@ export default function EditTripPage({ params }) {
   };
 
   return (
-    <AdminShell>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Trip ${tripId || ""}`} subtitle={"Update trip schedule, vehicle assignment, and deck pricing overrides."}>
       {/* Breadcrumb */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
         <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
@@ -267,18 +268,7 @@ export default function EditTripPage({ params }) {
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <Link
-            href={`/trips/${tripId}/seats`}
-            prefetch={false}
-            style={{
-              padding: "0.5rem 1rem", borderRadius: 8, border: "1px solid #CBD5E1",
-              backgroundColor: "#F8FAFC", color: "#0F172A", fontSize: "0.8125rem",
-              fontWeight: 700, display: "flex", alignItems: "center", gap: "0.35rem", textDecoration: "none"
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#2563EB" }}>event_seat</span>
-            View Interactive Seat Map
-          </Link>
+          <button type="button" onClick={() => { onClose?.(); onOpenSeats?.(tripId); }} style={{ display: "inline-flex", alignItems: "center", gap: "0.375rem", padding: "0.5rem 0.875rem", borderRadius: 8, border: "1px solid #DBEAFE", backgroundColor: "#EFF6FF", color: "#1D4ED8", fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer" }}><span className="material-symbols-outlined" style={{ fontSize: 16 }}>event_seat</span>Manage Seat Map</button>
         </div>
       </div>
 
@@ -689,6 +679,6 @@ export default function EditTripPage({ params }) {
         </div>
 
       </form>
-    </AdminShell>
+    </AdminModal>
   );
 }

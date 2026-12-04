@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -101,7 +101,7 @@ function SideCard({ icon, title, subtitle, children }) {
 
 // ── Page ──────────────────────────────────────────────────────────────────────
 
-export default function NewRoutePage() {
+export default function RouteEditModal({ isOpen = true, onClose, routeId: propRouteId, onUpdated }) {
   const [activeDays,       setActiveDays]       = useState(new Set(["Mon", "Tue", "Wed", "Thu", "Fri"]));
   const [stops,            setStops]            = useState(["Wardha", "Amravati", "Akola", "Shegaon"]);
   const [stopSearch,       setStopSearch]       = useState("");
@@ -137,7 +137,7 @@ export default function NewRoutePage() {
   ];
 
   return (
-    <AdminShell>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Route ${form.routeCode || ""}`} subtitle={"Update route cities, intermediate stops, distance, and fare band."}>
       {/* Breadcrumb */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
         <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
@@ -482,6 +482,6 @@ export default function NewRoutePage() {
           </div>
         </div>
       </div>
-    </AdminShell>
+    </AdminModal>
   );
 }

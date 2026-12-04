@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import DateRangePicker from "@/components/ui/DateRangePicker";
+import TripEditModal from "@/components/modals/TripEditModal";
+import TripSeatsModal from "@/components/modals/TripSeatsModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Mock Data ─────────────────────────────────────────────────────────────────
@@ -126,6 +128,8 @@ const TH = {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function TripsPage() {
+  const [editingTripId, setEditingTripId] = useState(null);
+  const [seatsTripId, setSeatsTripId] = useState(null);
   const [trips, setTrips] = useState(TRIPS);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'operations'
   const [opTimeframe, setOpTimeframe] = useState("day"); // 'day' | 'week'
@@ -402,9 +406,9 @@ export default function TripsPage() {
                     >
                       {/* Trip ID */}
                       <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.8125rem", fontWeight: 700, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>
-                        <Link href={`/trips/${t.id}/seats`} prefetch={false} style={{ color: cancelled ? "#94A3B8" : "#B91C1C", textDecoration: "none" }}>
+                        <button type="button" onClick={() => setSeatsTripId(t.id)} style={{ color: cancelled ? "#94A3B8" : "#B91C1C", background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>
                           {t.id}
-                        </Link>
+                        </button>
                       </td>
 
                       {/* Route */}
@@ -419,7 +423,7 @@ export default function TripsPage() {
 
                       {/* Bus */}
                       <td style={{ padding: "0.75rem 0.875rem" }}>
-                        <Link href={`/buses/${t.plate}/edit`} prefetch={false} style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none", color: "inherit" }}>
+                        <Link href={`/buses?edit=${encodeURIComponent(t.plate)}`} prefetch={false} style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none", color: "inherit" }}>
                           <BusThumbnail style={t.busStyle} />
                           <div>
                             <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A" }}>{t.plate}</div>
@@ -450,9 +454,9 @@ export default function TripsPage() {
                       {/* Actions */}
                       <td style={{ padding: "0.75rem 0.875rem" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.375rem" }}>
-                          <ActionBtn icon="event_seat" label="View Seats" variant="primary" disabled={cancelled} href={`/trips/${t.id}/seats`} />
+                          <ActionBtn icon="event_seat" label="View Seats" variant="primary" disabled={cancelled} onClick={() => setSeatsTripId(t.id)} />
                           <ActionBtn icon="description" label="Manifest" variant="default" disabled={cancelled} onClick={() => setManifestTrip(t)} />
-                          <ActionBtn icon="edit"       label="Edit"       variant="default" disabled={cancelled} href={`/trips/${t.id}/edit`} />
+                          <ActionBtn icon="edit"       label="Edit"       variant="default" disabled={cancelled} onClick={() => setEditingTripId(t.id)} />
                           <ActionBtn icon="cancel"     label="Cancel"     variant="danger"  disabled={cancelled} />
                         </div>
                       </td>
@@ -648,18 +652,18 @@ export default function TripsPage() {
                     <span className="material-symbols-outlined" style={{ fontSize: 14 }}>description</span>
                     Manifest
                   </button>
-                  <Link
-                    href={`/trips/${trip.id}/seats`}
-                    prefetch={false}
+                  <button
+                    type="button"
+                    onClick={() => setSeatsTripId(trip.id)}
                     style={{
                       flex: 1, padding: "0.35rem", borderRadius: 6, border: "none",
                       backgroundColor: "#EFF6FF", color: "#1D4ED8", fontSize: "0.72rem", fontWeight: 600,
-                      textDecoration: "none", display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem"
+                      cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem"
                     }}
                   >
                     <span className="material-symbols-outlined" style={{ fontSize: 14 }}>event_seat</span>
                     Seat Map
-                  </Link>
+                  </button>
                 </div>
               </div>
             ))}
@@ -777,6 +781,17 @@ export default function TripsPage() {
           </div>
         </div>
       )}
+      <TripEditModal
+        isOpen={Boolean(editingTripId)}
+        onClose={() => setEditingTripId(null)}
+        tripId={editingTripId}
+        onOpenSeats={(id) => setSeatsTripId(id)}
+      />
+      <TripSeatsModal
+        isOpen={Boolean(seatsTripId)}
+        onClose={() => setSeatsTripId(null)}
+        tripId={seatsTripId}
+      />
     </AdminShell>
   );
 }

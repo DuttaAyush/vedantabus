@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -148,10 +148,9 @@ function Label({ children, required }) {
   );
 }
 
-export default function EditBusPage() {
-  const params = useParams();
+export default function BusEditModal({ isOpen = true, onClose, busId: propBusId, onUpdated }) {
   const router = useRouter();
-  const busId = params?.id;
+  const busId = propBusId;
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -174,7 +173,7 @@ export default function EditBusPage() {
   const [newPhotoBadge, setNewPhotoBadge] = useState("");
 
   useEffect(() => {
-    if (!busId) return;
+    if (!isOpen || !busId) return;
     setIsLoading(true);
     adminFetch(`/api/admin/fleet/${busId}`)
       .then(res => res.json())
@@ -225,7 +224,7 @@ export default function EditBusPage() {
         setErrorMsg("Failed to load bus: " + err.message);
         setIsLoading(false);
       });
-  }, [busId]);
+  }, [isOpen, busId]);
 
   const toggleAmenity = (id) => {
     setSelectedAmenities(prev => {
@@ -312,7 +311,7 @@ export default function EditBusPage() {
       if (res.ok && data.success) {
         setSuccessMsg("Bus fleet details and photos saved successfully!");
         setTimeout(() => {
-          router.push("/buses");
+          onUpdated?.(); onClose?.();
         }, 1200);
       } else {
         setErrorMsg(data.message || "Failed to update bus");
@@ -333,7 +332,7 @@ export default function EditBusPage() {
   const primaryPhoto = photos.find(p => p.isPrimary) || photos[0];
 
   return (
-    <AdminShell>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Bus ${regPlate || propBusId || ""}`} subtitle={"Update fleet vehicle details, amenities, and gallery photos."}>
       {/* Breadcrumb */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
         <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
@@ -746,6 +745,6 @@ export default function EditBusPage() {
           </div>
         </div>
       )}
-    </AdminShell>
+    </AdminModal>
   );
 }

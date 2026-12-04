@@ -2,11 +2,11 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 import AdminBoardingPassModal from "@/components/ui/AdminBoardingPassModal";
 import { adminFetch } from "@/lib/api";
 
-export default function BusBookingDetailPage({ params, id }) {
+export default function BookingDetailModal({ isOpen = true, onClose, bookingId: propBookingId, onUpdated }) {
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("Confirmed");
@@ -49,10 +49,7 @@ export default function BusBookingDetailPage({ params, id }) {
   }, [id, params]);
 
   useEffect(() => {
-    if (!bookingId) {
-      setLoading(false);
-      return;
-    }
+    if (!isOpen || !bookingId) { setLoading(false); return; }
     setLoading(true);
     adminFetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}`)
       .then(res => res.json())
@@ -65,7 +62,7 @@ export default function BusBookingDetailPage({ params, id }) {
       })
       .catch(err => console.error("Error loading booking:", err))
       .finally(() => setLoading(false));
-  }, [bookingId]);
+  }, [isOpen, bookingId]);
 
   const handleApplyStatus = async (targetStatus = status) => {
     if (!bookingId || bookingId === "default") {
@@ -84,6 +81,7 @@ export default function BusBookingDetailPage({ params, id }) {
         setStatus(targetStatus);
         setBooking(prev => prev ? { ...prev, status: targetStatus } : prev);
         showToast(`Booking marked as ${targetStatus}`);
+        onUpdated?.();
       } else {
         showToast(data.message || "Failed to update booking status");
       }
@@ -159,47 +157,8 @@ export default function BusBookingDetailPage({ params, id }) {
   }));
 
   return (
-    <AdminShell>
-      {/* Breadcrumb */}
-      <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
-        <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
-        <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <Link href="/bookings" style={{ color: "#64748B", textDecoration: "none" }}>Bookings</Link>
-        <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <span style={{ color: "#0F172A", fontWeight: 500 }}>{displayId}</span>
-      </div>
-
-      {toastMessage && (
-        <div style={{
-          position: "fixed", top: 20, right: 20, zIndex: 9999,
-          backgroundColor: "#0F172A", color: "#fff", padding: "0.75rem 1.25rem",
-          borderRadius: 8, fontSize: "0.875rem", fontWeight: 600, boxShadow: "0 4px 12px rgba(0,0,0,0.15)"
-        }}>
-          {toastMessage}
-        </div>
-      )}
-
-      {/* Title Header with Back button */}
-      <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem" }}>
-        <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
-            Booking Details
-          </h1>
-          <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>
-            View complete booking information, passenger details, payment status and manage the booking.
-          </p>
-        </div>
-        <Link href="/bookings" style={{
-          display: "inline-flex", alignItems: "center", gap: "0.375rem",
-          padding: "0.5625rem 1rem", border: "1px solid #E2E8F0",
-          borderRadius: 8, backgroundColor: "#fff", color: "#0F172A",
-          fontSize: "0.8125rem", fontWeight: 600, textDecoration: "none",
-          boxShadow: "0 1px 2px rgba(0,0,0,0.05)"
-        }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
-          Back to Bookings
-        </Link>
-      </div>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Booking ${displayId}`} subtitle={"View complete booking information, passenger details, payment status and manage the booking."}>
+      
 
       {/* Main Two-Column Layout */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "1.25rem", alignItems: "flex-start" }}>
@@ -267,7 +226,7 @@ export default function BusBookingDetailPage({ params, id }) {
                   </div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <Link href={booking?.user?.id ? `/users/${booking.user.id}` : "/users"} prefetch={false} style={{ fontSize: "0.75rem", fontWeight: 600, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
+                  <Link href={booking?.user?.id ? `/users?id=${booking.user.id}` : "/users"} prefetch={false} style={{ fontSize: "0.75rem", fontWeight: 600, color: "#2563EB", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "0.2rem" }}>
                     View User Profile <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
                   </Link>
                 </div>
@@ -679,6 +638,6 @@ export default function BusBookingDetailPage({ params, id }) {
           status: status,
         }}
       />
-    </AdminShell>
+    </AdminModal>
   );
 }

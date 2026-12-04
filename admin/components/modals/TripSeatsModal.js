@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import AdminShell from "@/components/layout/AdminShell";
+import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
 
 // ── 36-Seat Sleeper Bus Layout Definition for Admin Seat Editor ──────────────
@@ -52,8 +52,8 @@ const INITIAL_UPPER_36 = [
   { id: "U18", number: "U18", row: 6, col: "right-window", type: "double", isWindow: true, deck: "upper", price: 650, status: "available" },
 ];
 
-export default function TripSeatMapPage({ params }) {
-  const tripId = params?.id || "";
+export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTripId, onUpdated }) {
+  const tripId = propTripId || "";
   const [activeDeck, setActiveDeck] = useState("lower"); // 'lower' | 'upper'
   const [lowerSeats, setLowerSeats] = useState(INITIAL_LOWER_36);
   const [upperSeats, setUpperSeats] = useState(INITIAL_UPPER_36);
@@ -63,7 +63,7 @@ export default function TripSeatMapPage({ params }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!tripId || tripId === "default") {
+    if (!isOpen || !tripId || tripId === "default") {
       setLoading(false);
       return;
     }
@@ -114,7 +114,7 @@ export default function TripSeatMapPage({ params }) {
       })
       .catch(err => console.error("[Admin Seats] Error loading seats:", err))
       .finally(() => setLoading(false));
-  }, [tripId]);
+  }, [isOpen, tripId]);
 
   // Bulk Tier Pricing Inputs
   const [bulkLowerPrice, setBulkLowerPrice] = useState(750);
@@ -206,7 +206,7 @@ export default function TripSeatMapPage({ params }) {
   const rows = [1, 2, 3, 4, 5, 6];
 
   return (
-    <AdminShell>
+    <AdminModal isOpen={isOpen} onClose={onClose} title={`Seat Map & Pricing — ${tripId || ""}`} subtitle={"Inspect live booked seats, block berths, mark ladies-only seats, and configure per-seat fares."}>
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "1.5rem" }}>
         
         {/* Breadcrumb & Header */}
@@ -519,6 +519,6 @@ export default function TripSeatMapPage({ params }) {
         </div>
 
       </div>
-    </AdminShell>
+    </AdminModal>
   );
 }
