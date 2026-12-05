@@ -1,9 +1,43 @@
-import { Router, Response } from 'express';
+import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 
 const router = Router();
+
+// ── POST /api/support/contact ─────────────────────────────────────
+// Public endpoint for Website Contact Us / Inquiry Form (no login required)
+router.post('/contact', async (req: Request, res: Response) => {
+  try {
+    const { name, service, mobile, email, note } = req.body;
+
+    if (!name || !String(name).trim() || !mobile || !String(mobile).trim()) {
+      return sendError(res, 'Name and mobile number are required.', 400);
+    }
+
+    const inquiry = await prisma.contactInquiry.create({
+      data: {
+        name: String(name).trim(),
+        mobile: String(mobile).trim(),
+        email: email ? String(email).trim() : '',
+        service: service ? String(service).trim() : 'Bus Ticket Reservation',
+        note: note ? String(note).trim() : '',
+        source: 'Website Contact Form',
+        status: 'New',
+      },
+    });
+
+    return sendSuccess(
+      res,
+      { inquiry },
+      'Inquiry submitted successfully. Our travel concierge will contact you shortly.',
+      201
+    );
+  } catch (err) {
+    console.error('[support/contact POST]', err);
+    return sendError(res, 'Failed to submit inquiry. Please try again.', 500);
+  }
+});
 
 // ── GET /api/support ──────────────────────────────────────────────
 // Auth required — user's own tickets only

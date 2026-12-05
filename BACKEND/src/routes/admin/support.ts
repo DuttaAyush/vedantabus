@@ -39,6 +39,52 @@ router.get('/', async (req: Request, res: Response) => {
   }
 });
 
+// ── GET /api/admin/support/leads ──────────────────────────────────
+// Admin sees all Contact Us / Inquiry leads ordered newest first
+router.get('/leads', async (req: Request, res: Response) => {
+  try {
+    const status = req.query.status ? String(req.query.status) : undefined;
+    const where: any = {};
+    if (status) where.status = status;
+
+    const leads = await prisma.contactInquiry.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return sendSuccess(res, { leads });
+  } catch (err) {
+    console.error('[admin/support/leads GET]', err);
+    return sendError(res, 'Failed to fetch leads.', 500);
+  }
+});
+
+// ── PATCH /api/admin/support/leads/:id ────────────────────────────
+// Update lead status (New | Contacted | In Discussion | Converted | Dropped)
+router.patch('/leads/:id', async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const { status } = req.body;
+    const valid = ['New', 'Contacted', 'In Discussion', 'Converted', 'Dropped'];
+    if (!status || !valid.includes(status)) {
+      return sendError(res, `status must be one of: ${valid.join(', ')}.`, 400);
+    }
+
+    const existing = await prisma.contactInquiry.findUnique({ where: { id } });
+    if (!existing) return sendError(res, 'Lead not found.', 404);
+
+    const updated = await prisma.contactInquiry.update({
+      where: { id },
+      data: { status },
+    });
+
+    return sendSuccess(res, updated, `Lead marked as ${status}.`);
+  } catch (err) {
+    console.error('[admin/support/leads/:id PATCH]', err);
+    return sendError(res, 'Failed to update lead.', 500);
+  }
+});
+
 // ── GET /api/admin/support/:id ────────────────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {

@@ -152,36 +152,90 @@ const PRIORITY_BADGES = {
 
 export default function SupportAndLeadsPage() {
   const [activeTab, setActiveTab] = useState("leads"); // 'leads' | 'tickets'
-  const [leads, setLeads] = useState(INITIAL_LEADS);
-  const [tickets, setTickets] = useState(INITIAL_TICKETS);
+  const [leads, setLeads] = useState([]);
+  const [tickets, setTickets] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedItem, setSelectedItem] = useState(null); // for detail slide-over modal
 
   useEffect(() => {
-    adminFetch('/api/admin/support')
-      .then(res => res.json())
-      .then(data => {
-        const list = Array.isArray(data) ? data : data.data?.tickets || data.tickets;
-        if (Array.isArray(list) && list.length > 0) {
-          const mapped = list.map((t) => ({
-            id: `TCK-${t.id.slice(0, 6).toUpperCase()}`,
-            realId: t.id,
-            user: t.user?.name || "Customer",
-            bookingRef: `#VB-${t.id.slice(0, 6).toUpperCase()}`,
-            subject: t.subject || "Customer Inquiry",
-            category: "General Inquiry",
-            priority: "Medium",
-            status: t.status === "In_Progress" ? "In Progress" : (t.status || "Open"),
-            created: new Date(t.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
-            lastUpdate: "Recently",
-            assignedTo: "Support Desk",
-            message: t.message,
-          }));
-          setTickets(mapped);
-        }
-      })
-      .catch(() => {});
+    setLoading(true);
+    Promise.all([
+      adminFetch('/api/admin/support/leads')
+        .then(res => res.json())
+        .then(data => {
+          const list = data.data?.leads || data.leads || [];
+          if (Array.isArray(list)) {
+            setLeads(list.map((l) => ({
+              id: `LD-${l.id.slice(0, 6).toUpperCase()}`,
+              realId: l.id,
+              name: l.name || "Guest Visitor",
+              phone: l.mobile || "",
+              email: l.email || "—",
+              packageInterest: l.service || "General Inquiry",
+              travellers: "—",
+              budget: "Inquiry",
+              source: l.source || "Website Contact Form",
+              created: l.createdAt ? new Date(l.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Recent",
+              status: l.status || "New",
+              notes: l.note || "No additional note provided.",
+            })));
+          }
+        })
+        .catch(() => {}),
+      adminFetch('/api/admin/support')
+        .then(res => res.json())
+        .then(data => {
+          const list = Array.isArray(data) ? data : data.data?.tickets || data.tickets || [];
+          if (Array.isArray(list)) {
+            setTickets(list.map((t) => ({
+              id: `TCK-${t.id.slice(0, 6).toUpperCase()}`,
+              realId: t.id,
+              user: t.user?.name || "Customer",
+              bookingRef: `#VB-${t.id.slice(0, 6).toUpperCase()}`,
+              subject: t.subject || "Customer Inquiry",
+              category: "General Inquiry",
+              priority: "Medium",
+              status: t.status === "In_Progress" ? "In Progress" : (t.status || "Open"),
+              created: new Date(t.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }),
+              lastUpdate: "Recently",
+              assignedTo: "Support Desk",
+              message: t.message,
+            })));
+          }
+        })
+        .catch(() => {}),
+    ]).finally(() => setLoading(false));
   }, []);
+
+  const handleUpdateLeadStatus = async (lead, nextStatus) => {
+    if (!lead?.realId) return;
+    try {
+      const res = await adminFetch(`/api/admin/support/leads/${lead.realId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (res.ok) {
+        setLeads(prev => prev.map(item => item.realId === lead.realId ? { ...item, status: nextStatus } : item));
+        setSelectedItem(prev => prev && prev.type === "lead" ? { ...prev, data: { ...prev.data, status: nextStatus } } : prev);
+      }
+    } catch {}
+  };
+
+  const handleUpdateTicketStatus = async (ticket, nextStatus) => {
+    if (!ticket?.realId) return;
+    const apiStatus = nextStatus === "In Progress" ? "In_Progress" : nextStatus;
+    try {
+      const res = await adminFetch(`/api/admin/support/${ticket.realId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: apiStatus }),
+      });
+      if (res.ok) {
+        setTickets(prev => prev.map(item => item.realId === ticket.realId ? { ...item, status: nextStatus } : item));
+        setSelectedItem(prev => prev && prev.type === "ticket" ? { ...prev, data: { ...prev.data, status: nextStatus } } : prev);
+      }
+    } catch {}
+  };
 
   const filteredLeads = leads.filter(l =>
     l.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -271,14 +325,14 @@ export default function SupportAndLeadsPage() {
               <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#166534", margin: "0.2rem 0" }}>
                 {leads.filter(l => l.status === "Converted").length}
               </div>
-              <div style={{ fontSize: "0.6875rem", color: "#16A34A", fontWeight: 600 }}>Total Value: ₹ 1,50,000</div>
+              <div style={{ fontSize: "0.6875rem", color: "#16A34A", fontWeight: 600 }}>Confirmed inquiries</div>
             </div>
             <div style={{ background: "#fff", borderRadius: 12, padding: "1rem", border: "1px solid #F1F5F9", boxShadow: "0 1px 4px rgba(0,0,0,0.05)" }}>
-              <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Total Lead Pipeline</div>
+              <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Total Inquiries</div>
               <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#0F172A", margin: "0.2rem 0" }}>
-                ₹ 7,20,000
+                {leads.length}
               </div>
-              <div style={{ fontSize: "0.6875rem", color: "#64748B" }}>Across 5 requests</div>
+              <div style={{ fontSize: "0.6875rem", color: "#64748B" }}>Live from Contact Us</div>
             </div>
           </>
         ) : (
@@ -533,7 +587,8 @@ export default function SupportAndLeadsPage() {
                 <div>
                   <label style={{ display: "block", fontSize: "0.72rem", color: "#94A3B8", marginBottom: "0.35rem" }}>UPDATE STATUS</label>
                   <select
-                    defaultValue={selectedItem.data.status}
+                    value={selectedItem.data.status}
+                    onChange={(e) => handleUpdateLeadStatus(selectedItem.data, e.target.value)}
                     style={{
                       width: "100%", padding: "0.5rem", border: "1px solid #CBD5E1", borderRadius: 6,
                       fontSize: "0.8125rem", color: "#0F172A", backgroundColor: "#fff"
@@ -602,17 +657,19 @@ export default function SupportAndLeadsPage() {
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem" }}>
                   <button
                     type="button"
+                    onClick={() => handleUpdateTicketStatus(selectedItem.data, "Resolved")}
                     style={{
                       flex: 1, padding: "0.5625rem", backgroundColor: "#B91C1C", color: "#fff",
                       borderRadius: 6, border: "none", fontSize: "0.78rem", fontWeight: 700, cursor: "pointer",
                       display: "flex", alignItems: "center", justifyContent: "center", gap: "0.3rem"
                     }}
                   >
-                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>send</span>
-                    Send Resolution
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check_circle</span>
+                    Mark Resolved
                   </button>
                   <button
                     type="button"
+                    onClick={() => setSelectedItem(null)}
                     style={{
                       padding: "0.5625rem 0.75rem", backgroundColor: "#F1F5F9", color: "#475569",
                       borderRadius: 6, border: "none", fontSize: "0.78rem", fontWeight: 600, cursor: "pointer"

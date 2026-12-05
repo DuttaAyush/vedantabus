@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { apiFetch } from '@/lib/api';
 
 export default function ContactForm() {
   const [formData, setFormData] = useState({
@@ -12,21 +13,47 @@ export default function ContactForm() {
   });
 
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.name.trim() || !formData.mobile.trim()) return;
-    setIsSubmitted(true);
-    setTimeout(() => {
-      setIsSubmitted(false);
-      setFormData({
-        name: '',
-        service: 'Bus Ticket Reservation',
-        mobile: '',
-        email: '',
-        note: '',
+    if (!formData.name.trim() || !formData.mobile.trim()) {
+      setSubmitError('Please enter your name and mobile number.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitError('');
+
+    try {
+      const res = await apiFetch('/api/support/contact', {
+        method: 'POST',
+        body: JSON.stringify(formData),
       });
-    }, 4000);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setSubmitError(data.message || 'Failed to submit inquiry. Please try again.');
+        setIsSubmitting(false);
+        return;
+      }
+
+      setIsSubmitted(true);
+      setTimeout(() => {
+        setIsSubmitted(false);
+        setFormData({
+          name: '',
+          service: 'Bus Ticket Reservation',
+          mobile: '',
+          email: '',
+          note: '',
+        });
+      }, 4500);
+    } catch {
+      setSubmitError('Network error while submitting inquiry. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -156,7 +183,7 @@ export default function ContactForm() {
                       required
                       value={formData.mobile}
                       onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
-                      placeholder="+91-8208024895"
+                      placeholder="e.g. 98765 43210"
                       className="w-full px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-900 focus:bg-white focus:border-brand-scarlet focus:ring-2 focus:ring-brand-scarlet/20 outline-none transition-all"
                     />
                   </div>
@@ -188,11 +215,21 @@ export default function ContactForm() {
                   />
                 </div>
 
+                {submitError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+                    <span className="material-symbols-outlined text-[16px]">error</span>
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer"
+                  disabled={isSubmitting}
+                  className={`w-full py-3.5 px-6 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer ${
+                    isSubmitting ? 'opacity-70 cursor-not-allowed' : ''
+                  }`}
                 >
-                  <span>Submit Inquiry</span>
+                  <span>{isSubmitting ? 'Submitting...' : 'Submit Inquiry'}</span>
                   <span className="material-symbols-outlined text-[18px]">send</span>
                 </button>
               </form>
