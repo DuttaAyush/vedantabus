@@ -620,9 +620,8 @@ function PackageCheckoutContent() {
                 {/* QUICK SELECT FROM SAVED PASSENGERS DROPDOWN */}
                 {savedPassengersList.length > 0 && (
                   <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                       <span>Select from Saved Profile</span>
-                      <span className="text-brand-scarlet text-[9px] font-bold">1-Click Autofill</span>
                     </label>
                     <select
                       onChange={(e) => {

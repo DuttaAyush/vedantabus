@@ -693,20 +693,6 @@ export default function CheckoutPage() {
                 <span className="material-symbols-outlined text-[20px] text-brand-scarlet">group</span>
                 <span>Passenger Details</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => {
-                  const autofilled = passengers.map((p, i) => {
-                    if (i === 0) return { ...p, name: 'Rajesh Patel', age: '34', gender: 'male' };
-                    if (i === 1) return { ...p, name: 'Sneha Patel', age: '31', gender: 'female' };
-                    return { ...p, name: `Traveler ${i + 1}`, age: '28', gender: 'male' };
-                  });
-                  setPassengers(autofilled);
-                }}
-                className="text-[11px] font-bold text-brand-scarlet hover:underline cursor-pointer"
-              >
-                Autofill Saved Profile
-              </button>
             </div>
 
             {/* HORIZONTAL GRID FOR PASSENGER FORMS */}
@@ -725,9 +711,8 @@ export default function CheckoutPage() {
                   {/* QUICK SELECT FROM SAVED PASSENGERS DROPDOWN */}
                   {savedPassengersList.length > 0 && (
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 flex items-center justify-between">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                         <span>Select from Saved Profile</span>
-                        <span className="text-brand-scarlet text-[9px] font-bold">1-Click Autofill</span>
                       </label>
                       <select
                         onChange={(e) => {
