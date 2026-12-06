@@ -47,7 +47,7 @@ export async function sendOtpEmail(email, otp) {
       console.error('[EmailJS] Network error while sending OTP email:', err);
     }
   } else {
-    console.info('[EmailJS] Config not detected in env. Using development OTP mode.');
+    console.warn('[EmailJS] Env not configured for email (missing NEXT_PUBLIC_EMAILJS_SERVICE_ID, NEXT_PUBLIC_EMAILJS_TEMPLATE_ID, or NEXT_PUBLIC_EMAILJS_PUBLIC_KEY).');
   }
 
   return { success: true, provider: 'fallback' };

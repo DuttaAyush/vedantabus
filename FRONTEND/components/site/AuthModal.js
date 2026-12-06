@@ -3,7 +3,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { apiFetch } from '@/lib/api';
-import { sendOtpEmail } from '@/lib/emailjs';
 
 export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
   const [mounted, setMounted] = useState(false);
@@ -106,28 +105,29 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
     setOtpSending(true);
     setErrors(p => ({ ...p, email: '', otp: '', general: '' }));
 
-    // Generate a 6-digit OTP code for EmailJS / backend
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
-
     try {
-      // 1. Dispatch via EmailJS (if service credentials configured in .env.local)
-      await sendOtpEmail(cleanEmail, generatedOtp);
-
-      // 2. Notify backend endpoint for auditing/validation
-      await apiFetch('/api/auth/send-otp', {
+      const res = await apiFetch('/api/auth/send-otp', {
         method: 'POST',
-        body: JSON.stringify({ email: cleanEmail, otp: generatedOtp }),
+        body: JSON.stringify({ email: cleanEmail }),
       });
-    } catch {
-      // Dev mock fallback
-    } finally {
-      setOtpSending(false);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setErrors(p => ({ ...p, otp: data.message || 'Failed to send OTP. Please try again.' }));
+        return false;
+      }
+
       setOtpCooldown(20);
       lastOtpSentRef.current = Date.now();
       lastOtpEmailRef.current = cleanEmail;
       setOtpSentMessage('OTP sent successfully');
+      return true;
+    } catch {
+      setErrors(p => ({ ...p, otp: 'Network error while sending OTP. Please try again.' }));
+      return false;
+    } finally {
+      setOtpSending(false);
     }
-    return true;
   };
 
   const handleSwitchToOtp = () => {

@@ -1,4 +1,5 @@
 ﻿import { Router, Request, Response } from 'express';
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma';
 import {
@@ -7,6 +8,7 @@ import {
   verifyRefreshToken,
 } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { sendOtpEmail } from '../lib/emailjs';
 
 const router = Router();
 
@@ -251,20 +253,33 @@ router.post('/login', async (req: Request, res: Response) => {
 // ── POST /api/auth/send-otp ───────────────────────────────────────
 router.post('/send-otp', async (req: Request, res: Response) => {
   try {
-    const { email, phone, otp } = req.body;
+    const { email, phone } = req.body;
     const identifier = (email || phone || '').trim().toLowerCase();
 
     if (!identifier) {
       return sendError(res, 'Email or phone number is required.', 400);
     }
 
-    // Use passed OTP (e.g. from EmailJS) or generate a 6-digit code
-    const activeOtp = (otp || Math.floor(100000 + Math.random() * 900000).toString()).trim();
+    const existing = otpStore.get(identifier);
+    const now = Date.now();
+    if (existing?.lastSentAt && now - existing.lastSentAt < 20000) {
+      const waitSeconds = Math.ceil((20000 - (now - existing.lastSentAt)) / 1000);
+      return sendError(res, `Please wait ${waitSeconds}s before requesting a new OTP.`, 429);
+    }
+
+    // Always generate a cryptographically random 6-digit OTP on the server
+    const activeOtp = crypto.randomInt(100000, 1000000).toString();
     otpStore.set(identifier, {
       otp: activeOtp,
-      expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes expiry
+      expiresAt: now + 10 * 60 * 1000, // 10 minutes expiry
+      lastSentAt: now,
     });
-    console.log('[auth/send-otp] Stored & dispatched verification OTP ' + activeOtp + ' for: ' + identifier);
+
+    if (identifier.includes('@')) {
+      await sendOtpEmail(identifier, activeOtp);
+    }
+
+    console.log('[auth/send-otp] Generated & dispatched verification OTP for: ' + identifier);
 
     return sendSuccess(res, { otpSent: true, message: 'OTP sent successfully' }, 'OTP sent successfully.');
   } catch (err) {
@@ -351,14 +366,15 @@ router.post('/admin/request-otp', async (req: Request, res: Response) => {
       return sendError(res, `Please wait ${waitSeconds}s before requesting a new OTP.`, 429);
     }
 
-    const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const generatedOtp = crypto.randomInt(100000, 1000000).toString();
     otpStore.set(storeKey, {
       otp: generatedOtp,
       expiresAt: now + 10 * 60 * 1000, // 10 minutes
       lastSentAt: now,
     });
 
-    console.log(`[ADMIN LOGIN OTP] Email: ${cleanEmail} | OTP: ${generatedOtp} (expires in 10m)`);
+    await sendOtpEmail(cleanEmail, generatedOtp);
+    console.log(`[ADMIN LOGIN OTP] Email: ${cleanEmail} | OTP generated (expires in 10m)`);
 
     return sendSuccess(
       res,
