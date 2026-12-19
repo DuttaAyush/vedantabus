@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import JsonLd from '@/components/seo/JsonLd';
+import { buildFaqJsonLd } from '@/lib/seo';
 
 const spiritualFaqs = [
   {
@@ -34,6 +36,7 @@ export default function SpiritualFAQ() {
 
   return (
     <section className="w-full py-16 bg-white border-t border-amber-200" id="spiritualFaq">
+      <JsonLd data={buildFaqJsonLd(spiritualFaqs.map((faq) => ({ question: faq.q, answer: faq.a })))} />
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12">
         <div className="text-center mb-10">
           <span className="text-xs font-bold text-brand-scarlet uppercase tracking-wider bg-amber-100 px-3 py-1 rounded-full border border-amber-200">

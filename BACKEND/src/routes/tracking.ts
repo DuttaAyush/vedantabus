@@ -29,14 +29,6 @@ router.get('/:tripId', async (req: Request, res: Response) => {
       }
     }
 
-    // Dev fallback if not found
-    if (!trip) {
-      trip = await prisma.trip.findFirst({
-        where: { status: { notIn: ['Cancelled'] } },
-        include: { bus: true, route: true },
-      }).catch(() => null);
-    }
-
     if (!trip) return sendError(res, 'Trip not found.', 404);
 
     const now       = Date.now();

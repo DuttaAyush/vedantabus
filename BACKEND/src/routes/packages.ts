@@ -31,6 +31,7 @@ router.get('/', async (req: Request, res: Response) => {
     const formatted = packages.map((p) => {
       const it: any = typeof p.itinerary === 'object' && p.itinerary ? p.itinerary : {};
       return {
+        ...it,
         id: p.id,
         title: p.title,
         category: p.category,
@@ -38,7 +39,6 @@ router.get('/', async (req: Request, res: Response) => {
         pricePerPerson: Number(p.pricePerPerson),
         price: `₹${Number(p.pricePerPerson).toLocaleString('en-IN')}`,
         isActive: p.isActive,
-        ...it,
       };
     });
 
@@ -75,6 +75,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 
     const it: any = typeof pkg.itinerary === 'object' && pkg.itinerary ? pkg.itinerary : {};
     const result = {
+      ...it,
       id: pkg.id,
       title: pkg.title,
       category: pkg.category,
@@ -82,7 +83,6 @@ router.get('/:id', async (req: Request, res: Response) => {
       pricePerPerson: Number(pkg.pricePerPerson),
       price: pkg.price || `₹${Number(pkg.pricePerPerson).toLocaleString('en-IN')}`,
       isActive: pkg.isActive ?? true,
-      ...it,
     };
 
     return res.status(200).json(result);
@@ -96,7 +96,17 @@ router.get('/:id', async (req: Request, res: Response) => {
 // Book a holiday package
 router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
-    const { packageId, travelersCount, travelDate, totalAmount } = req.body;
+    const {
+      packageId,
+      travelersCount,
+      travelDate,
+      hotelTier,
+      transportMode,
+      selectedAddonIds,
+      includeTravelInsurance,
+      includeAirportTransfer,
+      includeTaxes,
+    } = req.body;
     const userId = req.user!.id;
 
     if (!packageId || !travelersCount) {
@@ -131,10 +141,6 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       }
 
       if (!validPackage) {
-        validPackage = await prisma.tourPackage.findFirst({ where: { isActive: true } }).catch(() => null);
-      }
-
-      if (!validPackage) {
         return sendError(res, 'Package not found.', 404);
       }
 
@@ -147,16 +153,34 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       const validPackageId = validPackage.id;
       const validUserId = validUser.id;
 
-      const requestedAmount = Number(totalAmount);
-      const baseAmount = Number(validPackage.pricePerPerson) * (Number(travelersCount) || 1);
-      const serverAmount = !isNaN(requestedAmount) && requestedAmount > 0 ? requestedAmount : baseAmount;
+      const count = Math.max(1, Number(travelersCount) || 1);
+      const hotelUpgradeCost = hotelTier === '5star' ? 9500 : hotelTier === '4star' ? 4500 : 0;
+      const transportTotal =
+        transportMode === 'private-suv' ? 8000 : transportMode === 'private-sedan' ? 5000 : 0;
+
+      const pkgItin: any =
+        validPackage.itinerary && typeof validPackage.itinerary === 'object' ? validPackage.itinerary : {};
+      const catalogAddons: Array<{ id?: string; price?: number }> = Array.isArray(pkgItin.addons)
+        ? pkgItin.addons
+        : [];
+      const requestedIds = Array.isArray(selectedAddonIds) ? selectedAddonIds.map(String) : [];
+      const addonsTotalPerPerson = catalogAddons
+        .filter((a) => a.id && requestedIds.includes(String(a.id)))
+        .reduce((sum, a) => sum + (Number(a.price) || 0), 0);
+
+      const perPerson = Number(validPackage.pricePerPerson) + hotelUpgradeCost + addonsTotalPerPerson;
+      const insuranceTotal = includeTravelInsurance ? 299 * count : 0;
+      const transferTotal = includeAirportTransfer ? 999 : 0;
+      const subtotal = perPerson * count + transportTotal + insuranceTotal + transferTotal;
+      const taxes = includeTaxes ? Math.round(subtotal * 0.05) : 0;
+      const serverAmount = subtotal + taxes;
 
       booking = await prisma.packageBooking.create({
         data: {
           id: bookingId,
           userId: validUserId,
           packageId: validPackageId,
-          travelersCount: Number(travelersCount) || 1,
+          travelersCount: count,
           travelDate: isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
           totalAmount: serverAmount,
           status: 'Confirmed',

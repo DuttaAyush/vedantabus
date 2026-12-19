@@ -9,11 +9,15 @@ import FixedDepartures from '@/components/international/FixedDepartures';
 import InternationalBlueprint from '@/components/international/InternationalBlueprint';
 import Testimonials from '@/components/site/Testimonials';
 import InternationalFAQ from '@/components/international/InternationalFAQ';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: 'International Holiday & Travel Packages | VedantaBus',
-  description: 'Personalized worldwide holiday packages with flights, handpicked stays, visa assistance, and Indian culinary experiences.'
-};
+export const metadata = buildPageMetadata({
+  title: 'International Holiday & Travel Packages',
+  description:
+    'Personalized worldwide holiday packages with flights, handpicked stays, visa assistance, and Indian culinary experiences.',
+  path: '/international',
+  ogImage: '/images/international.jpg',
+});
 
 export default function InternationalPackagesPage() {
   return (

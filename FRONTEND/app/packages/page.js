@@ -7,8 +7,7 @@ import Footer from '@/components/site/Footer';
 import Testimonials from '@/components/site/Testimonials';
 import PackageDetailModal from '@/components/site/PackageDetailModal';
 
-import { apiFetch } from '@/lib/api';
-import { allPackagesData } from '@/lib/data/packagesData';
+import { getStaticPackages, getCachedPackages, prefetchPackages } from '@/lib/packagesCache';
 
 export default function CuratedPackagesMasterPage() {
   const [activeTab, setActiveTab] = useState('all');
@@ -16,10 +15,17 @@ export default function CuratedPackagesMasterPage() {
   const [selectedPkg, setSelectedPkg] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const [spiritualPackagesData, setSpiritualPackagesData] = useState([]);
-  const [internationalPackagesData, setInternationalPackagesData] = useState([]);
-  const [domesticPackagesData, setDomesticPackagesData] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const initialPackages = getStaticPackages();
+  const [spiritualPackagesData, setSpiritualPackagesData] = useState(() =>
+    initialPackages.filter(p => p.category?.toLowerCase().includes('spiritual'))
+  );
+  const [internationalPackagesData, setInternationalPackagesData] = useState(() =>
+    initialPackages.filter(p => p.category?.toLowerCase().includes('international'))
+  );
+  const [domesticPackagesData, setDomesticPackagesData] = useState(() =>
+    initialPackages.filter(p => p.category?.toLowerCase().includes('domestic'))
+  );
+  const [loading, setLoading] = useState(false);
 
   const [scrollScale, setScrollScale] = useState(1);
   const [textY, setTextY] = useState(0);
@@ -27,45 +33,18 @@ export default function CuratedPackagesMasterPage() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
-    const loadFromStatic = () => {
-      const raw = Object.values(allPackagesData);
-      const unique = Array.from(new Map(raw.map(item => [item.id, item])).values()).map(p => ({
-        ...p,
-        destinations: p.subtitle || p.destinations,
-        description: p.description || p.shortPlan || p.subtitle,
-        price: `₹${Number(p.basePrice).toLocaleString('en-IN')}`,
-        pricePerPerson: p.basePrice,
-      }));
-      setSpiritualPackagesData(unique.filter(p => p.category?.toLowerCase().includes('spiritual')));
-      setInternationalPackagesData(unique.filter(p => p.category?.toLowerCase().includes('international')));
-      setDomesticPackagesData(unique.filter(p => p.category?.toLowerCase().includes('domestic')));
+    const applyPackages = (items) => {
+      if (!Array.isArray(items) || items.length === 0) return;
+      setSpiritualPackagesData(items.filter(p => p.category?.toLowerCase().includes('spiritual')));
+      setInternationalPackagesData(items.filter(p => p.category?.toLowerCase().includes('international')));
+      setDomesticPackagesData(items.filter(p => p.category?.toLowerCase().includes('domestic')));
     };
 
-    const fetchPackages = async () => {
-      setLoading(true);
-      try {
-        const res = await apiFetch('/api/packages');
-        if (res.ok) {
-          const data = await res.json();
-          const items = Array.isArray(data) ? data : data.data || [];
-          if (items.length > 0) {
-            setSpiritualPackagesData(items.filter(p => p.category?.toLowerCase() === 'spiritual'));
-            setInternationalPackagesData(items.filter(p => p.category?.toLowerCase() === 'international'));
-            setDomesticPackagesData(items.filter(p => p.category?.toLowerCase() === 'domestic'));
-          } else {
-            loadFromStatic();
-          }
-        } else {
-          loadFromStatic();
-        }
-      } catch (err) {
-        console.error('Failed to fetch packages from API:', err);
-        loadFromStatic();
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchPackages();
+    // Immediately hydrate from sessionStorage/memory prefetch cache if available
+    applyPackages(getCachedPackages());
+
+    // Background refresh to keep prices/availability up to date without blocking render
+    prefetchPackages().then(applyPackages);
   }, []);
 
   useEffect(() => {

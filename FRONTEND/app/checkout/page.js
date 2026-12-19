@@ -207,7 +207,6 @@ export default function CheckoutPage() {
 
     // Call our Express backend API
     try {
-      const storedUser = getStoredUser();
       const response = await apiFetch('/api/bookings', {
         method: 'POST',
         body: JSON.stringify({
@@ -215,11 +214,13 @@ export default function CheckoutPage() {
           busId: bookingData?.busId || bookingData?.bus?.id || null,
           date: bookingData?.date || new Date().toISOString(),
           selectedSeats: passengers.map(p => ({ id: p.seat, name: p.seat, gender: p.gender || 'male' })),
-          totalAmount: grandTotal,
           lockHolderId: bookingData?.lockHolderId,
-          userId: storedUser?.id || null,
+          offerCode: appliedCoupon?.code || null,
           couponCode: appliedCoupon?.code || null,
-          discountAmount: discountAmount || 0,
+          includeInsurance,
+          includeCabPickup,
+          includeSatvikMeal,
+          includeTaxes: true,
         })
       });
       const data = await response.json();

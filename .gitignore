@@ -42,6 +42,12 @@ dist/
 **/.turbo/
 .vercel/
 **/.vercel/
+.cache/
+**/.cache/
+.swc/
+**/.swc/
+.eslintcache
+**/.eslintcache
 *.tsbuildinfo
 next-env.d.ts
 
@@ -82,6 +88,17 @@ desktop.ini
 coverage/
 **/coverage/
 .nyc_output/
+**/.nyc_output/
+playwright-report/
+**/playwright-report/
+test-results/
+**/test-results/
+blob-report/
+**/blob-report/
+playwright/.cache/
+**/playwright/.cache/
+*.lcov
+junit.xml
 
 # ==============================================================================
 # 7. CERTIFICATES & ENCRYPTION KEYS
@@ -102,6 +119,9 @@ tmp/
 temp/
 *.tmp
 *.bak
+*.orig
+*.pid
+*.pid.lock
 
 # ==============================================================================
 # 9. INTERNAL DOCUMENTATION & BLUEPRINTS

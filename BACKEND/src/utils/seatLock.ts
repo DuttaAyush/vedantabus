@@ -82,8 +82,8 @@ function getLockKey(tripId: string, seatNumber: string): string {
 }
 
 // ── Global Seat Hold Duration Configuration ─────────────────────────────────
-// Set to 120 seconds (2 minutes). To change hold duration, simply edit this number!
-export const SEAT_HOLD_DURATION_SECONDS = 120;
+// Set to 600 seconds (10 minutes) to match booking hold policy and docs.
+export const SEAT_HOLD_DURATION_SECONDS = 600;
 
 /**
  * Attempts to atomically hold a set of seats for a customer.
@@ -103,30 +103,43 @@ export async function tryHoldSeats(
   const conflictingSeats: string[] = [];
   const now = Date.now();
 
-  // 1. Try via Redis if connected
+  // 1. Try via Redis if connected (atomic Lua check-and-set)
   if (redisClient && isRedisConnected) {
     try {
-      // Check existing locks in Redis
       const keys = seatNumbers.map((s) => getLockKey(tripId, s));
-      const currentHolders = await redisClient.mget(...keys);
+      const luaScript = `
+        local holder = ARGV[1]
+        local ttl = tonumber(ARGV[2])
+        local conflicts = {}
+        for i, key in ipairs(KEYS) do
+          local current = redis.call('GET', key)
+          if current and current ~= holder then
+            table.insert(conflicts, i)
+          end
+        end
+        if #conflicts > 0 then
+          return conflicts
+        end
+        for _, key in ipairs(KEYS) do
+          redis.call('SET', key, holder, 'EX', ttl)
+        end
+        return {}
+      `;
+      const conflictIndices = (await redisClient.eval(
+        luaScript,
+        keys.length,
+        ...keys,
+        lockHolderId,
+        String(ttlSeconds)
+      )) as number[];
 
-      for (let i = 0; i < seatNumbers.length; i++) {
-        const holder = currentHolders[i];
-        if (holder && holder !== lockHolderId) {
-          conflictingSeats.push(seatNumbers[i]);
+      if (Array.isArray(conflictIndices) && conflictIndices.length > 0) {
+        for (const idx of conflictIndices) {
+          const seat = seatNumbers[Number(idx) - 1];
+          if (seat) conflictingSeats.push(seat);
         }
-      }
-
-      if (conflictingSeats.length > 0) {
         return { success: false, conflictingSeats, ttlSeconds };
       }
-
-      // Atomically set all keys with TTL in a pipeline
-      const pipeline = redisClient.pipeline();
-      for (const key of keys) {
-        pipeline.set(key, lockHolderId, 'EX', ttlSeconds);
-      }
-      await pipeline.exec();
 
       return { success: true, conflictingSeats: [], ttlSeconds };
     } catch (err) {
@@ -219,13 +232,17 @@ export async function getHeldSeats(tripId: string): Promise<string[]> {
   const held = new Set<string>();
   const now = Date.now();
 
-  // 1. Fetch from Redis
+  // 1. Fetch from Redis using non-blocking SCAN
   if (redisClient && isRedisConnected) {
     try {
-      const keys = await redisClient.keys(`${prefix}*`);
-      for (const k of keys) {
-        held.add(k.replace(prefix, ''));
-      }
+      let cursor = '0';
+      do {
+        const [nextCursor, keys] = await redisClient.scan(cursor, 'MATCH', `${prefix}*`, 'COUNT', 100);
+        cursor = nextCursor;
+        for (const k of keys) {
+          held.add(k.replace(prefix, ''));
+        }
+      } while (cursor !== '0');
     } catch (err) {
       console.warn('⚠️ [Redis] Error during getHeldSeats:', err);
     }

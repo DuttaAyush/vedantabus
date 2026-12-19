@@ -9,11 +9,15 @@ import IndiaLocalFixedDepartures from '@/components/india-local/IndiaLocalFixedD
 import IndiaLocalBlueprint from '@/components/india-local/IndiaLocalBlueprint';
 import Testimonials from '@/components/site/Testimonials';
 import IndiaLocalFAQ from '@/components/india-local/IndiaLocalFAQ';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: 'Domestic Holiday & Travel Packages | VedantaBus',
-  description: 'Curated domestic holiday packages across coastal retreats, serene backwaters, and misty Himalayan valleys.'
-};
+export const metadata = buildPageMetadata({
+  title: 'Domestic Holiday & Travel Packages',
+  description:
+    'Curated domestic holiday packages across coastal retreats, serene backwaters, and misty Himalayan valleys.',
+  path: '/domestic',
+  ogImage: '/images/domestic-hero.jpg',
+});
 
 export default function DomesticPackagesPage() {
   return (

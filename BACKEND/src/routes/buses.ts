@@ -442,71 +442,12 @@ router.get(['/search', '/routes'], async (req: Request, res: Response) => {
 
     let routeWithTrips = matchingRoutes.find(r => r.trips && r.trips.length > 0);
 
-    // 2. If no matching trips found on the requested date, auto-provision authentic trips for targetDate
-    if (!routeWithTrips || routeWithTrips.trips.length === 0) {
-      try {
-        const routeSpec = getProceduralRoute(qFrom, qTo);
-
-        // Find or create route record
-        let route = matchingRoutes[0];
-        if (!route) {
-          route = await prisma.route.create({
-            data: {
-              originCity: qFrom,
-              destinationCity: qTo,
-              waypoints: routeSpec.waypoints,
-              distanceKm: routeSpec.distanceKm,
-            },
-            include: { trips: { include: { bus: true, route: true } } },
-          });
-        }
-
-        // Get fleet of buses to assign
-        const dbBuses = await prisma.bus.findMany({ where: { status: 'Active' } });
-        const busMap = new Map<string, any>();
-        for (const b of dbBuses) {
-          busMap.set(b.plateNumber, b);
-        }
-
-        const createdTrips = [];
-
-        // Create trips for targetDate
-        for (let i = 0; i < routeSpec.trips.length; i++) {
-          const tSpec = routeSpec.trips[i];
-          const assignedBus = busMap.get(tSpec.busPlate) || dbBuses[i % dbBuses.length] || DEFAULT_FLEET[0];
-
-          const depDatetime = new Date(targetDate);
-          depDatetime.setHours(tSpec.depHour, tSpec.depMin, 0, 0);
-
-          const arrDatetime = new Date(depDatetime.getTime() + Math.round(routeSpec.durationHours * 60 * 60 * 1000));
-
-          const trip = await prisma.trip.create({
-            data: {
-              busId: assignedBus.id,
-              routeId: route.id,
-              departureDatetime: depDatetime,
-              arrivalDatetime: arrDatetime,
-              baseFare: tSpec.fare,
-              status: 'Scheduled',
-            },
-            include: { bus: true, route: true },
-          });
-          createdTrips.push(trip);
-        }
-
-        routeWithTrips = { ...route, trips: createdTrips };
-      } catch (err) {
-        console.error('[buses/search] Failed to auto-provision route trips:', err);
-      }
-    }
-
     let tripsToReturn: any[] = routeWithTrips?.trips || [];
 
     if (tripsToReturn.length === 0) {
       const fallbackSpec = getProceduralRoute(qFrom, qTo);
-      const now = new Date();
       tripsToReturn = fallbackSpec.trips.map((tSpec, idx) => {
-        const depDatetime = new Date(now);
+        const depDatetime = new Date(targetDate);
         depDatetime.setHours(tSpec.depHour, tSpec.depMin, 0, 0);
         const arrDatetime = new Date(depDatetime.getTime() + Math.round(fallbackSpec.durationHours * 60 * 60 * 1000));
         return {

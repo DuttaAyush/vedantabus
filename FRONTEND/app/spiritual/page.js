@@ -8,11 +8,15 @@ import DayWiseBlueprints from '@/components/spiritual/DayWiseBlueprints';
 import DevoteeCare from '@/components/spiritual/DevoteeCare';
 import Testimonials from '@/components/site/Testimonials';
 import SpiritualFAQ from '@/components/spiritual/SpiritualFAQ';
+import { buildPageMetadata } from '@/lib/seo';
 
-export const metadata = {
-  title: "Spiritual Yatra & Sacred Darshan Booking | VedantaBus",
-  description: "Book 12 Jyotirlinga, Char Dham, Shirdi Sai Baba, and Ayodhya Ram Mandir spiritual yatras with direct AC sleeper buses, VIP Darshan passes, and pure Satvik meals.",
-};
+export const metadata = buildPageMetadata({
+  title: 'Spiritual Yatra & Sacred Darshan Booking',
+  description:
+    'Book 12 Jyotirlinga, Char Dham, Shirdi Sai Baba, and Ayodhya Ram Mandir spiritual yatras with direct AC sleeper buses, VIP Darshan passes, and pure Satvik meals.',
+  path: '/spiritual',
+  ogImage: '/images/yatra_dedicated_spiritual_yatra_sacred_darshan_booking_refined_2.jpg',
+});
 
 export default function SpiritualYatraPage() {
   return (

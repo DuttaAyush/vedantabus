@@ -2,7 +2,16 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { sendError } from '../utils/response';
 
-// ── Validate secrets or provide fallback defaults ─────────────────
+// ── Validate secrets or fail fast in production ───────────────────
+if (
+  process.env.NODE_ENV === 'production' &&
+  (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET)
+) {
+  throw new Error(
+    '[FATAL] JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be set in production.'
+  );
+}
+
 export const ACCESS_SECRET =
   process.env.JWT_ACCESS_SECRET ||
   'yatrabus_jwt_access_secret_fallback_key_2026_super_secure_random_production_default';
@@ -12,7 +21,7 @@ export const REFRESH_SECRET =
 
 if (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET) {
   console.warn(
-    '[WARN] JWT_ACCESS_SECRET or JWT_REFRESH_SECRET is not set in environment. Using fallback secrets to prevent server crash.'
+    '[WARN] JWT_ACCESS_SECRET or JWT_REFRESH_SECRET is not set in environment. Using non-production fallback secrets.'
   );
 }
 

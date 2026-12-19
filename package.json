@@ -3,8 +3,15 @@
   "version": "1.0.0",
   "description": "Root workspace to run all VedantaBus applications concurrently",
   "scripts": {
-    "dev": "npx concurrently \"npm run dev --prefix FRONTEND\" \"npm run dev --prefix admin\" \"npm run dev --prefix BACKEND\""
+    "dev": "npx concurrently \"npm run dev --prefix FRONTEND\" \"npm run dev --prefix admin\" \"npm run dev --prefix BACKEND\"",
+    "test": "npm run test:backend && npm run test:e2e",
+    "test:backend": "npm test --prefix BACKEND",
+    "test:e2e": "npx playwright test",
+    "test:e2e:headed": "npx playwright test --headed"
   },
   "author": "",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
 }

@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState } from 'react';
+import JsonLd from '@/components/seo/JsonLd';
+import { buildFaqJsonLd } from '@/lib/seo';
 
 const faqs = [
   {
@@ -34,6 +36,7 @@ export default function InternationalFAQ() {
 
   return (
     <section className="w-full py-16 bg-[#F8FAFB]" id="intlFaq">
+      <JsonLd data={buildFaqJsonLd(faqs)} />
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12">
         <div className="text-center mb-10">
           <span className="text-xs font-bold text-teal-700 uppercase tracking-wider">Got Questions?</span>

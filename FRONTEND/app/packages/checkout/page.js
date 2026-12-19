@@ -206,7 +206,12 @@ function PackageCheckoutContent() {
           packageId: pkg.id || packageId,
           travelersCount: travelerCount,
           travelDate: new Date(travelDate).toISOString(),
-          totalAmount: grandTotal,
+          hotelTier: hotelUpgrade,
+          transportMode,
+          selectedAddonIds: selectedAddons.map(a => a.id).filter(Boolean),
+          includeTravelInsurance,
+          includeAirportTransfer,
+          includeTaxes: true,
         })
       });
       const data = await res.json();

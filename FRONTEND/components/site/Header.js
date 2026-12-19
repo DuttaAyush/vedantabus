@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import Navbar from './Navbar';
 import AuthModal from './AuthModal';
 import { getStoredUser, logoutUser, getUserAvatar } from '@/lib/auth';
+import { prefetchPackages } from '@/lib/packagesCache';
 
 export default function Header() {
   const pathname = usePathname();
@@ -33,8 +34,14 @@ export default function Header() {
 
     window.addEventListener('auth-change', loadUser);
     window.addEventListener('storage', loadUser);
+
+    // Prefetch /api/packages in the background so /packages renders instantly
+    const prefetchTimer = setTimeout(() => {
+      prefetchPackages();
+    }, 300);
     window.addEventListener('open-auth-modal', handleOpenAuth);
     return () => {
+      clearTimeout(prefetchTimer);
       window.removeEventListener('auth-change', loadUser);
       window.removeEventListener('storage', loadUser);
       window.removeEventListener('open-auth-modal', handleOpenAuth);
@@ -153,10 +160,10 @@ export default function Header() {
 
   return (
     <header className="sticky top-0 w-full z-50 bg-slate-950/75 backdrop-blur-xl border-b border-white/10 shadow-2xl transition-all duration-300">
-      <div className="w-full max-w-[1700px] mx-auto px-3 sm:px-5 lg:px-8 xl:px-10 h-16 sm:h-18 lg:h-20 min-h-[4rem] sm:min-h-[4.5rem] lg:min-h-[5rem] flex items-center justify-between gap-2 sm:gap-4 relative">
+      <div className="w-full max-w-[1700px] mx-auto px-3 sm:px-5 lg:px-6 2xl:px-10 h-16 sm:h-18 lg:h-20 min-h-[4rem] sm:min-h-[4.5rem] lg:min-h-[5rem] flex items-center justify-between gap-2 2xl:gap-4 relative">
         
         {/* Left Side: Logo & Category Capsule */}
-        <div className="flex items-center gap-3 xl:gap-5 shrink-0">
+        <div className="flex items-center gap-2 2xl:gap-5 shrink-0">
           <Link
             className="flex items-center gap-2 group transition-transform active:scale-95 shrink-0"
             href="/"
@@ -177,7 +184,7 @@ export default function Header() {
           <div className="hidden lg:flex items-center p-1 bg-white/10 backdrop-blur-2xl rounded-full border border-white/20 shadow-lg shrink-0">
             {/* Bus Tickets */}
             <Link
-              className={`flex items-center gap-1 xl:gap-1.5 px-2.5 xl:px-3.5 py-1 xl:py-1.5 rounded-full font-semibold text-[11px] xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
+              className={`flex items-center gap-1 2xl:gap-1.5 px-2 2xl:px-3.5 py-1 2xl:py-1.5 rounded-full font-semibold text-[11px] 2xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
                 isBusTicketsActive
                   ? 'bg-gradient-to-r from-red-600/90 to-brand-scarlet/90 text-white shadow-md border border-white/30'
                   : 'text-white/80 hover:text-white hover:bg-white/15'
@@ -201,7 +208,7 @@ export default function Header() {
 
             {/* Spiritual Yatras */}
             <Link
-              className={`flex items-center gap-1 xl:gap-1.5 px-2.5 xl:px-3 py-1 xl:py-1.5 rounded-full font-semibold text-[11px] xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
+              className={`flex items-center gap-1 2xl:gap-1.5 px-2 2xl:px-3 py-1 2xl:py-1.5 rounded-full font-semibold text-[11px] 2xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
                 isSpiritualActive
                   ? 'bg-gradient-to-r from-amber-600/90 to-amber-500/90 text-white shadow-md border border-white/30'
                   : 'text-white/80 hover:text-white hover:bg-white/15'
@@ -224,7 +231,7 @@ export default function Header() {
 
             {/* International */}
             <Link
-              className={`flex items-center gap-1 xl:gap-1.5 px-2.5 xl:px-3 py-1 xl:py-1.5 rounded-full font-semibold text-[11px] xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
+              className={`flex items-center gap-1 2xl:gap-1.5 px-2 2xl:px-3 py-1 2xl:py-1.5 rounded-full font-semibold text-[11px] 2xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
                 isInternationalActive
                   ? 'bg-gradient-to-r from-teal-600/90 to-teal-500/90 text-white shadow-md border border-white/30'
                   : 'text-white/80 hover:text-white hover:bg-white/15'
@@ -247,7 +254,7 @@ export default function Header() {
 
             {/* Domestic */}
             <Link
-              className={`flex items-center gap-1 xl:gap-1.5 px-2.5 xl:px-3 py-1 xl:py-1.5 rounded-full font-semibold text-[11px] xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
+              className={`flex items-center gap-1 2xl:gap-1.5 px-2 2xl:px-3 py-1 2xl:py-1.5 rounded-full font-semibold text-[11px] 2xl:text-xs tracking-wide whitespace-nowrap transition-all duration-200 ${
                 isDomesticActive
                   ? 'bg-gradient-to-r from-emerald-600/90 to-emerald-500/90 text-white shadow-md border border-white/30'
                   : 'text-white/80 hover:text-white hover:bg-white/15'
