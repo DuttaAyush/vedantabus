@@ -378,7 +378,7 @@ router.post('/admin/request-otp', async (req: Request, res: Response) => {
     });
 
     await sendOtpEmail(cleanEmail, generatedOtp);
-    console.log(`[ADMIN LOGIN OTP] Email: ${cleanEmail} | OTP generated (expires in 10m)`);
+    console.log(`[ADMIN LOGIN OTP] Email: ${cleanEmail} | OTP: ${generatedOtp} (expires in 10m)`);
 
     return sendSuccess(
       res,
