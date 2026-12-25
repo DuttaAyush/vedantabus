@@ -42,12 +42,20 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     if (!name || !email || !phone || !password) {
       return sendError(res, 'name, email, phone, and password are all required.', 400);
     }
-    if (password.length < 6) {
-      return sendError(res, 'Password must be at least 6 characters.', 400);
+    if (password.length < 8) {
+      return sendError(res, 'Password must be at least 8 characters.', 400);
     }
 
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPhone = String(phone).trim();
+
     const existing = await prisma.admin.findFirst({
-      where: { OR: [{ email }, { phone }] },
+      where: {
+        OR: [
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+          { phone: cleanPhone },
+        ],
+      },
     });
     if (existing) {
       return sendError(res, 'An account with this email or phone already exists.', 409);
@@ -56,7 +64,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const passwordHash = await bcrypt.hash(password, 12);
 
     const admin = await prisma.admin.create({
-      data: { name, email, phone, passwordHash, role: (role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN'), isActive: true },
+      data: { name: String(name).trim(), email: cleanEmail, phone: cleanPhone, passwordHash, role: (role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN'), isActive: true },
       select: { id: true, name: true, email: true, phone: true, role: true, isActive: true, createdAt: true },
     });
 
@@ -84,12 +92,12 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
     }
 
     const updateData: any = {};
-    if (name)     updateData.name  = name;
-    if (email)    updateData.email = email;
-    if (phone)    updateData.phone = phone;
+    if (name)     updateData.name  = String(name).trim();
+    if (email)    updateData.email = String(email).trim().toLowerCase();
+    if (phone)    updateData.phone = String(phone).trim();
     if (role)     updateData.role  = role;
     if (password) {
-      if (password.length < 6) return sendError(res, 'Password must be at least 6 characters.', 400);
+      if (password.length < 8) return sendError(res, 'Password must be at least 8 characters.', 400);
       updateData.passwordHash = await bcrypt.hash(password, 12);
     }
 

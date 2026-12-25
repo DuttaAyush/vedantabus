@@ -391,8 +391,10 @@ export default function Header() {
             type="button"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-hidden={isMobileMenuOpen}
+            tabIndex={isMobileMenuOpen ? -1 : 0}
             aria-expanded={isMobileMenuOpen}
-            className="lg:hidden w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-md"
+            className="lg:hidden w-10 h-10 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white flex items-center justify-center transition-all cursor-pointer active:scale-95 shadow-md"
           >
             <span className="material-symbols-outlined text-[22px]">
               {isMobileMenuOpen ? 'close' : 'menu'}

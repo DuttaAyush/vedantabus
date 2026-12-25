@@ -128,10 +128,10 @@ export default function CuratedPackagesMasterPage() {
           className="max-w-[1800px] w-full mx-auto relative z-10 text-center"
           style={{
             transform: `translateY(${isLoaded ? textY * 0.8 - 70 : -70}px)`,
-            opacity: isLoaded ? textOpacity : 0,
+            opacity: textOpacity,
             transition: isLoaded && textY > 0
               ? 'transform 0.1s ease-out, opacity 0.1s ease-out'
-              : 'transform 0.8s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease-out'
+              : 'transform 0.8s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease-out'
           }}
         >
           <span className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md text-amber-300 font-bold text-xs uppercase tracking-wider mb-3 sm:mb-4 border border-white/15 shadow-sm">
@@ -168,7 +168,7 @@ export default function CuratedPackagesMasterPage() {
             </div>
 
             {/* TAB SELECTOR CHIPS */}
-            <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0 px-0.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar w-full md:w-auto pb-1 md:pb-0 px-0.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('all')}

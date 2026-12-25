@@ -137,6 +137,11 @@ function CinemaSeatBookingContent() {
       setSeatLoading(false);
       return;
     }
+    if (String(busInfo.id).startsWith('trip_proc_') || String(busInfo.id).startsWith('bus_proc_')) {
+      setSeatError('This route is a schedule preview with no live seats open for online booking. Please call our helpline to reserve or choose another date.');
+      setSeatLoading(false);
+      return;
+    }
 
     setSeatLoading(true);
     setSeatError('');
@@ -330,13 +335,18 @@ function CinemaSeatBookingContent() {
           lockHolderId,
         })
       });
-      if (holdRes.status === 409) {
-        const holdData = await holdRes.json();
-        setHoldAlertMessage(holdData.message || 'One or more selected seats were recently reserved. Please choose other seats.');
+      const holdData = await holdRes.json().catch(() => ({}));
+      if (!holdRes.ok || holdData?.success === false) {
+        setHoldAlertMessage(
+          holdData?.message ||
+            'Unable to temporarily hold your selected seats. Please try again.'
+        );
         return;
       }
     } catch (err) {
       console.warn('Seat hold network notice:', err);
+      setHoldAlertMessage('Network error while holding your selected seats. Please check your connection and try again.');
+      return;
     }
 
     const bookingPayload = {

@@ -191,14 +191,14 @@ export default function DatePickerPopover({
   const currentTheme = themeStyles[themeColor] || themeStyles.red;
 
   const positionClasses = computedPosition === 'top'
-    ? 'bottom-full mb-3.5'
-    : 'top-full mt-3.5';
+    ? 'sm:bottom-full sm:mb-3.5 sm:top-auto'
+    : 'sm:top-full sm:mt-3.5 sm:bottom-auto';
 
   const alignClasses = align === 'left'
-    ? 'left-1/2 -translate-x-1/2 sm:left-0 sm:translate-x-0'
+    ? 'sm:left-0 sm:right-auto sm:translate-x-0'
     : align === 'right'
-    ? 'left-1/2 -translate-x-1/2 sm:right-0 sm:left-auto sm:translate-x-0'
-    : 'left-1/2 -translate-x-1/2';
+    ? 'sm:right-0 sm:left-auto sm:translate-x-0'
+    : 'sm:left-1/2 sm:right-auto sm:-translate-x-1/2';
 
   const arrowClasses = computedPosition === 'top'
     ? 'top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-[10px] border-x-transparent border-t-[10px] border-t-white drop-shadow-[0_2px_3px_rgba(0,0,0,0.08)]'
@@ -209,10 +209,10 @@ export default function DatePickerPopover({
       ref={popoverRef}
       onClick={(e) => e.stopPropagation()}
       aria-label="Date Picker Bubble"
-      className={`absolute ${positionClasses} ${alignClasses} z-[99999] w-80 sm:w-88 max-w-[calc(100vw-1.5rem)] bg-white/98 backdrop-blur-2xl rounded-3xl shadow-[0_25px_60px_rgba(15,23,42,0.35)] border border-slate-200/90 p-3 sm:p-4 text-slate-800 animate-in fade-in zoom-in-95 duration-200`}
+      className={`fixed left-1/2 -translate-x-1/2 bottom-4 sm:bottom-auto sm:absolute ${positionClasses} ${alignClasses} z-[99999] w-[min(22rem,calc(100vw-1.5rem))] sm:w-88 bg-white/98 backdrop-blur-2xl rounded-3xl shadow-[0_25px_60px_rgba(15,23,42,0.35)] border border-slate-200/90 p-3 sm:p-4 text-slate-800 animate-in fade-in zoom-in-95 duration-200`}
     >
-      {/* Speech Bubble Arrow Indicator */}
-      <div className={`absolute ${arrowClasses}`} />
+      {/* Speech Bubble Arrow Indicator (desktop only) */}
+      <div className={`hidden sm:block absolute ${arrowClasses}`} />
 
       {/* Header */}
       <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">

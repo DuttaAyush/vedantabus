@@ -62,29 +62,27 @@ export default function PackageDetailModal({ pkg, isOpen, onClose }) {
   const price = pkg.price || '₹54,999';
   const image = pkg.image || '/images/yatra_international_holiday_travel_packages_1.jpg';
   const shortPlan = pkg.shortPlan || pkg.description || 'Complete guided odyssey with luxury stays, sightseeing, and private AC transfers.';
-  const itinerary = pkg.itinerary || [
-    { day: 'Day 1', title: 'Arrival & Welcome Reception', desc: 'Private luxury transfer from airport/station to hotel. Relaxation and evening briefing.' },
-    { day: 'Day 2', title: 'City Tour & Icon Sightseeing', desc: 'Guided morning tour past main monuments, photo points, and heritage landmarks.' },
-    { day: 'Day 3', title: 'Excursion & Adventure Day', desc: 'Full day sightseeing excursion with special pass entry and curated lunch.' },
-    { day: 'Day 4', title: 'Leisure & Cultural Experience', desc: 'Free morning for shopping followed by evening cultural show and specialty dinner.' },
-    { day: 'Day 5', title: 'Departure & Return Transit', desc: 'Breakfast at hotel, free time for souvenirs, drop-off at transit station.' }
+  const rawItinerary = Array.isArray(pkg.itinerary)
+    ? pkg.itinerary
+    : Array.isArray(pkg.itinerary?.itinerary)
+    ? pkg.itinerary.itinerary
+    : Array.isArray(pkg.days)
+    ? pkg.days
+    : [];
+  const itinerary = rawItinerary;
+  const highlights = pkg.highlights || pkg.itinerary?.highlights || [
+    'Curated Accommodations & Stays',
+    'AC Bus & Coach Transfers',
+    'Guided Sightseeing Support',
+    'Dedicated Concierge Assistance'
   ];
-  const highlights = pkg.highlights || [
-    'Handpicked 4★ / 5★ Luxury Accommodations',
-    'Private AC Bus & Coach Transfers',
-    'Verified Gourmet & Satvik Meals',
-    'Sightseeing & Entry Passes Included'
-  ];
-  const inclusions = pkg.inclusions || [
-    'All Sightseeing Tours & Entry Tickets',
-    'Daily International/Regional Buffet Breakfast & Dinner',
-    'Private AC Coach Transit with Professional Guide'
-  ];
-  const exclusions = pkg.exclusions || ['Personal Laundry & Mini Bar', 'Optional Water Sports / Activity Fees'];
-  const hotels = pkg.hotels || [
-    { city: 'Main City (3 Nights)', hotel: 'Grand Luxury Resort (4★/5★)', meal: 'Daily Breakfast & Dinner' },
-    { city: 'Excursion Resort (2 Nights)', hotel: 'Heritage Hill Palace (4★)', meal: 'All Meals Included' }
-  ];
+  const inclusions = pkg.inclusions || pkg.itinerary?.inclusions || highlights;
+  const exclusions = pkg.exclusions || pkg.itinerary?.exclusions || ['Personal Laundry & Mini Bar', 'Optional Activity / Entry Fees'];
+  const hotels = Array.isArray(pkg.hotels) && pkg.hotels.length > 0
+    ? pkg.hotels
+    : Array.isArray(pkg.itinerary?.hotels) && pkg.itinerary.hotels.length > 0
+    ? pkg.itinerary.hotels
+    : [];
 
   return createPortal(
     <div
@@ -197,53 +195,80 @@ export default function PackageDetailModal({ pkg, isOpen, onClose }) {
           {/* Full State Content Tabs */}
           <div className="space-y-6 pt-2">
               {/* Tab Navigation */}
-              <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto no-scrollbar scroll-smooth">
+              <div className="grid grid-cols-3 sm:flex items-center gap-1.5 sm:gap-2 border-b border-slate-200 pb-2">
                 <button
+                  type="button"
                   onClick={() => setActiveTab('itinerary')}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                  className={`px-2 sm:px-4 py-2 rounded-xl font-bold text-[10px] sm:text-xs uppercase tracking-wider transition-all cursor-pointer text-center leading-tight ${
                     activeTab === 'itinerary'
                       ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  Day-by-Day Itinerary
+                  <span className="hidden sm:inline">Day-by-Day Itinerary</span>
+                  <span className="sm:hidden">Itinerary</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveTab('summary')}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                  className={`px-2 sm:px-4 py-2 rounded-xl font-bold text-[10px] sm:text-xs uppercase tracking-wider transition-all cursor-pointer text-center leading-tight ${
                     activeTab === 'summary'
                       ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  Hotel &amp; Transit Stays
+                  <span className="hidden sm:inline">Hotel &amp; Transit Stays</span>
+                  <span className="sm:hidden">Stays &amp; Bus</span>
                 </button>
                 <button
+                  type="button"
                   onClick={() => setActiveTab('inclusions')}
-                  className={`px-4 py-2 rounded-xl font-bold text-xs uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                  className={`px-2 sm:px-4 py-2 rounded-xl font-bold text-[10px] sm:text-xs uppercase tracking-wider transition-all cursor-pointer text-center leading-tight ${
                     activeTab === 'inclusions'
                       ? 'bg-slate-900 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
-                  Inclusions &amp; Policies
+                  <span className="hidden sm:inline">Inclusions &amp; Policies</span>
+                  <span className="sm:hidden">Inclusions</span>
                 </button>
               </div>
 
               {/* TAB 1: ITINERARY */}
               {activeTab === 'itinerary' && (
                 <div className="space-y-4">
-                  {itinerary.map((dayItem, idx) => (
-                    <div key={idx} className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
-                      <span className="px-3 py-1 rounded-xl bg-teal-100 text-teal-900 font-extrabold text-xs shrink-0 self-start">
-                        {dayItem.day}
-                      </span>
-                      <div>
-                        <h4 className="font-bold text-slate-900 mb-1 text-sm">{dayItem.title}</h4>
-                        <p className="text-slate-600 leading-relaxed text-xs sm:text-sm">{dayItem.desc}</p>
+                  {itinerary.length > 0 ? (
+                    itinerary.map((dayItem, idx) => (
+                      <div key={idx} className="flex flex-col sm:flex-row gap-2.5 sm:gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
+                        <span className="px-3 py-1 rounded-xl bg-teal-100 text-teal-900 font-extrabold text-xs shrink-0 self-start">
+                          {dayItem.day || `Day ${idx + 1}`}
+                        </span>
+                        <div>
+                          <h4 className="font-bold text-slate-900 mb-1 text-sm">{dayItem.title}</h4>
+                          <p className="text-slate-600 leading-relaxed text-xs sm:text-sm">{dayItem.desc}</p>
+                        </div>
                       </div>
+                    ))
+                  ) : (
+                    <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-3">
+                      <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
+                        <span className="material-symbols-outlined text-[18px] text-teal-700">calendar_today</span>
+                        <span>{duration} Overview</span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">{shortPlan}</p>
+                      <ul className="space-y-1.5 text-xs text-slate-700 pt-1">
+                        {highlights.map((h, i) => (
+                          <li key={i} className="flex items-start gap-2">
+                            <span className="material-symbols-outlined text-[15px] text-teal-600 shrink-0 mt-0.5">check_circle</span>
+                            <span>{h}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="text-[11px] text-slate-500 pt-1">
+                        Detailed day-wise schedule is shared by our travel concierge after booking or on request.
+                      </p>
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
 
@@ -260,19 +285,25 @@ export default function PackageDetailModal({ pkg, isOpen, onClose }) {
 
                   <div>
                     <h4 className="text-sm font-bold text-slate-900 mb-3 font-serif">Accommodations &amp; Transit Details</h4>
-                    <div className="space-y-2.5">
-                      {hotels.map((h, i) => (
-                        <div key={i} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex justify-between items-center text-xs sm:text-sm">
-                          <div>
-                            <span className="font-bold text-slate-900 block">{h.city}</span>
-                            <span className="text-teal-700 font-semibold">{h.hotel}</span>
+                    {hotels.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {hotels.map((h, i) => (
+                          <div key={i} className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row justify-between sm:items-center gap-2 text-xs sm:text-sm">
+                            <div>
+                              <span className="font-bold text-slate-900 block">{h.city}</span>
+                              <span className="text-teal-700 font-semibold">{h.hotel}</span>
+                            </div>
+                            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold w-fit">
+                              {h.meal}
+                            </span>
                           </div>
-                          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                            {h.meal}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-600 leading-relaxed">
+                        Hotel &amp; coach stay arrangements for <strong>{duration}</strong> are finalized based on your selected tier (3★ / 4★ / 5★) during customization and booking.
+                      </div>
+                    )}
                   </div>
                 </div>
               )}

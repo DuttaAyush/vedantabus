@@ -72,7 +72,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
 
   const validatePassword = (pwd) => {
     if (!pwd) return 'Password is required.';
-    if (pwd.length < 6) return 'Password must be at least 6 characters.';
+    if (pwd.length < 8) return 'Password must be at least 8 characters.';
     return '';
   };
 
@@ -185,13 +185,16 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
         body: JSON.stringify({
           email: loginEmail.trim(),
           password: loginMethod === 'otp' ? loginOtp.trim() : loginPassword,
-          isOtp: loginMethod === 'otp',
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        const token = data.data?.accessToken || data.accessToken || 'token_' + Date.now();
-        const user = data.data?.user || data.user || { id: 'usr_' + Date.now(), name: loginEmail.split('@')[0], email: loginEmail.trim(), role: 'USER' };
+        const token = data.data?.accessToken || data.accessToken;
+        const user = data.data?.user || data.user;
+        if (!token || !user) {
+          setErrors({ general: 'Invalid login response received from server.' });
+          return;
+        }
         if (typeof window !== 'undefined') {
           localStorage.setItem('auth_token', token);
           localStorage.setItem('auth_user', JSON.stringify(user));
@@ -227,8 +230,12 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        const token = data.data?.accessToken || data.accessToken || 'token_' + Date.now();
-        const user = data.data?.user || data.user || { id: 'usr_' + Date.now(), name: fullName.trim(), email: signupEmail.trim(), phone: signupMobile.trim(), role: 'USER' };
+        const token = data.data?.accessToken || data.accessToken;
+        const user = data.data?.user || data.user;
+        if (!token || !user) {
+          setErrors({ general: 'Invalid registration response received from server.' });
+          return;
+        }
         if (typeof window !== 'undefined') {
           localStorage.setItem('auth_token', token);
           localStorage.setItem('auth_user', JSON.stringify(user));
@@ -501,7 +508,7 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
                   <span className="material-symbols-outlined text-slate-400 text-[18px] mr-2">lock</span>
                   <input type={showSignupPassword ? 'text' : 'password'} value={signupPassword}
                     onChange={(e) => { setSignupPassword(e.target.value); if (errors.signupPassword) setErrors(p => ({ ...p, signupPassword: '' })); }}
-                    placeholder="Create a strong password (min 6 characters)"
+                    placeholder="Create a strong password (min 8 characters)"
                     className="w-full bg-transparent text-xs font-bold text-slate-900 outline-none placeholder:text-slate-400"
                   />
                   <button type="button" onClick={() => setShowSignupPassword(!showSignupPassword)} className="text-slate-400 hover:text-slate-600 ml-2">

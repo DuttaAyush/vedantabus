@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, generateIdempotencyKey } from '@/lib/api';
 import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
@@ -294,10 +294,10 @@ export default function CheckoutPage() {
 
         finalTicketId = data.booking?.id || data.data?.booking?.id;
         pendingBookingIdRef.current = finalTicketId;
-        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        paymentIdempotencyKeyRef.current = generateIdempotencyKey();
       }
 
-      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || crypto.randomUUID();
+      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || generateIdempotencyKey();
       paymentIdempotencyKeyRef.current = paymentIdempotencyKey;
       const paymentResponse = await apiFetch('/api/payments/sessions', {
         method: 'POST',
@@ -313,7 +313,7 @@ export default function CheckoutPage() {
         if (paymentResponse.status === 404 || paymentResponse.status === 409) {
           pendingBookingIdRef.current = null;
         }
-        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        paymentIdempotencyKeyRef.current = generateIdempotencyKey();
         setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
         isSubmittingRef.current = false;
         setIsProcessing(false);
@@ -323,7 +323,7 @@ export default function CheckoutPage() {
       return;
     } catch (err) {
       console.error("Failed to call backend:", err);
-      paymentIdempotencyKeyRef.current = crypto.randomUUID();
+      paymentIdempotencyKeyRef.current = generateIdempotencyKey();
       setBookingError(err?.message || 'Network error while confirming booking. Please check connection and try again.');
       isSubmittingRef.current = false;
       setIsProcessing(false);

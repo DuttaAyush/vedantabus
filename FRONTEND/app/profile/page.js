@@ -67,10 +67,12 @@ export default function CustomerProfilePage() {
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelReason, setCancelReason] = useState('Change of travel plans');
+  const [cancelError, setCancelError] = useState('');
 
   const openCancelModal = (trip) => {
     setCancelModalTrip(trip);
     setCancelReason('Change of travel plans');
+    setCancelError('');
     setIsCancelModalOpen(true);
   };
 
@@ -122,14 +124,19 @@ export default function CustomerProfilePage() {
   const confirmCancelBooking = async () => {
     if (!cancelModalTrip) return;
     setIsCancelling(true);
+    setCancelError('');
     try {
-      if (!cancelModalTrip.isPackage) {
-        await apiFetch(`/api/bookings/${cancelModalTrip.id}`, { method: 'DELETE' });
-      } else {
-        await apiFetch(`/api/packages/cancel/${cancelModalTrip.id || cancelModalTrip.bookingId}`, {
-          method: 'POST',
-        });
+      const res = !cancelModalTrip.isPackage
+        ? await apiFetch(`/api/bookings/${cancelModalTrip.id}`, { method: 'DELETE' })
+        : await apiFetch(`/api/packages/cancel/${cancelModalTrip.id || cancelModalTrip.bookingId}`, {
+            method: 'POST',
+          });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        setCancelError(data?.message || 'Unable to cancel this booking right now. Please try again.');
+        return;
       }
+
       setUpcomingTrips((prev) =>
         prev.map((t) => (t.id === cancelModalTrip.id ? { ...t, status: 'Cancelled' } : t))
       );
@@ -148,13 +155,10 @@ export default function CustomerProfilePage() {
       }
       setIsCancelModalOpen(false);
       setCancelModalTrip(null);
+      setCancelError('');
     } catch (err) {
       console.error('Failed to cancel booking:', err);
-      setUpcomingTrips((prev) =>
-        prev.map((t) => (t.id === cancelModalTrip.id ? { ...t, status: 'Cancelled' } : t))
-      );
-      setIsCancelModalOpen(false);
-      setCancelModalTrip(null);
+      setCancelError('Network error while cancelling booking. Please check your connection and try again.');
     } finally {
       setIsCancelling(false);
     }
@@ -561,10 +565,10 @@ export default function CustomerProfilePage() {
           </div>
 
           {/* MAIN BANNER CONTAINER - REDUCED HEIGHT & PADDING */}
-          <div className="max-w-[1600px] mx-auto px-6 sm:px-10 lg:px-14 xl:px-16 py-5 sm:py-6 lg:py-7 relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div className="max-w-[1600px] mx-auto px-4 sm:px-10 lg:px-14 xl:px-16 py-5 sm:py-6 lg:py-7 relative z-10 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             
             {/* LEFT COLUMN: AVATAR & USER DETAILS */}
-            <div className="flex items-center gap-3.5 sm:gap-5 pl-2 sm:pl-4 lg:pl-6">
+            <div className="flex items-center gap-3 sm:gap-5 sm:pl-2 lg:pl-4 min-w-0">
               <div className="relative shrink-0">
                 <img
                   src={getUserAvatar(userProfile)}
@@ -573,7 +577,7 @@ export default function CustomerProfilePage() {
                 />
               </div>
 
-              <div className="space-y-0.5 sm:space-y-1">
+              <div className="space-y-0.5 sm:space-y-1 min-w-0 flex-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <h1 className="text-xl sm:text-2xl lg:text-3xl font-serif font-extrabold text-slate-950 tracking-tight">
                     {userProfile?.name && userProfile.name.trim().toLowerCase() !== 'traveller'
@@ -597,12 +601,12 @@ export default function CustomerProfilePage() {
                   )}
                 </div>
 
-                <p className="text-xs font-semibold text-slate-700">
-                  {userProfile?.email || 'traveller@vedantabus.in'}
+                <p className="text-xs font-semibold text-slate-700 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                  <span className="break-all">{userProfile?.email || 'traveller@vedantabus.in'}</span>
                   {userProfile?.phone && (
                     <>
-                      <span className="mx-1 font-normal text-slate-400">|</span>
-                      <span>{userProfile.phone}</span>
+                      <span className="hidden sm:inline font-normal text-slate-400">|</span>
+                      <span className="whitespace-nowrap">{userProfile.phone}</span>
                     </>
                   )}
                 </p>
@@ -654,7 +658,7 @@ export default function CustomerProfilePage() {
                   UPCOMING TRIPS
                 </span>
                 <span className="text-xs sm:text-sm font-black text-slate-900 block leading-tight">
-                  {upcomingTrips.length} Bookings
+                  {upcomingTrips.length} {upcomingTrips.length === 1 ? 'Booking' : 'Bookings'}
                 </span>
               </div>
               <span className="material-symbols-outlined text-red-500 text-sm group-hover:translate-x-0.5 transition-transform ml-0.5">
@@ -1890,6 +1894,12 @@ export default function CustomerProfilePage() {
                 <option value="Other reason">Other reason</option>
               </select>
             </div>
+
+            {cancelError && (
+              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs font-semibold text-red-700">
+                {cancelError}
+              </div>
+            )}
 
             <div className="pt-2 flex items-center justify-end gap-3">
               <button

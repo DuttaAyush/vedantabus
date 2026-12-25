@@ -10,12 +10,21 @@ import { apiFetch } from '@/lib/api';
 
 import { OPERATIONAL_CITIES, getFilteredCities } from '@/lib/data/citiesData';
 
+function getDefaultTomorrowLabel() {
+  const now = new Date();
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  const istTomorrow = new Date(utcMs + 330 * 60000 + 24 * 60 * 60 * 1000);
+  const day = istTomorrow.getDate();
+  const month = istTomorrow.toLocaleDateString('en-US', { month: 'short' });
+  return `Tomorrow, ${day} ${month} ${istTomorrow.getFullYear()}`;
+}
+
 function SearchContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialFrom = searchParams.get('from') || 'Nagpur';
   const initialTo = searchParams.get('to') || 'Pune';
-  const initialDate = searchParams.get('date') || 'Tomorrow, 24 Oct';
+  const initialDate = searchParams.get('date') || getDefaultTomorrowLabel();
 
   const [buses, setBuses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -215,10 +224,11 @@ function SearchContent() {
                   <span className="text-brand-scarlet shrink-0 font-normal">➔</span>
                   <span className="truncate">{toCity}</span>
                 </div>
-                <div className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-                  <span>{selectedDate.mainText}</span>
-                  <span>•</span>
-                  <span>{passengerCount} {passengerCount === 1 ? 'Passenger' : 'Passengers'}</span>
+                <div className="text-[11px] text-slate-500 truncate flex items-center gap-1">
+                  <span className="truncate">{selectedDate.mainText.replace(/\s+\d{4}$/, '')}</span>
+                  <span className="shrink-0">•</span>
+                  <span className="shrink-0 sm:hidden">{passengerCount} Pax</span>
+                  <span className="shrink-0 hidden sm:inline">{passengerCount} {passengerCount === 1 ? 'Passenger' : 'Passengers'}</span>
                 </div>
               </div>
               <span className={`material-symbols-outlined text-[18px] text-slate-400 transition-transform ${isMobileSearchExpanded ? 'rotate-180' : ''}`}>
@@ -706,7 +716,7 @@ function SearchContent() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 sm:pb-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar pb-1 sm:pb-0">
               <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0">Sort By:</span>
               {[
                 { label: 'Cheapest', key: 'cheapest' },
@@ -790,7 +800,7 @@ function SearchContent() {
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
                         <span>{bus.busType}</span>
-                        <span>•</span>
+                        <span className="hidden sm:inline">•</span>
                         <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-300 font-mono font-extrabold text-amber-950 text-[11px] sm:text-xs shadow-xs tracking-wider flex items-center gap-1">
                           <span className="material-symbols-outlined text-[13px] text-amber-800">directions_bus</span>
                           <span>{bus.busPlate}</span>
@@ -823,14 +833,16 @@ function SearchContent() {
                       </div>
                     </div>
 
-                    <div className="col-span-1 md:col-span-4 text-center px-1">
+                    <div className="col-span-1 md:col-span-4 text-center px-1 min-w-0">
                       <span className="text-[10px] sm:text-[11px] font-semibold text-slate-400 block">{bus.duration}</span>
-                      <div className="w-full h-0.5 bg-slate-200 my-1 sm:my-1.5 relative">
-                        <span className="material-symbols-outlined text-brand-scarlet text-[14px] sm:text-[16px] absolute -top-1.5 sm:-top-2 left-1/2 -translate-x-1/2 bg-white px-0.5 sm:px-1">
+                      <div className="flex items-center gap-1 my-1.5">
+                        <span className="h-0.5 flex-1 bg-slate-200" />
+                        <span className="material-symbols-outlined text-brand-scarlet text-[15px] leading-none shrink-0">
                           directions_bus
                         </span>
+                        <span className="h-0.5 flex-1 bg-slate-200" />
                       </div>
-                      <span className="text-[9px] sm:text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded truncate inline-block max-w-full">
+                      <span className="text-[9px] sm:text-[10px] font-bold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded truncate block max-w-full">
                         Via {bus.routeVia}
                       </span>
                     </div>
@@ -870,13 +882,23 @@ function SearchContent() {
                       <span className="text-xs font-extrabold text-red-600 bg-red-50 px-2.5 py-1 rounded-md border border-red-200 shrink-0">
                         {bus.seatsLeft} Seats Left
                       </span>
-                      <Link
-                        href={`/select-seats?busId=${bus.id}&tripId=${bus.id}&operator=${encodeURIComponent(bus.operator)}&busPlate=${encodeURIComponent(bus.busPlate)}&busType=${encodeURIComponent(bus.busType)}&price=${bus.price}&category=${bus.category}&from=${encodeURIComponent(bus.depLocation || fromCity)}&to=${encodeURIComponent(bus.arrLocation || toCity)}&date=${encodeURIComponent(selectedDate.mainText)}&depTime=${encodeURIComponent(bus.depTime)}&arrTime=${encodeURIComponent(bus.arrTime)}&depLocation=${encodeURIComponent(bus.depLocation)}&arrLocation=${encodeURIComponent(bus.arrLocation)}&passengers=${passengerCount}`}
-                        className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5 active:scale-95 min-h-[44px]"
-                      >
-                        <span>SELECT SEATS</span>
-                        <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-                      </Link>
+                      {String(bus.id).startsWith('trip_proc_') || String(bus.id).startsWith('bus_proc_') ? (
+                        <a
+                          href="tel:+918208024895"
+                          className="flex-1 sm:flex-none justify-center px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs uppercase tracking-wider transition-all shadow-sm flex items-center gap-1.5 min-h-[44px]"
+                        >
+                          <span className="material-symbols-outlined text-[16px]">call</span>
+                          <span>Preview — Call to Book</span>
+                        </a>
+                      ) : (
+                        <Link
+                          href={`/select-seats?busId=${bus.id}&tripId=${bus.id}&operator=${encodeURIComponent(bus.operator)}&busPlate=${encodeURIComponent(bus.busPlate)}&busType=${encodeURIComponent(bus.busType)}&price=${bus.price}&category=${bus.category}&from=${encodeURIComponent(bus.depLocation || fromCity)}&to=${encodeURIComponent(bus.arrLocation || toCity)}&date=${encodeURIComponent(selectedDate.mainText)}&depTime=${encodeURIComponent(bus.depTime)}&arrTime=${encodeURIComponent(bus.arrTime)}&depLocation=${encodeURIComponent(bus.depLocation)}&arrLocation=${encodeURIComponent(bus.arrLocation)}&passengers=${passengerCount}`}
+                          className="flex-1 sm:flex-none justify-center px-5 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5 active:scale-95 min-h-[44px]"
+                        >
+                          <span>SELECT SEATS</span>
+                          <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>

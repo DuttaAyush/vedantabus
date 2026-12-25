@@ -65,8 +65,8 @@ router.patch('/profile', async (req: AuthRequest, res: Response) => {
 
     let passwordHash: string | undefined = undefined;
     if (password && password.trim()) {
-      if (password.length < 6) {
-        return sendError(res, 'Password must be at least 6 characters.', 400);
+      if (password.length < 8) {
+        return sendError(res, 'Password must be at least 8 characters.', 400);
       }
       passwordHash = await bcrypt.hash(password, 12);
     }

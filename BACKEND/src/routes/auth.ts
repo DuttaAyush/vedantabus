@@ -42,8 +42,16 @@ router.post('/register', async (req: Request, res: Response) => {
       return sendError(res, 'Password must be at least 8 characters.', 400);
     }
 
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanPhone = String(phone).trim();
+
     const existing = await prisma.user.findFirst({
-      where: { OR: [{ email }, { phone }] },
+      where: {
+        OR: [
+          { email: { equals: cleanEmail, mode: 'insensitive' } },
+          { phone: cleanPhone },
+        ],
+      },
     });
 
     if (existing) {
@@ -53,7 +61,7 @@ router.post('/register', async (req: Request, res: Response) => {
     const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({
-      data: { name, email, phone, passwordHash },
+      data: { name: String(name).trim(), email: cleanEmail, phone: cleanPhone, passwordHash },
       select: { id: true, name: true, email: true, phone: true, role: true, createdAt: true },
     });
 
@@ -88,7 +96,7 @@ router.post('/login', async (req: Request, res: Response) => {
       const adminRecord = await prisma.admin.findFirst({
         where: {
           OR: [
-            { email: identifier },
+            { email: { equals: identifier, mode: 'insensitive' } },
             { phone: identifier },
             { phone: `+91 ${identifier}` },
             { phone: `+91${identifier}` },
@@ -103,7 +111,7 @@ router.post('/login', async (req: Request, res: Response) => {
         user = await prisma.user.findFirst({
           where: {
             OR: [
-              { email: identifier },
+              { email: { equals: identifier, mode: 'insensitive' } },
               { phone: identifier },
               { phone: `+91 ${identifier}` },
               { phone: `+91${identifier}` },
@@ -356,7 +364,7 @@ router.post('/forgot-password', async (req: Request, res: Response) => {
   if (!email) return sendError(res, 'email is required.', 400);
 
   // Always return the same response — do not reveal if email exists
-  await prisma.user.findUnique({ where: { email } }); // keeps timing consistent
+  await prisma.user.findFirst({ where: { email: { equals: String(email).trim().toLowerCase(), mode: 'insensitive' } } }); // keeps timing consistent
   return sendSuccess(
     res,
     null,

@@ -533,9 +533,9 @@ export default function BusHero() {
                     <label className="block text-[9px] sm:text-[10px] md:text-xs font-semibold uppercase tracking-wider text-amber-300/90 cursor-pointer truncate">
                       DATE OF JOURNEY
                     </label>
-                    <div className="text-xs sm:text-sm md:text-base lg:text-lg font-bold text-white truncate leading-tight sm:leading-snug">
-                      <span className="hidden sm:inline">{selectedDate.mainText}</span>
-                      <span className="sm:hidden">{selectedDate.mainText.replace(/^(Today|Tomorrow),\s*/, '')}</span>
+                    <div className="text-xs sm:text-sm md:text-[15px] 2xl:text-lg font-bold text-white truncate leading-tight sm:leading-snug">
+                      <span className="hidden xl:inline">{selectedDate.mainText.replace(/\s+\d{4}$/, '')}</span>
+                      <span className="xl:hidden">{selectedDate.mainText.replace(/^(Today|Tomorrow),\s*/, '')}</span>
                     </div>
                   </div>
 

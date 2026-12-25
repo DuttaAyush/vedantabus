@@ -34,20 +34,38 @@ const sampleTrackerData = {
 
 export default function TrackBusClient({ params }) {
   const searchParams = useSearchParams();
-  const ticketId = searchParams?.get('id') || params?.id || 'YB-994821';
+  const ticketId = searchParams?.get('id') || params?.id || '';
   const [userTrip, setUserTrip] = useState(null);
   const [liveTracking, setLiveTracking] = useState(null);
+  const [trackingLoading, setTrackingLoading] = useState(true);
+  const [trackingError, setTrackingError] = useState('');
 
   useEffect(() => {
-    apiFetch(`/api/tracking/${ticketId}`)
-      .then(res => res.json())
-      .then(data => {
+    if (!ticketId || ticketId === 'default') {
+      setTrackingLoading(false);
+      setTrackingError('No booking or trip ID provided.');
+      return;
+    }
+    setTrackingLoading(true);
+    setTrackingError('');
+    apiFetch(`/api/tracking/${encodeURIComponent(ticketId)}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data?.success === false) {
+          setTrackingError(res.status === 404 ? 'Trip or booking not found.' : (data?.message || 'Unable to load live tracking right now.'));
+          return;
+        }
         const t = data.data || data;
         if (t && t.progressPercentage !== undefined) {
           setLiveTracking(t);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        setTrackingError('Unable to reach live tracking service.');
+      })
+      .finally(() => {
+        setTrackingLoading(false);
+      });
   }, [ticketId]);
 
   useEffect(() => {
@@ -67,7 +85,69 @@ export default function TrackBusClient({ params }) {
     }
   }, [ticketId]);
 
-  const defaultTrack = sampleTrackerData[ticketId] || sampleTrackerData['YB-994821'];
+  const hasDriverPhone = Boolean(
+    userTrip?.driverPhone && userTrip.driverPhone.replace(/\D/g, '').length >= 7
+  );
+  if (trackingLoading && !userTrip && !liveTracking) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+        <Header />
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="text-center space-y-3">
+            <div className="w-10 h-10 border-4 border-brand-scarlet border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Loading live trip tracking...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+  const isNotFound = !trackingLoading && !userTrip && !liveTracking && trackingError;
+
+  if (isNotFound) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+        <Header />
+        <main className="flex-1 flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-sm text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-red-50 text-brand-scarlet flex items-center justify-center mx-auto">
+              <span className="material-symbols-outlined text-[26px]">location_off</span>
+            </div>
+            <h1 className="text-xl font-serif font-bold text-slate-900">Tracking Not Found</h1>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {trackingError || 'We could not find a live trip or booking matching this ID.'}
+            </p>
+            <Link
+              href="/profile"
+              className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white text-xs font-bold transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">arrow_back</span>
+              <span>View My Bookings</span>
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const defaultTrack = liveTracking ? {
+    ticketId: liveTracking.ticketId || ticketId,
+    operator: 'VedantaBus Fleet',
+    busPlate: liveTracking.busPlate || 'Assigned on departure',
+    busType: liveTracking.busType || 'Luxury AC Coach',
+    route: `${liveTracking.origin || 'Origin'} ➔ ${liveTracking.destination || 'Destination'}`,
+    seats: [],
+    driverName: 'Assigned Fleet Captain',
+    driverPhone: '',
+    speed: liveTracking.gps?.simulated ? '—' : '78 km/h',
+    progressPercent: liveTracking.progressPercentage ?? 0,
+    onTimeStatus: `${liveTracking.status || 'Scheduled'}`,
+    milestones: [
+      { location: liveTracking.origin || 'Origin', time: liveTracking.departureDatetime ? new Date(liveTracking.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '—', status: (liveTracking.progressPercentage ?? 0) > 0 ? 'completed' : 'current', label: 'Departure' },
+      { location: liveTracking.destination || 'Destination', time: liveTracking.arrivalDatetime ? new Date(liveTracking.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '—', status: (liveTracking.progressPercentage ?? 0) >= 100 ? 'completed' : 'upcoming', label: 'Arrival' },
+    ],
+  } : (sampleTrackerData[ticketId] || sampleTrackerData['YB-994821']);
   const track = userTrip ? {
     ticketId: userTrip.id,
     operator: userTrip.operator,
@@ -76,7 +156,7 @@ export default function TrackBusClient({ params }) {
     route: `${userTrip.from} ➔ ${userTrip.to}`,
     seats: userTrip.seats,
     driverName: userTrip.driverName || 'Assigned Fleet Captain',
-    driverPhone: userTrip.driverPhone || 'Shared on departure via SMS',
+    driverPhone: hasDriverPhone ? userTrip.driverPhone : '',
     speed: liveTracking ? '78 km/h' : '76 km/h',
     progressPercent: liveTracking ? liveTracking.progressPercentage : 45,
     onTimeStatus: liveTracking ? `${liveTracking.status} (Live GPS Tracking)` : 'On Time (Highway Express Route)',
@@ -99,7 +179,7 @@ export default function TrackBusClient({ params }) {
           <div className="flex items-center gap-4">
             <Link
               href="/profile"
-              className="w-10 h-10 rounded-2xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-brand-scarlet border border-slate-200 flex items-center justify-center transition-all shadow-sm"
+              className="w-10 h-10 shrink-0 rounded-2xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-brand-scarlet border border-slate-200 flex items-center justify-center transition-all shadow-sm"
               title="Back to Bookings"
             >
               <span className="material-symbols-outlined text-[20px]">arrow_back</span>
@@ -153,18 +233,24 @@ export default function TrackBusClient({ params }) {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex items-center justify-between">
-            <div>
+          <div className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider block">Driver Details</span>
-              <span className="text-xs font-bold text-slate-900">{track.driverName}</span>
+              <span className="text-xs font-bold text-slate-900 block truncate">{track.driverName}</span>
             </div>
-            <a
-              href={`tel:${track.driverPhone}`}
-              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm"
-            >
-              <span className="material-symbols-outlined text-[16px]">call</span>
-              <span>Call</span>
-            </a>
+            {track.driverPhone && track.driverPhone.replace(/\D/g, '').length >= 7 ? (
+              <a
+                href={`tel:${track.driverPhone.replace(/[^\d+]/g, '')}`}
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1 shadow-sm shrink-0"
+              >
+                <span className="material-symbols-outlined text-[16px]">call</span>
+                <span>Call</span>
+              </a>
+            ) : (
+              <span className="px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 font-semibold text-[11px] shrink-0">
+                Via SMS on departure
+              </span>
+            )}
           </div>
         </div>
 

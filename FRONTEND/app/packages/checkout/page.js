@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, generateIdempotencyKey } from '@/lib/api';
 import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
@@ -91,23 +91,19 @@ function PackageCheckoutContent() {
         const stored = localStorage.getItem('pending_package');
         if (stored) {
           const parsed = JSON.parse(stored);
-          if (parsed && (parsed.pkgId === packageId || !packageId || packageId === 'dubai-marina')) {
+          if (parsed && (parsed.pkgId === packageId || !packageId)) {
             setCustomPackageData(parsed);
             if (parsed.hotelTier) setHotelUpgrade(parsed.hotelTier);
             if (parsed.travelDate || parsed.date) setTravelDate(parsed.travelDate || parsed.date);
             if (parsed.travelerCount) {
               const count = Math.max(1, Math.min(10, Number(parsed.travelerCount) || 2));
               setTravelerCount(count);
-              const defaultNames = ['Rajesh Patel', 'Sneha Patel', 'Aarav Patel', 'Pooja Patel', 'Vikram Patel', 'Kavita Patel'];
-              const newTravelers = [];
-              for (let i = 0; i < count; i++) {
-                newTravelers.push({
-                  name: defaultNames[i] || `Traveler ${i + 1}`,
-                  age: i === 0 ? '34' : i === 1 ? '31' : '28',
-                  gender: i % 2 === 0 ? 'male' : 'female',
-                  idType: 'Aadhaar / Passport'
-                });
-              }
+              const newTravelers = Array.from({ length: count }, () => ({
+                name: '',
+                age: '',
+                gender: 'male',
+                idType: 'Aadhaar / Passport',
+              }));
               setTravelers(newTravelers);
             }
           }
@@ -342,10 +338,10 @@ function PackageCheckoutContent() {
         }
         newBookingId = data.booking?.id || data.data?.booking?.id;
         pendingBookingIdRef.current = newBookingId;
-        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        paymentIdempotencyKeyRef.current = generateIdempotencyKey();
       }
 
-      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || crypto.randomUUID();
+      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || generateIdempotencyKey();
       paymentIdempotencyKeyRef.current = paymentIdempotencyKey;
       const paymentRes = await apiFetch('/api/payments/sessions', {
         method: 'POST',
@@ -361,7 +357,7 @@ function PackageCheckoutContent() {
         if (paymentRes.status === 404 || paymentRes.status === 409) {
           pendingBookingIdRef.current = null;
         }
-        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        paymentIdempotencyKeyRef.current = generateIdempotencyKey();
         setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
         isSubmittingRef.current = false;
         setIsProcessing(false);
@@ -371,7 +367,7 @@ function PackageCheckoutContent() {
       return;
     } catch (err) {
       console.error('Failed to post package booking to API:', err);
-      paymentIdempotencyKeyRef.current = crypto.randomUUID();
+      paymentIdempotencyKeyRef.current = generateIdempotencyKey();
       setBookingError(err?.message || 'Network error while booking package. Please check connection and try again.');
       isSubmittingRef.current = false;
       setIsProcessing(false);

@@ -6,10 +6,10 @@ export default function Footer() {
       <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8 pb-8 border-b border-slate-800">
           <div>
-            <Link href="/">
+            <Link href="/" className="inline-flex items-center px-2.5 py-1.5 bg-white/95 rounded-xl border border-white/20 shadow-sm mb-3">
               <img
                 alt="VedantaBus Logo"
-                className="h-8 w-auto brightness-0 invert mb-3"
+                className="h-7 w-auto object-contain"
                 src="/images/logo.png"
                 loading="lazy"
                 decoding="async"

@@ -128,10 +128,10 @@ export default function AboutUsPage() {
 
       {/* STATS STRIP (PRESERVED INTACT) */}
       <section className="bg-white border-b border-slate-200/90 py-10 px-4 sm:px-6 lg:px-8 shadow-sm">
-        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
+        <div className="max-w-7xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-6 text-center">
           {stats.map((st, idx) => (
-            <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1">
-              <div className="text-3xl sm:text-4xl font-black text-brand-scarlet">{st.value}</div>
+            <div key={idx} className="p-3 sm:p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1 min-w-0">
+              <div className="text-xl sm:text-3xl lg:text-4xl font-black text-brand-scarlet leading-tight break-words">{st.value}</div>
               <div className="text-xs sm:text-sm font-serif font-bold text-slate-900">{st.label}</div>
               <div className="text-[11px] text-slate-500 font-medium">{st.sub}</div>
             </div>

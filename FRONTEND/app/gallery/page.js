@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
+import { apiFetch } from '@/lib/api';
 
 const fleetImages = [
   {
@@ -194,8 +195,7 @@ export default function BusGalleryPage() {
   const [allImages, setAllImages] = useState(fleetImages);
 
   React.useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-    fetch(`${apiUrl}/api/buses/gallery`)
+    apiFetch('/api/buses/gallery')
       .then(res => res.json())
       .then(data => {
         if (data.success && Array.isArray(data.items) && data.items.length > 0) {
@@ -276,7 +276,7 @@ export default function BusGalleryPage() {
 
       {/* CATEGORY FILTER STRIP */}
       <section className="sticky top-16 sm:top-18 lg:top-20 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 py-3.5 px-4 shadow-xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-start sm:justify-center gap-2 overflow-x-auto custom-scrollbar">
+        <div className="max-w-7xl mx-auto flex items-center justify-start sm:justify-center gap-2 overflow-x-auto no-scrollbar">
           {categories.map((cat) => (
             <button
               key={cat.key}
