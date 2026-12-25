@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -7,47 +7,15 @@ import DateRangePicker from "@/components/ui/DateRangePicker";
 import BookingDetailModal from "@/components/modals/BookingDetailModal";
 import { adminFetch } from "@/lib/api";
 
-// ── Mock Data ─────────────────────────────────────────────────────────────────
-
-const BOOKINGS = [
-  { id: "BK100523", user: "Rahul Sharma",    phone: "+91-8208024895", initials: "RS", color: "#2563EB", from: "Nagpur",  to: "Pune",      via: "Wardha, Amravati", date: "15 Sep 2026", day: "Mon", seats: ["L3", "L4"],       amount: "₹ 2,400", status: "Confirmed" },
-  { id: "BK100522", user: "Sneha Patil",     phone: "+91 87654 32109", initials: "SP", color: "#D97706", from: "Pune",    to: "Mumbai",    via: "Lonavala",         date: "15 Sep 2026", day: "Mon", seats: ["U1"],             amount: "₹ 1,200", status: "Pending"   },
-  { id: "BK100521", user: "Amit Verma",      phone: "+91 98980 12345", initials: "AV", color: "#059669", from: "Nagpur",  to: "Hyderabad", via: "Adilabad",         date: "16 Sep 2026", day: "Tue", seats: ["L5", "L6", "L7"], amount: "₹ 3,600", status: "Confirmed" },
-  { id: "BK100520", user: "Priya Deshmukh",  phone: "+91 76543 21098", initials: "PD", color: "#DC2626", from: "Mumbai",  to: "Nagpur",    via: "Nashik",           date: "16 Sep 2026", day: "Tue", seats: ["U3"],             amount: "₹ 1,800", status: "Cancelled" },
-  { id: "BK100519", user: "Karan Mehta",     phone: "+91 99887 76654", initials: "KM", color: "#0284C7", from: "Bhopal",  to: "Indore",    via: "Sehore",           date: "17 Sep 2026", day: "Wed", seats: ["L1", "L2"],       amount: "₹ 1,600", status: "Confirmed" },
-  { id: "BK100518", user: "Neha Singh",      phone: "+91 91234 56789", initials: "NS", color: "#7C3AED", from: "Pune",    to: "Bangalore", via: "Hubli, Dharwad",   date: "17 Sep 2026", day: "Wed", seats: ["U7", "U8"],       amount: "₹ 2,200", status: "Refunded"  },
-  { id: "BK100517", user: "Vikram Joshi",    phone: "+91 90123 45678", initials: "VJ", color: "#16A34A", from: "Delhi",   to: "Nagpur",    via: "Jhansi",           date: "18 Sep 2026", day: "Thu", seats: ["L9"],             amount: "₹ 1,100", status: "Confirmed" },
-  { id: "BK100516", user: "Ananya Rao",      phone: "+91 93456 78901", initials: "AR", color: "#EA580C", from: "Nagpur",  to: "Goa",       via: "Hyderabad",        date: "18 Sep 2026", day: "Thu", seats: ["U4", "U5"],       amount: "₹ 2,800", status: "Pending"   },
-  { id: "BK100515", user: "Siddharth Kumar", phone: "+91 98712 34567", initials: "SK", color: "#0D9488", from: "Mumbai",  to: "Pune",      via: "Lonavala",         date: "19 Sep 2026", day: "Fri", seats: ["L10"],            amount: "₹ 900",   status: "Confirmed" },
-  { id: "BK100514", user: "Pooja Nair",      phone: "+91 87621 99876", initials: "PN", color: "#E11D48", from: "Indore",  to: "Nagpur",    via: "Betul",            date: "19 Sep 2026", day: "Fri", seats: ["U1", "U2", "U3"], amount: "₹ 3,000", status: "Cancelled" },
-  { id: "BK100513", user: "Gaurav Malhotra", phone: "+91 97654 32187", initials: "GM", color: "#2563EB", from: "Pune",    to: "Goa",       via: "Satara, Kolhapur", date: "20 Sep 2026", day: "Sat", seats: ["L11", "L12"],     amount: "₹ 2,600", status: "Confirmed" },
-  { id: "BK100512", user: "Ritu Saxena",     phone: "+91 98123 45678", initials: "RS", color: "#D97706", from: "Nagpur",  to: "Mumbai",    via: "Amravati",         date: "20 Sep 2026", day: "Sat", seats: ["U6"],             amount: "₹ 1,750", status: "Pending"   },
-  { id: "BK100511", user: "Manish Tiwari",   phone: "+91 99234 56789", initials: "MT", color: "#059669", from: "Delhi",   to: "Haridwar",  via: "Meerut",           date: "21 Sep 2026", day: "Sun", seats: ["L2", "L3"],       amount: "₹ 1,400", status: "Confirmed" },
-  { id: "BK100510", user: "Kavita Reddy",    phone: "+91 98450 11223", initials: "KR", color: "#DC2626", from: "Hyderabad", to: "Bangalore", via: "Kurnool",       date: "21 Sep 2026", day: "Sun", seats: ["U9", "U10"],     amount: "₹ 2,900", status: "Confirmed" },
-  { id: "BK100509", user: "Deepak Chawla",   phone: "+91 97112 33445", initials: "DC", color: "#7C3AED", from: "Indore",  to: "Ahmedabad", via: "Ujjain",           date: "22 Sep 2026", day: "Mon", seats: ["L8"],             amount: "₹ 1,150", status: "Refunded"  },
-  { id: "BK100508", user: "Swati Kulkarni",  phone: "+91 98220 55667", initials: "SK", color: "#0284C7", from: "Nagpur",  to: "Pune",      via: "Wardha",           date: "22 Sep 2026", day: "Mon", seats: ["L1", "L2"],       amount: "₹ 2,400", status: "Confirmed" },
-  { id: "BK100507", user: "Aditya Roy",      phone: "+91 99334 77889", initials: "AR", color: "#16A34A", from: "Mumbai",  to: "Surat",     via: "Vapi",             date: "23 Sep 2026", day: "Tue", seats: ["U3", "U4"],       amount: "₹ 1,500", status: "Confirmed" },
-  { id: "BK100506", user: "Tanvi Bhatt",     phone: "+91 98661 22334", initials: "TB", color: "#EA580C", from: "Bhopal",  to: "Nagpur",    via: "Hoshangabad",      date: "23 Sep 2026", day: "Tue", seats: ["L6"],             amount: "₹ 950",   status: "Cancelled" },
-  { id: "BK100505", user: "Nitin Pandey",    phone: "+91 91778 44556", initials: "NP", color: "#0D9488", from: "Pune",    to: "Nashik",    via: "Narayangaon",      date: "24 Sep 2026", day: "Wed", seats: ["L4"],             amount: "₹ 750",   status: "Confirmed" },
-  { id: "BK100504", user: "Meera Sen",       phone: "+91 98330 66778", initials: "MS", color: "#E11D48", from: "Nagpur",  to: "Hyderabad", via: "Adilabad",         date: "24 Sep 2026", day: "Wed", seats: ["U5", "U6"],       amount: "₹ 2,800", status: "Pending"   },
-];
-
-const STATS = [
-  { label: "Total Bookings", value: "1,248", icon: "confirmation_number", bg: "#EFF6FF", color: "#2563EB", change: "+ 12%", comp: "vs last month", up: true },
-  { label: "Confirmed",      value: "892",   icon: "check_circle",          bg: "#ECFDF5", color: "#059669", change: "+ 8%",  comp: "vs last month", up: true },
-  { label: "Pending",        value: "124",   icon: "schedule",              bg: "#FFFBEB", color: "#D97706", change: "+ 5%",  comp: "",              up: true },
-  { label: "Cancelled",      value: "142",   icon: "cancel",                bg: "#FEF2F2", color: "#DC2626", change: "- 3%",  comp: "",              up: false },
-  { label: "Refunded",       value: "90",    icon: "restart_alt",           bg: "#F5F3FF", color: "#7C3AED", change: "+ 2%",  comp: "",              up: true },
-];
-
 const STATUS_MAP = {
-  "Confirmed": { bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
-  "Pending":   { bg: "#FEF3C7", color: "#92400E", dot: "#D97706" },
-  "Cancelled": { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
-  "Refunded":  { bg: "#EDE9FE", color: "#5B21B6", dot: "#7C3AED" },
+  "Confirmed":      { bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
+  "Pending":        { bg: "#FEF3C7", color: "#92400E", dot: "#D97706" },
+  "Cancelled":      { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Payment Failed": { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Refunded":       { bg: "#EDE9FE", color: "#5B21B6", dot: "#7C3AED" },
 };
 
-// ── Page Component ────────────────────────────────────────────────────────────
+// -- Page Component ------------------------------------------------------------
 
 export default function BusBookingsPage() {
   const [selectedBookingId, setSelectedBookingId] = useState(null);
@@ -106,7 +74,10 @@ export default function BusBookingsPage() {
               : null,
             seats: seatArr,
             amount: `₹ ${Number(b.totalAmount || 0).toLocaleString('en-IN')}`,
-            status: b.status === "CONFIRMED" ? "Confirmed" : b.status === "PENDING" ? "Pending" : b.status === "CANCELLED" ? "Cancelled" : (b.status || "Confirmed")
+            status: b.status === "CONFIRMED" ? "Confirmed" : b.status === "PENDING" ? "Pending" : b.status === "CANCELLED" ? "Cancelled" : (b.status || "Confirmed"),
+            displayStatus: b.payments?.[0]?.status === "FAILED"
+              ? "Payment Failed"
+              : (b.status === "CONFIRMED" ? "Confirmed" : b.status === "PENDING" ? "Pending" : b.status === "CANCELLED" ? "Cancelled" : (b.status || "Confirmed"))
           };
         });
         setBookings(mapped);
@@ -205,7 +176,7 @@ export default function BusBookingsPage() {
         {/* Header */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Bus Bookings
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>
@@ -459,15 +430,21 @@ export default function BusBookingsPage() {
 
                     {/* Status */}
                     <td style={{ padding: "0.875rem 0.875rem" }}>
-                      <span style={{
-                        display: "inline-flex", alignItems: "center", gap: "0.35rem",
-                        padding: "0.25rem 0.625rem", borderRadius: 5,
-                        backgroundColor: s.bg, color: s.color,
-                        fontSize: "0.72rem", fontWeight: 600, whiteSpace: "nowrap"
-                      }}>
-                        <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: s.dot, display: "inline-block" }} />
-                        {b.status}
-                      </span>
+                      {(() => {
+                        const badgeText = b.displayStatus || b.status;
+                        const badgeStyle = STATUS_MAP[badgeText] || s;
+                        return (
+                          <span style={{
+                            display: "inline-flex", alignItems: "center", gap: "0.35rem",
+                            padding: "0.25rem 0.625rem", borderRadius: 5,
+                            backgroundColor: badgeStyle.bg, color: badgeStyle.color,
+                            fontSize: "0.72rem", fontWeight: 600, whiteSpace: "nowrap"
+                          }}>
+                            <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: badgeStyle.dot, display: "inline-block" }} />
+                            {badgeText}
+                          </span>
+                        );
+                      })()}
                     </td>
 
                     {/* Actions */}

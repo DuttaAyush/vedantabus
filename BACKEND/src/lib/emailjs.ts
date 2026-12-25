@@ -34,7 +34,7 @@ export async function sendOtpEmail(email: string, otp: string): Promise<EmailJsR
       otp,
       otp_code: otp,
       passcode: otp,
-      companymail: process.env.EMAILJS_COMPANY_MAIL || 'vedantagroupofcom@gmail.com',
+      companymail: process.env.EMAILJS_COMPANY_MAIL || '',
       app_name: 'VedantaBus',
       company_name: 'VedantaBus Travels',
     },

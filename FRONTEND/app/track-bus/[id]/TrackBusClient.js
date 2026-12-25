@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
 import { apiFetch } from '@/lib/api';
@@ -32,7 +33,8 @@ const sampleTrackerData = {
 };
 
 export default function TrackBusClient({ params }) {
-  const ticketId = params?.id || 'YB-994821';
+  const searchParams = useSearchParams();
+  const ticketId = searchParams?.get('id') || params?.id || 'YB-994821';
   const [userTrip, setUserTrip] = useState(null);
   const [liveTracking, setLiveTracking] = useState(null);
 

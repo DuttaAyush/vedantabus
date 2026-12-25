@@ -50,13 +50,16 @@ describe('Integration: Health, 404 & CORS (/health)', () => {
     expect(prodRes.headers['access-control-allow-origin']).toBe('https://admin.vedantabus.co.in');
   });
 
-  it('blocks CORS for untrusted external origins when not in development', async () => {
-    const res = await request(app)
-      .get('/health')
-      .set('Origin', 'https://untrusted-origin.example.org');
-
-    expect(res.status).toBe(500);
-    expect(res.body.success).toBe(false);
-    expect(res.body.message).toContain('CORS');
+  it('blocks CORS with 403 for untrusted or spoofed external origins when not in development', async () => {
+    for (const badOrigin of [
+      'https://untrusted-origin.example.org',
+      'https://vedantabus.co.in.evil.com',
+      'http://localhost:3000.evil.com',
+    ]) {
+      const res = await request(app).get('/health').set('Origin', badOrigin);
+      expect(res.status).toBe(403);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toContain('CORS');
+    }
   });
 });

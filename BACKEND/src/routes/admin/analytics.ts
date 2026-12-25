@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { getConfirmedRevenueStats } from '../../utils/revenueAnalytics';
 
 const router = Router();
 
@@ -11,43 +12,14 @@ router.get('/revenue', async (req: Request, res: Response) => {
     const from = new Date();
     from.setDate(from.getDate() - days);
 
-    const [busBookings, packageBookings] = await Promise.all([
-      prisma.busBooking.findMany({
-        where: { status: 'Confirmed', bookingDate: { gte: from } },
-        select: { bookingDate: true, totalAmount: true },
-        orderBy: { bookingDate: 'asc' },
-      }),
-      prisma.packageBooking.findMany({
-        where: { status: 'Confirmed', travelDate: { gte: from } },
-        select: { travelDate: true, totalAmount: true },
-        orderBy: { travelDate: 'asc' },
-      }),
-    ]);
+    const stats = await getConfirmedRevenueStats(from);
 
-    // Aggregate by day
-    const revenueMap: Record<string, { bus: number; packages: number; total: number }> = {};
-    for (const b of busBookings) {
-      const day = b.bookingDate.toISOString().split('T')[0];
-      if (!revenueMap[day]) revenueMap[day] = { bus: 0, packages: 0, total: 0 };
-      revenueMap[day].bus   += Number(b.totalAmount);
-      revenueMap[day].total += Number(b.totalAmount);
-    }
-    for (const p of packageBookings) {
-      const day = p.travelDate.toISOString().split('T')[0];
-      if (!revenueMap[day]) revenueMap[day] = { bus: 0, packages: 0, total: 0 };
-      revenueMap[day].packages += Number(p.totalAmount);
-      revenueMap[day].total    += Number(p.totalAmount);
-    }
-
-    const chart = Object.entries(revenueMap)
+    const chart = Object.entries(stats.dailyMap)
       .map(([date, values]) => ({ date, ...values }))
       .sort((a, b) => a.date.localeCompare(b.date));
 
-    const totalBus      = busBookings.reduce((s, b) => s + Number(b.totalAmount), 0);
-    const totalPackages = packageBookings.reduce((s, b) => s + Number(b.totalAmount), 0);
-
     return sendSuccess(res, {
-      summary: { totalBus, totalPackages, total: totalBus + totalPackages },
+      summary: { totalBus: stats.totalBus, totalPackages: stats.totalPackages, total: stats.total },
       chart,
     });
   } catch (err) {

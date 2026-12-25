@@ -271,7 +271,7 @@ export default function AboutUsPage() {
             We Believe the Journey Matters Too.
           </h2>
 
-          <div className="space-y-3 text-base sm:text-xl text-slate-300 font-serif italic max-w-2xl mx-auto leading-relaxed">
+          <div className="space-y-3 text-base sm:text-xl text-slate-300 max-w-2xl mx-auto leading-relaxed">
             <p>A great trip isn't just about reaching the destination.</p>
             <p className="text-white not-italic font-sans font-medium text-sm sm:text-base space-y-1">
               <span className="block">It's the excitement before leaving.</span>
@@ -403,7 +403,7 @@ export default function AboutUsPage() {
         </div>
 
         <div className="space-y-4 pt-2">
-          <p className="text-sm font-semibold text-slate-600 italic">
+          <p className="text-sm font-semibold text-slate-600">
             Your next story could start anywhere.
           </p>
           <div>

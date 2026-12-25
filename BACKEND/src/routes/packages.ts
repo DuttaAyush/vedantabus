@@ -7,26 +7,39 @@ const router = Router();
 
 
 
+const VALID_PACKAGE_CATEGORIES = ['Domestic', 'International', 'Spiritual'] as const;
+
+async function resolveTourPackage(idOrSlug: string) {
+  const raw = String(idOrSlug || '').trim();
+  if (!raw) return null;
+  return prisma.tourPackage.findFirst({
+    where: {
+      OR: [
+        { id: raw },
+        { itinerary: { path: ['id'], equals: raw } },
+      ],
+    },
+  });
+}
+
 // ── GET /api/packages ─────────────────────────────────────────────
 // Public — filterable by category
 router.get('/', async (req: Request, res: Response) => {
   try {
     const { category } = req.query;
-    let packages: any[] = [];
-
-    try {
-      const where: any = { isActive: true };
-      if (category) {
-        const cat = String(category).charAt(0).toUpperCase() + String(category).slice(1).toLowerCase();
-        where.category = cat;
+    const where: any = { isActive: true };
+    if (category) {
+      const cat = String(category).charAt(0).toUpperCase() + String(category).slice(1).toLowerCase();
+      if (!VALID_PACKAGE_CATEGORIES.includes(cat as any)) {
+        return res.status(200).json([]);
       }
-      packages = await prisma.tourPackage.findMany({
-        where,
-        orderBy: { pricePerPerson: 'asc' },
-      });
-    } catch {
-      packages = [];
+      where.category = cat;
     }
+
+    const packages = await prisma.tourPackage.findMany({
+      where,
+      orderBy: { pricePerPerson: 'asc' },
+    });
 
     const formatted = packages.map((p) => {
       const it: any = typeof p.itinerary === 'object' && p.itinerary ? p.itinerary : {};
@@ -53,23 +66,7 @@ router.get('/', async (req: Request, res: Response) => {
 // Public — single package detail (supports UUID or slug)
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const id = String(req.params.id);
-
-    let pkg: any = null;
-    try {
-      pkg = await prisma.tourPackage.findFirst({
-        where: {
-          OR: [
-            { id },
-            // Check if slug id is stored inside itinerary JSONB
-            { itinerary: { path: ['id'], equals: id } },
-            { title: { contains: id, mode: 'insensitive' } }
-          ]
-        }
-      });
-    } catch {
-      // Fallback
-    }
+    const pkg = await resolveTourPackage(String(req.params.id));
 
     if (!pkg) return sendError(res, 'Package not found.', 404);
 
@@ -81,7 +78,7 @@ router.get('/:id', async (req: Request, res: Response) => {
       category: pkg.category,
       durationDays: pkg.durationDays,
       pricePerPerson: Number(pkg.pricePerPerson),
-      price: pkg.price || `₹${Number(pkg.pricePerPerson).toLocaleString('en-IN')}`,
+      price: `₹${Number(pkg.pricePerPerson).toLocaleString('en-IN')}`,
       isActive: pkg.isActive ?? true,
     };
 
@@ -106,6 +103,9 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       includeTravelInsurance,
       includeAirportTransfer,
       includeTaxes,
+      offerCode,
+      couponCode,
+      travelers,
     } = req.body;
     const userId = req.user!.id;
 
@@ -113,32 +113,22 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       return sendError(res, 'packageId and travelersCount are required.', 400);
     }
 
-    const bookingId = `PB-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
+    const count = Number(travelersCount);
+    if (!Number.isInteger(count) || count < 1) {
+      return sendError(res, 'travelersCount must be a positive integer.', 400);
+    }
+
     const parsedDate = travelDate ? new Date(travelDate) : new Date();
+    if (travelDate && isNaN(parsedDate.getTime())) {
+      return sendError(res, 'Valid travelDate is required.', 400);
+    }
+
+    const bookingId = `PB-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
 
     let booking: any = null;
     try {
-      // Resolve valid package foreign key
-      let validPackage = await prisma.tourPackage.findUnique({ where: { id: String(packageId) } }).catch(() => null);
-
-      if (!validPackage) {
-        validPackage = await prisma.tourPackage.findFirst({
-          where: {
-            title: { contains: String(packageId).replace(/-/g, ' '), mode: 'insensitive' },
-          },
-        }).catch(() => null);
-      }
-
-      if (!validPackage) {
-        const allPackages = await prisma.tourPackage.findMany().catch(() => []);
-        const cleanSlug = String(packageId).toLowerCase().replace(/[^a-z0-9]/g, '');
-        validPackage = allPackages.find((p: any) => {
-          const itinId = String(p.itinerary?.id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (itinId && (itinId === cleanSlug || cleanSlug.includes(itinId) || itinId.includes(cleanSlug))) return true;
-          const cleanTitle = p.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-          return cleanTitle.includes(cleanSlug) || (cleanSlug.length >= 4 && cleanTitle.includes(cleanSlug.slice(0, 6)));
-        }) || null;
-      }
+      // Resolve valid package foreign key by exact UUID or itinerary.id slug
+      const validPackage = await resolveTourPackage(String(packageId));
 
       if (!validPackage) {
         return sendError(res, 'Package not found.', 404);
@@ -153,7 +143,6 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       const validPackageId = validPackage.id;
       const validUserId = validUser.id;
 
-      const count = Math.max(1, Number(travelersCount) || 1);
       const hotelUpgradeCost = hotelTier === '5star' ? 9500 : hotelTier === '4star' ? 4500 : 0;
       const transportTotal =
         transportMode === 'private-suv' ? 8000 : transportMode === 'private-sedan' ? 5000 : 0;
@@ -171,9 +160,59 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       const perPerson = Number(validPackage.pricePerPerson) + hotelUpgradeCost + addonsTotalPerPerson;
       const insuranceTotal = includeTravelInsurance ? 299 * count : 0;
       const transferTotal = includeAirportTransfer ? 999 : 0;
-      const subtotal = perPerson * count + transportTotal + insuranceTotal + transferTotal;
+      let subtotal = perPerson * count + transportTotal + insuranceTotal + transferTotal;
+
+      let appliedOfferCode: string | null = null;
+      let appliedDiscountAmount = 0;
+      const promoCode = offerCode || couponCode;
+      if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
+        const offer = await prisma.offer.findUnique({
+          where: { code: promoCode.trim().toUpperCase() },
+        });
+        if (
+          offer &&
+          offer.isActive &&
+          new Date(offer.validUntil) >= new Date() &&
+          offer.usageCount < offer.maxUsage &&
+          (offer.applicableOn === 'ALL' || offer.applicableOn === 'PACKAGE')
+        ) {
+          const rawDiscount = Math.round((subtotal * offer.discountPercentage) / 100);
+          const cappedDiscount = Math.min(rawDiscount, Number(offer.maxDiscountAmount));
+          appliedOfferCode = offer.code;
+          appliedDiscountAmount = cappedDiscount;
+          subtotal = Math.max(0, subtotal - cappedDiscount);
+        }
+      }
+
       const taxes = includeTaxes ? Math.round(subtotal * 0.05) : 0;
       const serverAmount = subtotal + taxes;
+
+      const passengerDetails = Array.isArray(travelers)
+        ? travelers.map((t: any, idx: number) => ({
+            name: String(t?.name || `Traveller ${idx + 1}`).trim(),
+            age: t?.age ? String(t.age).trim() : '',
+            gender: String(t?.gender || 'male').toLowerCase() === 'female' ? 'Female' : 'Male',
+            seat: String(t?.idType || 'Included'),
+          }))
+        : [];
+
+      const pkgAddons: Array<{ label: string; amount: number }> = [];
+      if (hotelUpgradeCost > 0) pkgAddons.push({ label: `Hotel Upgrade (${hotelTier}) × ${count}`, amount: hotelUpgradeCost * count });
+      if (transportTotal > 0) pkgAddons.push({ label: `Private Transport (${transportMode})`, amount: transportTotal });
+      if (addonsTotalPerPerson > 0) pkgAddons.push({ label: `Package Add-ons (${count} × ₹${addonsTotalPerPerson})`, amount: addonsTotalPerPerson * count });
+      if (insuranceTotal > 0) pkgAddons.push({ label: `Travel Insurance (${count} × ₹299)`, amount: insuranceTotal });
+      if (transferTotal > 0) pkgAddons.push({ label: 'Airport / Station Cab Transfer', amount: transferTotal });
+
+      const fareBreakdown = {
+        baseFare: Number(validPackage.pricePerPerson) * count,
+        addons: pkgAddons,
+        subtotalBeforeDiscount: perPerson * count + transportTotal + insuranceTotal + transferTotal,
+        discountCode: appliedOfferCode,
+        discountAmount: appliedDiscountAmount,
+        taxableAmount: subtotal,
+        taxes,
+        totalAmount: serverAmount,
+      };
 
       booking = await prisma.packageBooking.create({
         data: {
@@ -183,7 +222,11 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
           travelersCount: count,
           travelDate: isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
           totalAmount: serverAmount,
-          status: 'Confirmed',
+          status: 'Pending',
+          paymentExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
+          ...(appliedOfferCode ? { offerCode: appliedOfferCode, discountAmount: appliedDiscountAmount } : {}),
+          passengerDetails,
+          fareBreakdown,
         },
       });
     } catch (err: any) {
@@ -193,6 +236,7 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
 
     return res.status(201).json({
       success: true,
+      message: 'Package booking pending payment.',
       booking,
       data: { booking }
     });
@@ -203,7 +247,7 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
 });
 
 // ── Customer Package Booking Cancellation ─────────────────────────
-router.post('/cancel/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
+async function cancelPackageBookingHandler(req: AuthRequest, res: Response) {
   try {
     const id = String(req.params.id);
     const booking = await prisma.packageBooking.findUnique({ where: { id } });
@@ -213,32 +257,16 @@ router.post('/cancel/:id', authenticateJWT, async (req: AuthRequest, res: Respon
     }
     const updated = await prisma.packageBooking.update({
       where: { id },
-      data: { status: 'Cancelled' },
+      data: { status: 'Cancelled', paymentExpiresAt: null },
     });
     return sendSuccess(res, { booking: updated }, 'Package booking cancelled successfully.');
   } catch (err) {
-    console.error('[packages/cancel/:id POST]', err);
+    console.error('[packages/cancel]', err);
     return sendError(res, 'Failed to cancel package booking.', 500);
   }
-});
+}
 
-router.delete('/bookings/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
-  try {
-    const id = String(req.params.id);
-    const booking = await prisma.packageBooking.findUnique({ where: { id } });
-    if (!booking) return sendError(res, 'Package booking not found.', 404);
-    if (booking.userId !== req.user!.id && req.user!.role === 'USER') {
-      return sendError(res, 'Access denied.', 403);
-    }
-    const updated = await prisma.packageBooking.update({
-      where: { id },
-      data: { status: 'Cancelled' },
-    });
-    return sendSuccess(res, { booking: updated }, 'Package booking cancelled successfully.');
-  } catch (err) {
-    console.error('[packages/bookings/:id DELETE]', err);
-    return sendError(res, 'Failed to cancel package booking.', 500);
-  }
-});
+router.post('/cancel/:id', authenticateJWT, cancelPackageBookingHandler);
+router.delete('/bookings/:id', authenticateJWT, cancelPackageBookingHandler);
 
 export default router;

@@ -9,6 +9,48 @@ import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser, getUserAvatar } from '@/lib/auth';
 import PrintableBoardingPassModal from '@/components/site/PrintableBoardingPassModal';
 
+const resolveBookingDisplayStatus = (booking) => {
+  const rawStatus = booking?.status || 'Confirmed';
+  const latestPaymentStatus = booking?.payments?.[0]?.status || null;
+  const expired =
+    rawStatus === 'Pending' &&
+    booking?.paymentExpiresAt &&
+    new Date(booking.paymentExpiresAt) <= new Date();
+
+  if (rawStatus === 'Confirmed') return 'Confirmed';
+  if (rawStatus === 'Cancelled') {
+    if (latestPaymentStatus === 'FAILED') return 'Payment Failed';
+    if (latestPaymentStatus === 'EXPIRED') return 'Payment Expired';
+    return 'Cancelled';
+  }
+  if (rawStatus === 'Refunded') return 'Refunded';
+  if (latestPaymentStatus === 'FAILED') return 'Payment Failed';
+  if (latestPaymentStatus === 'CANCELLED') return 'Payment Cancelled';
+  if (latestPaymentStatus === 'EXPIRED' || expired) return 'Payment Expired';
+  return 'Payment Pending';
+};
+
+const getStatusBadgeMeta = (trip) => {
+  const label = trip?.displayStatus || (trip?.status === 'Pending' ? 'Payment Pending' : trip?.status || 'Confirmed');
+  if (label === 'Confirmed') {
+    return { label, tone: 'emerald', icon: 'check_circle', ticketLabel: 'CONFIRMED TICKET', pkgLabel: 'Voucher Active', paidLabel: 'Fully Paid' };
+  }
+  if (label === 'Refunded') {
+    return { label, tone: 'purple', icon: 'currency_exchange', ticketLabel: 'REFUNDED TICKET', pkgLabel: 'Refunded', paidLabel: 'Refunded' };
+  }
+  if (label === 'Payment Pending') {
+    return { label, tone: 'amber', icon: 'schedule', ticketLabel: 'PAYMENT PENDING', pkgLabel: 'Payment Pending', paidLabel: 'Awaiting Payment' };
+  }
+  return {
+    label,
+    tone: 'red',
+    icon: label === 'Payment Failed' ? 'error' : label === 'Payment Expired' ? 'timer_off' : 'cancel',
+    ticketLabel: label.toUpperCase(),
+    pkgLabel: label,
+    paidLabel: label,
+  };
+};
+
 export default function CustomerProfilePage() {
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'past' | 'wallet' | 'passengers'
   const [selectedTrackBus, setSelectedTrackBus] = useState(null);
@@ -33,11 +75,22 @@ export default function CustomerProfilePage() {
   };
 
   const openBoardingPassModal = (trip) => {
+    const fallbackPassengers =
+      (trip.passengers && trip.passengers.length > 0 && trip.passengers) ||
+      (trip.travelers && trip.travelers.length > 0 && trip.travelers) ||
+      [{
+        name: userProfile?.name || 'Primary Traveller',
+        seat: trip.isPackage ? `${trip.travelerCount || 1} Traveller(s)` : (Array.isArray(trip.seats) ? trip.seats.join(', ') : (trip.seats || 'Assigned')),
+        age: '',
+        gender: '',
+      }];
+
     setSelectedBoardingPassTrip({
       id: trip.bookingId || trip.id,
       bookingId: trip.bookingId || trip.id,
-      operator: trip.operator || (trip.isPackage ? 'Spiritual Tour Fleet' : 'Luxury Gold Express'),
-      busType: trip.busType || (trip.isPackage ? (trip.transportMode === 'private-suv' ? 'Innova Crysta SUV' : 'BharatBenz Luxury Coach') : 'Volvo 9600 AC Sleeper'),
+      status: trip.displayStatus || trip.status || 'Confirmed',
+      operator: trip.operator || (trip.isPackage ? 'VedantaBus Tours' : 'Luxury Gold Express'),
+      busType: trip.busType || (trip.isPackage ? (trip.transportMode === 'private-suv' ? 'Innova Crysta SUV' : trip.transportMode === 'private-sedan' ? 'Private AC Sedan' : 'BharatBenz Luxury Coach') : 'Volvo 9600 AC Sleeper'),
       busPlate: trip.busPlate || 'MH-12-QZ-8812',
       from: trip.from || (trip.isPackage ? (trip.route?.split('➔')[0]?.trim() || 'Nagpur') : 'Nagpur'),
       fromStation: trip.fromStation || `${trip.from || 'Nagpur'} Central Terminal`,
@@ -49,14 +102,19 @@ export default function CustomerProfilePage() {
       arrDate: trip.arrDate || 'Next Morning',
       duration: trip.duration || '10h 30m',
       seats: Array.isArray(trip.seats) ? trip.seats : (trip.seatNumbers ? trip.seatNumbers : [trip.seats || 'L1']),
-      passengers: trip.passengers || trip.travelers || [],
+      passengers: fallbackPassengers,
       totalFare: trip.totalFare || trip.totalAmount || trip.paidAmount || 850,
       driverName: trip.driverName || 'Assigned Fleet Captain',
       driverPhone: trip.driverPhone || 'Shared on departure',
       reportingTime: '30 mins before scheduled departure',
       isPackage: !!trip.isPackage,
       packageTitle: trip.title || '',
+      category: trip.category || '',
       hotelTier: trip.hotelTier || '',
+      transportMode: trip.transportMode || '',
+      travelerCount: trip.travelerCount || trip.passengerCount || 1,
+      selectedAddons: trip.selectedAddons || [],
+      itinerary: trip.itinerary || null,
     });
     setIsBoardingPassModalOpen(true);
   };
@@ -109,6 +167,7 @@ export default function CustomerProfilePage() {
     }
 
     const isPastTrip = (t) => {
+      if (t.status === 'Pending' || t.displayStatus === 'Payment Pending') return false;
       if (t.status === 'Completed') return true;
       if (t.rawDepDate) {
         const d = new Date(t.rawDepDate);
@@ -204,17 +263,21 @@ export default function CustomerProfilePage() {
           busPlate: b.trip?.bus?.plateNumber || 'MH-12-QZ-8812',
           from: b.trip?.route?.originCity || 'Nagpur',
           fromStation: `${b.trip?.route?.originCity || 'Nagpur'} Terminal`,
-          depTime: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '20:30',
-          depDate: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : 'Scheduled',
+          depTime: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '20:30',
+          depDate: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
           rawDepDate: b.trip?.departureDatetime || null,
           to: b.trip?.route?.destinationCity || 'Pune',
           toStation: `${b.trip?.route?.destinationCity || 'Pune'} Terminal`,
-          arrTime: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '07:00',
-          arrDate: 'Scheduled',
+          arrTime: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '07:00',
+          arrDate: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
           seats: b.seatNumbers || ['L1'],
           passengerCount: b.seatNumbers?.length || 1,
+          passengers: Array.isArray(b.passengerDetails) && b.passengerDetails.length > 0 ? b.passengerDetails : undefined,
+          fareBreakdown: b.fareBreakdown || null,
           totalFare: Number(b.totalAmount || 850),
           status: b.status || 'Confirmed',
+          displayStatus: resolveBookingDisplayStatus(b),
+          paymentStatus: b.payments?.[0]?.status || null,
           driverName: 'Assigned Driver',
           driverPhone: 'Shared on departure',
           currentLocation: 'Terminal Bay (Scheduled)',
@@ -232,11 +295,17 @@ export default function CustomerProfilePage() {
           category: pb.package?.category || 'Spiritual',
           duration: `${pb.package?.durationDays || 5} Days`,
           image: pb.package?.itinerary?.image || '/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_9.jpg',
+          itinerary: pb.package?.itinerary || null,
+          route: pb.package?.itinerary?.route || '',
           date: new Date(pb.travelDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
           rawDepDate: pb.travelDate || null,
           travelerCount: pb.travelersCount,
+          passengers: Array.isArray(pb.passengerDetails) && pb.passengerDetails.length > 0 ? pb.passengerDetails : undefined,
+          fareBreakdown: pb.fareBreakdown || null,
           totalAmount: Number(pb.totalAmount),
           status: pb.status,
+          displayStatus: resolveBookingDisplayStatus(pb),
+          paymentStatus: pb.payments?.[0]?.status || null,
         }));
 
         const dbMapped = [...mappedBus, ...mappedPkg];
@@ -558,7 +627,7 @@ export default function CustomerProfilePage() {
 
           {/* CENTER COLUMN: SMALLER SLOGAN WITH RED UNDERLINE */}
           <div className="hidden xl:flex flex-col items-center justify-center text-center px-2">
-            <span className="font-serif italic text-base sm:text-lg lg:text-xl font-bold text-slate-800 leading-snug drop-shadow-sm transform -rotate-1">
+            <span className="text-base sm:text-lg lg:text-xl font-bold text-slate-800 leading-snug drop-shadow-sm">
               New Destinations<br />Same You<br />
               <span className="relative inline-block text-slate-900 font-extrabold">
                 Just Happier
@@ -651,7 +720,7 @@ export default function CustomerProfilePage() {
         {activeTab === 'upcoming' && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-serif font-bold text-slate-900">Your Upcoming Confirmed Bookings</h2>
+              <h2 className="text-xl font-serif font-bold text-slate-900">All Upcoming Bookings</h2>
               <span className="text-xs text-slate-500 font-medium">Assigned Bus Plates Locked</span>
             </div>
 
@@ -741,10 +810,23 @@ export default function CustomerProfilePage() {
                             <div className="space-y-1">
                               <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Departure Date</span>
                               <div className="text-sm font-bold text-slate-900">{trip.date || trip.departureDate || 'Scheduled in 7 Days'}</div>
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                                <span className="material-symbols-outlined text-[13px]">check_circle</span>
-                                Voucher Active
-                              </span>
+                              {(() => {
+                                const badge = getStatusBadgeMeta(trip);
+                                const toneCls =
+                                  badge.tone === 'emerald'
+                                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                    : badge.tone === 'amber'
+                                    ? 'text-amber-700 bg-amber-50 border-amber-200'
+                                    : badge.tone === 'purple'
+                                    ? 'text-purple-700 bg-purple-50 border-purple-200'
+                                    : 'text-red-700 bg-red-50 border-red-200';
+                                return (
+                                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border ${toneCls}`}>
+                                    <span className="material-symbols-outlined text-[13px]">{badge.icon}</span>
+                                    {badge.pkgLabel}
+                                  </span>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -774,9 +856,22 @@ export default function CustomerProfilePage() {
                             <div className="text-xl font-black text-slate-900">
                               ₹{(trip.totalAmount || trip.paidAmount || 0).toLocaleString('en-IN')}
                             </div>
-                            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                              Fully Paid
-                            </span>
+                            {(() => {
+                              const badge = getStatusBadgeMeta(trip);
+                              const toneCls =
+                                badge.tone === 'emerald'
+                                  ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
+                                  : badge.tone === 'amber'
+                                  ? 'text-amber-700 bg-amber-50 border-amber-200'
+                                  : badge.tone === 'purple'
+                                  ? 'text-purple-700 bg-purple-50 border-purple-200'
+                                  : 'text-red-700 bg-red-50 border-red-200';
+                              return (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${toneCls}`}>
+                                  {badge.paidLabel}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </div>
                       </div>
@@ -789,37 +884,35 @@ export default function CustomerProfilePage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          {trip.status === 'Cancelled' ? (
-                            <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5 whitespace-nowrap">
-                              <span className="material-symbols-outlined text-[15px]">cancel</span>
-                              <span>Package Cancelled</span>
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => openCancelModal(trip)}
-                              className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                            >
-                              <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
-                              <span>Cancel Package</span>
-                            </button>
-                          )}
-
-                          <Link
-                            href={`/customize-package/${trip.pkgId || 'chardham'}`}
-                            className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-amber-400">tune</span>
-                            <span>View / Re-Customize</span>
-                          </Link>
+                          {(() => {
+                            const badge = getStatusBadgeMeta(trip);
+                            if (badge.tone === 'red' || badge.tone === 'purple') {
+                              return (
+                                <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5 whitespace-nowrap">
+                                  <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
+                                  <span>{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
+                                </span>
+                              );
+                            }
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(trip)}
+                                className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                              >
+                                <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
+                                <span>Cancel Package</span>
+                              </button>
+                            );
+                          })()}
 
                           <button
                             type="button"
                             onClick={() => openBoardingPassModal(trip)}
                             className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
                           >
-                            <span className="material-symbols-outlined text-[16px] text-brand-scarlet">print</span>
-                            <span>Tour Voucher &amp; Pass</span>
+                            <span className="material-symbols-outlined text-[16px] text-brand-scarlet">visibility</span>
+                            <span>View Booking</span>
                           </button>
 
                           <button
@@ -863,22 +956,31 @@ export default function CustomerProfilePage() {
                       {/* Left: Badge + Operator Title + Bus Specs */}
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold border ${
-                              trip.status === 'Cancelled'
-                                ? 'bg-red-50 text-red-700 border-red-200'
-                                : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            }`}
-                          >
-                            <span
-                              className={`material-symbols-outlined text-[14px] ${
-                                trip.status === 'Cancelled' ? 'text-red-500' : 'text-emerald-600'
-                              }`}
-                            >
-                              {trip.status === 'Cancelled' ? 'cancel' : 'check_circle'}
-                            </span>
-                            <span>{trip.status === 'Cancelled' ? 'CANCELLED TICKET' : 'CONFIRMED TICKET'}</span>
-                          </span>
+                          {(() => {
+                            const badge = getStatusBadgeMeta(trip);
+                            const toneCls =
+                              badge.tone === 'emerald'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : badge.tone === 'amber'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : badge.tone === 'purple'
+                                ? 'bg-purple-50 text-purple-800 border-purple-200'
+                                : 'bg-red-50 text-red-700 border-red-200';
+                            const iconCls =
+                              badge.tone === 'emerald'
+                                ? 'text-emerald-600'
+                                : badge.tone === 'amber'
+                                ? 'text-amber-600'
+                                : badge.tone === 'purple'
+                                ? 'text-purple-600'
+                                : 'text-red-500';
+                            return (
+                              <span className={`inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold border ${toneCls}`}>
+                                <span className={`material-symbols-outlined text-[14px] ${iconCls}`}>{badge.icon}</span>
+                                <span>{badge.ticketLabel}</span>
+                              </span>
+                            );
+                          })()}
                           <span className="text-slate-300 font-normal">|</span>
                           <span className="text-xs font-mono font-semibold text-slate-500">#{trip.id}</span>
                         </div>
@@ -1039,29 +1141,37 @@ export default function CustomerProfilePage() {
 
                       {/* Action Buttons */}
                       <div className="flex flex-wrap items-center gap-2">
-                        {trip.status === 'Cancelled' ? (
-                          <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5">
-                            <span className="material-symbols-outlined text-[15px]">cancel</span>
-                            <span>Ticket Cancelled</span>
-                          </span>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => openCancelModal(trip)}
-                            className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
-                            <span>Cancel Ticket</span>
-                          </button>
-                        )}
+                        {(() => {
+                          const badge = getStatusBadgeMeta(trip);
+                          if (badge.tone === 'red' || badge.tone === 'purple') {
+                            return (
+                              <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5">
+                                <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
+                                <span>{badge.label === 'Cancelled' ? 'Ticket Cancelled' : badge.label}</span>
+                              </span>
+                            );
+                          }
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => openCancelModal(trip)}
+                              className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                            >
+                              <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
+                              <span>Cancel Ticket</span>
+                            </button>
+                          );
+                        })()}
 
-                        <Link
-                          href={`/track-bus/${trip.id}`}
-                          className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                        >
-                          <span className="material-symbols-outlined text-[16px] text-emerald-400">my_location</span>
-                          <span>Live GPS Bus Tracking</span>
-                        </Link>
+                        {(trip.displayStatus || trip.status) === 'Confirmed' && (
+                          <Link
+                            href={`/track-bus?id=${trip.id}`}
+                            className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                          >
+                            <span className="material-symbols-outlined text-[16px] text-emerald-400">my_location</span>
+                            <span>Live GPS Bus Tracking</span>
+                          </Link>
+                        )}
 
                         <button
                           type="button"
@@ -1076,7 +1186,7 @@ export default function CustomerProfilePage() {
                           type="button"
                           onClick={() => {
                             const shareText = `🎟️ Confirmed Ticket #${trip.id}\nRoute: ${trip.from} ➔ ${trip.to}\nDate: ${trip.depDate}\nSeats: ${trip.seats.join(', ')}\nBus Plate: ${trip.busPlate}`;
-                            const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/track-bus/${trip.id}` : '';
+                            const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/track-bus?id=${trip.id}` : '';
                             if (typeof navigator !== 'undefined' && navigator.share) {
                               navigator.share({
                                 title: `Confirmed Ticket #${trip.id}`,
@@ -1111,7 +1221,7 @@ export default function CustomerProfilePage() {
         {activeTab === 'past' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-serif font-bold text-slate-900">Past Completed Journeys &amp; Reviews</h2>
+              <h2 className="text-xl font-serif font-bold text-slate-900">Past Journeys &amp; Booking History</h2>
               <span className="text-xs text-slate-500 font-medium">Verified Travel History</span>
             </div>
             {pastTrips.length === 0 ? (
@@ -1155,7 +1265,7 @@ export default function CustomerProfilePage() {
                       <button
                         onClick={() => {
                           if (trip.isPackage) {
-                            window.location.href = `/customize-package/${trip.pkgId || 'chardham'}`;
+                            window.location.href = `/customize-package?id=${trip.pkgId || 'chardham'}`;
                           } else {
                             window.location.href = `/search?from=${encodeURIComponent(trip.from || 'Nagpur')}&to=${encodeURIComponent(trip.to || 'Pune')}`;
                           }
@@ -1756,11 +1866,11 @@ export default function CustomerProfilePage() {
 
             <div className="bg-amber-50 rounded-2xl p-4 border border-amber-200 space-y-2 text-xs">
               <div className="font-bold text-amber-900 flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-[16px] text-amber-600">account_balance_wallet</span>
-                <span>100% Instant Wallet Refund Guaranteed</span>
+                <span className="material-symbols-outlined text-[16px] text-amber-600">support_agent</span>
+                <span>Cancellation &amp; Manual Refund Request</span>
               </div>
               <p className="text-amber-800">
-                Amount of <strong>₹{(cancelModalTrip.totalFare || cancelModalTrip.totalAmount || 850).toLocaleString('en-IN')}</strong> will be credited directly to your Wallet with 0 cancellation penalty.
+                Cancelling marks your booking as Cancelled and submits a refund request for <strong>₹{(cancelModalTrip.totalFare || cancelModalTrip.totalAmount || 850).toLocaleString('en-IN')}</strong> to our support team for manual processing.
               </p>
             </div>
 

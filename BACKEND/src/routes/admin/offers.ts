@@ -5,13 +5,38 @@ import { sendSuccess, sendError } from '../../utils/response';
 const router = Router();
 
 // ── GET /api/admin/offers ─────────────────────────────────────────
-// All offers (including expired/inactive — admin sees everything)
+// All offers (including expired/inactive/used-up — admin sees everything)
 router.get('/', async (_req: Request, res: Response) => {
   try {
     const offers = await prisma.offer.findMany({
       orderBy: { validUntil: 'desc' },
     });
-    return sendSuccess(res, offers);
+    const now = new Date();
+    const formatted = offers.map((o) => {
+      const isDateExpired = new Date(o.validUntil) < now;
+      const isExhausted = o.usageCount >= o.maxUsage;
+      const derivedStatus = !o.isActive ? 'Inactive' : isDateExpired ? 'Expired' : isExhausted ? 'Used Up' : 'Active';
+      return {
+        ...o,
+        maxDiscountAmount: Number(o.maxDiscountAmount),
+        totalDiscountGiven: Number(o.totalDiscountGiven),
+        derivedStatus,
+      };
+    });
+    const totalRedemptions = formatted.reduce((sum, o) => sum + o.usageCount, 0);
+    const totalDiscountGiven = formatted.reduce((sum, o) => sum + o.totalDiscountGiven, 0);
+    const topOffer = [...formatted].sort((a, b) => b.usageCount - a.usageCount)[0] || null;
+
+    return sendSuccess(res, {
+      offers: formatted,
+      stats: {
+        activeCount: formatted.filter((o) => o.derivedStatus === 'Active').length,
+        totalRedemptions,
+        totalDiscountGiven,
+        topPerformingCode: topOffer && topOffer.usageCount > 0 ? topOffer.code : (formatted[0]?.code || '—'),
+        topPerformingCount: topOffer ? topOffer.usageCount : 0,
+      },
+    });
   } catch (err) {
     console.error('[admin/offers GET]', err);
     return sendError(res, 'Failed to fetch offers.', 500);
@@ -21,7 +46,7 @@ router.get('/', async (_req: Request, res: Response) => {
 // ── POST /api/admin/offers ────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { code, discountPercentage, maxDiscountAmount, validUntil } = req.body;
+    const { code, discountPercentage, maxDiscountAmount, validUntil, applicableOn, maxUsage } = req.body;
 
     if (!code || !discountPercentage || !maxDiscountAmount || !validUntil) {
       return sendError(res, 'code, discountPercentage, maxDiscountAmount, and validUntil are required.', 400);
@@ -38,6 +63,10 @@ router.post('/', async (req: Request, res: Response) => {
     const existing = await prisma.offer.findUnique({ where: { code: code.trim().toUpperCase() } });
     if (existing) return sendError(res, 'An offer with this code already exists.', 409);
 
+    const normalizedScope = ['ALL', 'BUS', 'PACKAGE'].includes(String(applicableOn || '').toUpperCase())
+      ? String(applicableOn).toUpperCase()
+      : 'ALL';
+
     const offer = await prisma.offer.create({
       data: {
         code:               code.trim().toUpperCase(),
@@ -45,6 +74,8 @@ router.post('/', async (req: Request, res: Response) => {
         maxDiscountAmount:  Number(maxDiscountAmount),
         validUntil:         expiry,
         isActive:           true,
+        applicableOn:       normalizedScope,
+        maxUsage:           Math.max(1, Number(maxUsage) || 500),
       },
     });
 

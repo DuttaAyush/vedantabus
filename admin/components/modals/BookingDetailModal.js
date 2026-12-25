@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminModal from "@/components/ui/AdminModal";
 import AdminBoardingPassModal from "@/components/ui/AdminBoardingPassModal";
+import PaymentDetailsCard from "@/components/modals/PaymentDetailsCard";
 import { adminFetch } from "@/lib/api";
 
 export default function BookingDetailModal({ isOpen = true, onClose, bookingId: propBookingId, onUpdated }) {
@@ -21,10 +22,9 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
     setTimeout(() => setToastMessage(""), 3500);
   };
 
-  useEffect(() => {
-    if (!isOpen || !bookingId) { setLoading(false); return; }
-    setLoading(true);
-    adminFetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}`)
+  const loadBooking = () => {
+    if (!bookingId) return Promise.resolve();
+    return adminFetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}`)
       .then(res => res.json())
       .then(data => {
         const b = data.data || data;
@@ -32,7 +32,14 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
           setBooking(b);
           setStatus(b.status || "Confirmed");
         }
-      })
+      });
+  };
+
+  useEffect(() => {
+    if (!isOpen || !bookingId) { setLoading(false); return; }
+    setLoading(true);
+    setBooking(null);
+    loadBooking()
       .catch(err => console.error("Error loading booking:", err))
       .finally(() => setLoading(false));
   }, [isOpen, bookingId]);
@@ -131,8 +138,12 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
 
   return (
     <AdminModal isOpen={isOpen} onClose={onClose} title={`Booking ${displayId}`} subtitle={"View complete booking information, passenger details, payment status and manage the booking."}>
-      
-
+      {loading ? (
+        <div style={{ padding: "3rem 1rem", textAlign: "center", color: "#64748B", fontSize: "0.875rem", fontWeight: 600 }}>
+          Loading booking details...
+        </div>
+      ) : (
+      <>
       {/* Main Two-Column Layout */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "1.25rem", alignItems: "flex-start" }}>
         
@@ -380,64 +391,20 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
           </div>
 
           {/* Payment Details Card */}
-          <div style={CARD_STYLE}>
-            {CARD_HEADER("credit_card", "Payment Details")}
-            <div style={{ padding: "1.125rem 1.25rem" }}>
-              
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem", marginBottom: "1rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem" }}>
-                  <span style={{ color: "#64748B" }}>Base Fare ({seatList.length} seat{seatList.length > 1 ? "s" : ""})</span>
-                  <span style={{ fontWeight: 600, color: "#0F172A" }}>{fareFormatted}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem" }}>
-                  <span style={{ color: "#64748B" }}>Taxes & Fees</span>
-                  <span style={{ fontWeight: 600, color: "#0F172A" }}>Included</span>
-                </div>
-              </div>
-
-              {/* Total Amount */}
-              <div style={{
-                display: "flex", justifyContent: "space-between", alignItems: "center",
-                padding: "0.875rem 0", borderTop: "1px solid #F1F5F9",
-                borderBottom: "1px solid #F1F5F9", marginBottom: "1rem"
-              }}>
-                <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#0F172A" }}>Total Amount</span>
-                <span style={{ fontSize: "1.25rem", fontWeight: 800, color: "#0F172A" }}>{fareFormatted}</span>
-              </div>
-
-              {/* Payment Success Note */}
-              <div style={{
-                display: "flex", alignItems: "flex-start", gap: "0.625rem",
-                padding: "0.75rem",
-                backgroundColor: status === "Cancelled" ? "#FEF2F2" : "#F0FDF4",
-                borderRadius: 8,
-                border: `1px solid ${status === "Cancelled" ? "#FCA5A5" : "#DCFCE7"}`
-              }}>
-                <span className="material-symbols-outlined" style={{
-                  fontSize: 18,
-                  color: status === "Cancelled" ? "#DC2626" : "#16A34A",
-                  marginTop: 1
-                }}>
-                  {status === "Cancelled" ? "cancel" : "check_circle"}
-                </span>
-                <div>
-                  <div style={{
-                    fontSize: "0.78rem", fontWeight: 700,
-                    color: status === "Cancelled" ? "#991B1B" : "#166534"
-                  }}>
-                    {status === "Cancelled" ? "Booking Cancelled" : status === "Refunded" ? "Payment Refunded" : "Payment Successful"}
-                  </div>
-                  <div style={{ fontSize: "0.6875rem", color: "#64748B", marginTop: "0.15rem" }}>
-                    Booked on {createdAtFormatted}
-                  </div>
-                  <div style={{ fontSize: "0.65rem", color: "#94A3B8", marginTop: "0.1rem" }}>
-                    Ref ID: {booking?.id ? `tx_${booking.id.slice(0, 12)}` : "pay_live_online"}
-                  </div>
-                </div>
-              </div>
-
-            </div>
-          </div>
+          <PaymentDetailsCard
+            booking={booking}
+            fareFormatted={fareFormatted}
+            lineItems={[
+              { label: `Base Fare (${seatList.length} seat${seatList.length > 1 ? "s" : ""})`, value: fareFormatted },
+              { label: "Taxes & Fees", value: "Included" },
+            ]}
+            createdAtFormatted={createdAtFormatted}
+            showToast={showToast}
+            onRefundSuccess={async () => {
+              await loadBooking();
+              onUpdated?.();
+            }}
+          />
 
           {/* Admin Actions Card */}
           <div style={CARD_STYLE}>
@@ -611,6 +578,8 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
           status: status,
         }}
       />
+      </>
+      )}
     </AdminModal>
   );
 }

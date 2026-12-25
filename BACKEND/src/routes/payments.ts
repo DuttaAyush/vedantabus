@@ -1,0 +1,477 @@
+import crypto from 'crypto';
+import { Router, Request, Response } from 'express';
+import { prisma } from '../prisma';
+import { authenticateJWT, AuthRequest } from '../middleware/auth';
+import { sendError } from '../utils/response';
+import { forceReleaseSeats } from '../utils/seatLock';
+import { clearSeatGenderMarkers, toSeatStatusMap } from '../utils/seatStatus';
+import {
+  createHdfcCheckoutSession,
+  getHdfcOrderStatus,
+  hdfcPaymentStatus,
+  sanitizeGatewayPayload,
+  verifyHdfcWebhook,
+} from '../services/hdfcSmartGateway';
+
+const router = Router();
+const PAYMENT_WINDOW_MS = (Number(process.env.PAYMENT_WINDOW_MINUTES) || 5) * 60 * 1000;
+const SWEEP_GRACE_MS = 60 * 1000;
+const TERMINAL_SUCCESS_STATUSES = new Set(['SUCCESS', 'REFUND_PENDING', 'REFUNDED']);
+
+const merchantOrderId = (bookingType: 'BUS' | 'PACKAGE', bookingId: string) =>
+  `VB${bookingType === 'BUS' ? 'B' : 'P'}${bookingId.replace(/[^A-Za-z0-9]/g, '').slice(-9)}${Date.now().toString().slice(-8)}`;
+
+async function releaseExpiredBusSeats(tx: any, busBookingId: string): Promise<{ tripId: string; seatNumbers: string[] } | null> {
+  const existing = await tx.busBooking.findUnique({ where: { id: busBookingId }, select: { status: true, tripId: true, seatNumbers: true } });
+  if (!existing || existing.status !== 'Pending') return null;
+  const booking = await tx.busBooking.update({
+    where: { id: busBookingId },
+    data: { status: 'Cancelled', paymentExpiresAt: null },
+  });
+  if (booking?.tripId && Array.isArray(booking.seatNumbers) && booking.seatNumbers.length > 0) {
+    const trip = await tx.trip.findUnique({
+      where: { id: booking.tripId },
+      select: { seatStatuses: true },
+    });
+    if (trip?.seatStatuses) {
+      const currentStatuses = toSeatStatusMap(trip.seatStatuses);
+      if (clearSeatGenderMarkers(currentStatuses, booking.seatNumbers)) {
+        await tx.trip.update({ where: { id: booking.tripId }, data: { seatStatuses: currentStatuses } });
+      }
+    }
+    return { tripId: booking.tripId, seatNumbers: booking.seatNumbers };
+  }
+  return null;
+}
+
+async function cancelPendingPackageBooking(tx: any, packageBookingId: string) {
+  const existing = await tx.packageBooking.findUnique({ where: { id: packageBookingId }, select: { status: true } });
+  if (!existing || existing.status !== 'Pending') return;
+  await tx.packageBooking.update({
+    where: { id: packageBookingId },
+    data: { status: 'Cancelled', paymentExpiresAt: null },
+  });
+}
+
+export async function expirePayment(payment: any) {
+  if (!['CREATED', 'PENDING'].includes(payment.status) || payment.expiresAt > new Date()) return payment;
+  let releasedSeats: { tripId: string; seatNumbers: string[] } | null = null;
+  const result = await prisma.$transaction(async (tx) => {
+    const transitioned = await tx.payment.updateMany({
+      where: {
+        id: payment.id,
+        status: { in: ['CREATED', 'PENDING'] },
+        expiresAt: { lte: new Date() },
+      },
+      data: { status: 'EXPIRED' },
+    });
+    if (transitioned.count === 0) {
+      return (await tx.payment.findUnique({ where: { id: payment.id } })) || payment;
+    }
+    if (payment.busBookingId) releasedSeats = await releaseExpiredBusSeats(tx, payment.busBookingId);
+    if (payment.packageBookingId) await cancelPendingPackageBooking(tx, payment.packageBookingId);
+    return (await tx.payment.findUnique({ where: { id: payment.id } })) || { ...payment, status: 'EXPIRED' };
+  });
+  if (releasedSeats) {
+    await forceReleaseSeats((releasedSeats as any).tripId, (releasedSeats as any).seatNumbers);
+  }
+  return result;
+}
+
+async function incrementOfferUsage(tx: any, offerCode: string | null | undefined, discountAmount: any) {
+  if (!offerCode || !discountAmount || Number(discountAmount) <= 0) return;
+  await tx.$executeRaw`
+    UPDATE "Offer"
+    SET "usageCount" = "usageCount" + 1,
+        "totalDiscountGiven" = "totalDiscountGiven" + ${Number(discountAmount)}
+    WHERE "code" = ${offerCode} AND "usageCount" < "maxUsage"
+  `;
+}
+
+async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING', payload: Record<string, any>) {
+  let seatsToRelease: { tripId: string; seatNumbers: string[] } | null = null;
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT 1 FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
+    const current = await tx.payment.findUnique({ where: { id: payment.id } });
+    if (!current) return payment;
+
+    if (TERMINAL_SUCCESS_STATUSES.has(current.status)) {
+      return current;
+    }
+    if (current.status === 'EXPIRED' && (gatewayStatus === 'FAILED' || gatewayStatus === 'CANCELLED')) {
+      return current;
+    }
+
+    const errorMessage =
+      gatewayStatus === 'FAILED' || gatewayStatus === 'CANCELLED'
+        ? payload.error_message || payload.resp_message || payload.status_description || current.providerErrorMessage || null
+        : current.providerErrorMessage;
+
+    const update: any = {
+      status: gatewayStatus,
+      providerTransactionId: payload.transaction_id || payload.txn_id || current.providerTransactionId,
+      paymentMethod: payload.payment_method || current.paymentMethod,
+      providerErrorMessage: errorMessage,
+      gatewayPayload: sanitizeGatewayPayload(payload),
+    };
+    if (gatewayStatus === 'SUCCESS' && !current.paidAt) {
+      update.paidAt = new Date();
+    }
+
+    if (gatewayStatus === 'SUCCESS') {
+      const rawAmount = payload.amount ?? payload?.content?.amount;
+      const rawCurrency = payload.currency ?? payload?.content?.currency;
+      const amountMismatch =
+        rawAmount != null &&
+        rawAmount !== '' &&
+        (isNaN(Number(rawAmount)) || Math.abs(Number(rawAmount) - Number(current.amount)) > 0.01);
+      const currencyMismatch =
+        rawCurrency != null &&
+        String(rawCurrency).trim() !== '' &&
+        String(rawCurrency).trim().toUpperCase() !== String(current.currency || 'INR').toUpperCase();
+
+      if (amountMismatch || currencyMismatch) {
+        return tx.payment.update({
+          where: { id: current.id },
+          data: {
+            ...update,
+            status: 'REFUND_PENDING',
+            providerErrorMessage: 'Gateway amount or currency mismatch; manual verification required.',
+          },
+        });
+      }
+
+      if (current.busBookingId) {
+        const booking = await tx.busBooking.findUnique({
+          where: { id: current.busBookingId },
+          select: { id: true, tripId: true, seatNumbers: true, status: true, offerCode: true, discountAmount: true },
+        });
+        if (!booking || booking.status !== 'Pending') {
+          return tx.payment.update({
+            where: { id: current.id },
+            data: {
+              ...update,
+              status: 'REFUND_PENDING',
+              providerErrorMessage: 'Booking is no longer pending; manual refund required.',
+            },
+          });
+        }
+        await tx.$executeRaw`SELECT 1 FROM "Trip" WHERE id = ${booking.tripId} FOR UPDATE`;
+        const conflict = await tx.busBooking.findFirst({
+          where: {
+            id: { not: booking.id },
+            tripId: booking.tripId,
+            OR: [
+              { status: 'Confirmed' },
+              { status: 'Pending', paymentExpiresAt: { gt: new Date() } },
+            ],
+            seatNumbers: { hasSome: booking.seatNumbers },
+          },
+          select: { id: true },
+        });
+        if (conflict) {
+          return tx.payment.update({
+            where: { id: current.id },
+            data: {
+              ...update,
+              status: 'REFUND_PENDING',
+              providerErrorMessage: 'Seats were released after expiry and booked by another passenger; manual refund required.',
+            },
+          });
+        }
+        await tx.busBooking.update({ where: { id: booking.id }, data: { status: 'Confirmed', paymentExpiresAt: null } });
+        await incrementOfferUsage(tx, booking.offerCode, booking.discountAmount);
+        seatsToRelease = { tripId: booking.tripId, seatNumbers: booking.seatNumbers };
+      }
+      if (current.packageBookingId) {
+        const pkgBooking = await tx.packageBooking.findUnique({
+          where: { id: current.packageBookingId },
+          select: { id: true, status: true, offerCode: true, discountAmount: true },
+        });
+        if (!pkgBooking || pkgBooking.status !== 'Pending') {
+          return tx.payment.update({
+            where: { id: current.id },
+            data: {
+              ...update,
+              status: 'REFUND_PENDING',
+              providerErrorMessage: 'Package booking is no longer pending; manual refund required.',
+            },
+          });
+        }
+        await tx.packageBooking.update({ where: { id: pkgBooking.id }, data: { status: 'Confirmed', paymentExpiresAt: null } });
+        await incrementOfferUsage(tx, pkgBooking.offerCode, pkgBooking.discountAmount);
+      }
+    } else if (gatewayStatus === 'FAILED' || gatewayStatus === 'CANCELLED') {
+      if (current.busBookingId) seatsToRelease = await releaseExpiredBusSeats(tx, current.busBookingId);
+      if (current.packageBookingId) await cancelPendingPackageBooking(tx, current.packageBookingId);
+    }
+
+    return tx.payment.update({ where: { id: current.id }, data: update });
+  });
+
+  if (seatsToRelease) {
+    await forceReleaseSeats((seatsToRelease as any).tripId, (seatsToRelease as any).seatNumbers);
+  }
+  return result;
+}
+
+export async function reconcilePaymentStatus(payment: any) {
+  let current = payment;
+  if (current.status === 'PENDING' && process.env.HDFC_API_KEY) {
+    try {
+      const gatewayOrder = await getHdfcOrderStatus(current.providerOrderId || current.merchantOrderId);
+      const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
+      if (reconciled !== 'PENDING') {
+        return await applyGatewayOutcome(current, reconciled, gatewayOrder);
+      }
+    } catch {
+      // Fall through to expiry check if HDFC lookup fails
+    }
+  }
+  current = await expirePayment(current);
+  return current;
+}
+
+export async function expireOverduePendingPayments() {
+  const sweepCutoff = new Date(Date.now() - SWEEP_GRACE_MS);
+  const overduePayments = await prisma.payment.findMany({
+    where: {
+      status: { in: ['CREATED', 'PENDING'] },
+      expiresAt: { lte: sweepCutoff },
+    },
+    orderBy: { expiresAt: 'asc' },
+    take: 50,
+  });
+  for (const payment of overduePayments) {
+    await expirePayment(payment).catch(() => null);
+  }
+
+  const overdueBusBookings = await prisma.busBooking.findMany({
+    where: { status: 'Pending', paymentExpiresAt: { lte: sweepCutoff } },
+    select: { id: true },
+    orderBy: { paymentExpiresAt: 'asc' },
+    take: 50,
+  });
+  for (const booking of overdueBusBookings) {
+    const seatsToRelease = await prisma.$transaction((tx) => releaseExpiredBusSeats(tx, booking.id)).catch(() => null);
+    if (seatsToRelease) {
+      await forceReleaseSeats(seatsToRelease.tripId, seatsToRelease.seatNumbers).catch(() => null);
+    }
+  }
+
+  await prisma.packageBooking.updateMany({
+    where: { status: 'Pending', paymentExpiresAt: { lte: sweepCutoff } },
+    data: { status: 'Cancelled', paymentExpiresAt: null },
+  }).catch(() => null);
+}
+
+router.post('/sessions', authenticateJWT, async (req: AuthRequest, res: Response) => {
+  try {
+    const bookingType = req.body.bookingType === 'PACKAGE' ? 'PACKAGE' : req.body.bookingType === 'BUS' ? 'BUS' : null;
+    const bookingId = String(req.body.bookingId || '');
+    const idempotencyKey = String(req.body.idempotencyKey || req.headers['idempotency-key'] || '');
+    if (!bookingType || !bookingId || !idempotencyKey) return sendError(res, 'bookingType, bookingId, and idempotencyKey are required.', 400);
+
+    const sessionSetup = await prisma.$transaction(async (tx) => {
+      if (bookingType === 'BUS') {
+        await tx.$executeRaw`SELECT 1 FROM "BusBooking" WHERE id = ${bookingId} FOR UPDATE`;
+      } else {
+        await tx.$executeRaw`SELECT 1 FROM "PackageBooking" WHERE id = ${bookingId} FOR UPDATE`;
+      }
+
+      const booking = bookingType === 'BUS'
+        ? await tx.busBooking.findUnique({ where: { id: bookingId }, include: { user: true } })
+        : await tx.packageBooking.findUnique({ where: { id: bookingId }, include: { user: true } });
+      if (!booking || booking.userId !== req.user!.id) {
+        return { error: { status: 404, message: 'Booking not found.' } };
+      }
+      if (booking.status !== 'Pending' || (booking.paymentExpiresAt && booking.paymentExpiresAt <= new Date())) {
+        return { error: { status: 409, message: 'This booking is no longer available for payment.' } };
+      }
+
+      const existing = await tx.payment.findUnique({ where: { idempotencyKey } });
+      if (existing) {
+        if ((existing.busBookingId || existing.packageBookingId) !== bookingId) {
+          return { error: { status: 409, message: 'Idempotency key was already used for another booking.' } };
+        }
+        return { existing };
+      }
+
+      const activePayment = await tx.payment.findFirst({
+        where: bookingType === 'BUS'
+          ? { busBookingId: bookingId, status: { in: ['CREATED', 'PENDING'] }, expiresAt: { gt: new Date() } }
+          : { packageBookingId: bookingId, status: { in: ['CREATED', 'PENDING'] }, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (activePayment) {
+        const existingCheckout = (activePayment.gatewayPayload as any)?.checkout;
+        if (activePayment.status === 'PENDING' && existingCheckout?.checkoutUrl) {
+          return { reuse: activePayment, checkout: existingCheckout };
+        }
+        return { error: { status: 409, message: 'Payment session is already being initialized. Please wait a moment.' } };
+      }
+
+      const expiresAt = new Date(Math.min(booking.paymentExpiresAt?.getTime() || Date.now() + PAYMENT_WINDOW_MS, Date.now() + PAYMENT_WINDOW_MS));
+      const payment = await tx.payment.create({
+        data: {
+          bookingType,
+          ...(bookingType === 'BUS' ? { busBookingId: bookingId } : { packageBookingId: bookingId }),
+          merchantOrderId: merchantOrderId(bookingType, bookingId),
+          idempotencyKey,
+          amount: booking.totalAmount,
+          expiresAt,
+        },
+      });
+      return { booking, payment };
+    });
+
+    if ('error' in sessionSetup && sessionSetup.error) {
+      return sendError(res, sessionSetup.error.message, sessionSetup.error.status);
+    }
+    if ('existing' in sessionSetup && sessionSetup.existing) {
+      const current = await expirePayment(sessionSetup.existing);
+      if (current.status === 'EXPIRED') return sendError(res, 'Payment session expired. Please start a new booking.', 409);
+      if (current.status === 'FAILED') return sendError(res, 'Previous payment attempt failed. Please retry payment.', 409);
+      return res.status(200).json({ success: true, payment: current, checkout: (current.gatewayPayload as any)?.checkout || null });
+    }
+    if ('reuse' in sessionSetup && sessionSetup.reuse) {
+      return res.status(200).json({ success: true, payment: sessionSetup.reuse, checkout: sessionSetup.checkout });
+    }
+
+    const { booking, payment } = sessionSetup as { booking: any; payment: any };
+
+    try {
+      const checkout = await createHdfcCheckoutSession({
+        merchantOrderId: payment.merchantOrderId,
+        returnPaymentId: payment.id,
+        amount: Number(booking.totalAmount),
+        customerId: booking.userId,
+        customerEmail: booking.user.email,
+        customerPhone: booking.user.phone,
+        description: `${bookingType === 'BUS' ? 'Bus ticket' : 'Tour package'} booking ${bookingId}`,
+      });
+      const updated = await prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: 'PENDING',
+          providerOrderId: checkout.providerOrderId,
+          checkoutSessionId: checkout.sessionId,
+          gatewayPayload: { checkout: { checkoutUrl: checkout.checkoutUrl, sessionId: checkout.sessionId }, response: checkout.payload },
+        },
+      });
+      return res.status(201).json({ success: true, payment: updated, checkout: { checkoutUrl: checkout.checkoutUrl, sessionId: checkout.sessionId, orderId: checkout.providerOrderId } });
+    } catch (err: any) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'FAILED', providerErrorCode: err.code || null, providerErrorMessage: err.message },
+      });
+      return sendError(res, 'Unable to start the HDFC payment session. Please try again.', 502);
+    }
+  } catch (err) {
+    console.error('[payments/sessions]', err);
+    return sendError(res, 'Failed to create payment session.', 500);
+  }
+});
+
+const paymentInclude = {
+  busBooking: {
+    include: {
+      trip: { include: { route: true, bus: true } },
+      user: { select: { name: true, email: true, phone: true } },
+    },
+  },
+  packageBooking: {
+    include: {
+      package: true,
+      user: { select: { name: true, email: true, phone: true } },
+    },
+  },
+  refunds: true,
+};
+
+router.all('/hdfc-return', (req: Request, res: Response) => {
+  const baseReturnUrl =
+    process.env.HDFC_FRONTEND_RETURN_URL ||
+    `${(process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/+$/, '')}/payment/return`;
+  const params = new URLSearchParams();
+  const paymentId = req.query.payment_id || req.body?.payment_id;
+  const orderId = req.query.order_id || req.query.orderId || req.body?.order_id || req.body?.orderId;
+  if (paymentId) params.set('payment_id', String(paymentId));
+  if (orderId) params.set('order_id', String(orderId));
+  const sep = baseReturnUrl.includes('?') ? '&' : '?';
+  const target = params.toString() ? `${baseReturnUrl}${sep}${params.toString()}` : baseReturnUrl;
+  return res.redirect(303, target);
+});
+
+router.get('/by-order/:orderId', authenticateJWT, async (req: AuthRequest, res: Response) => {
+  try {
+    const orderId = String(req.params.orderId || '').trim();
+    if (!orderId) return sendError(res, 'Order ID is required.', 400);
+    let payment: any = await prisma.payment.findFirst({
+      where: { OR: [{ merchantOrderId: orderId }, { providerOrderId: orderId }] },
+      include: paymentInclude,
+    });
+    if (!payment) return sendError(res, 'Payment not found.', 404);
+    const ownerId = payment.busBooking?.userId || payment.packageBooking?.userId;
+    if (ownerId !== req.user!.id && !['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role)) return sendError(res, 'Access denied.', 403);
+    payment = await reconcilePaymentStatus(payment);
+    return res.json({ success: true, payment });
+  } catch (err) {
+    console.error('[payments/by-order/:orderId]', err);
+    return sendError(res, 'Failed to get payment status.', 500);
+  }
+});
+
+router.get('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
+  try {
+    let payment: any = await prisma.payment.findUnique({
+      where: { id: String(req.params.id) },
+      include: paymentInclude,
+    });
+    if (!payment) return sendError(res, 'Payment not found.', 404);
+    const ownerId = payment.busBooking?.userId || payment.packageBooking?.userId;
+    if (ownerId !== req.user!.id && !['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role)) return sendError(res, 'Access denied.', 403);
+    payment = await reconcilePaymentStatus(payment);
+    return res.json({ success: true, payment });
+  } catch (err) {
+    console.error('[payments/:id]', err);
+    return sendError(res, 'Failed to get payment status.', 500);
+  }
+});
+
+export async function processHdfcWebhook(rawBody: Buffer, headers: Request['headers']) {
+  const signature = String(
+    headers['x-hdfc-signature'] || headers['x-juspay-signature'] || headers['x-signature'] || headers['signature'] || ''
+  );
+  if (!verifyHdfcWebhook(rawBody, signature)) return { accepted: false, status: 401, message: 'Invalid webhook signature.' };
+  let payload: Record<string, any>;
+  const rawText = rawBody.toString('utf8') || '';
+  const contentType = String(headers['content-type'] || '').toLowerCase();
+  try {
+    if (contentType.includes('application/x-www-form-urlencoded')) {
+      payload = Object.fromEntries(new URLSearchParams(rawText).entries());
+    } else {
+      payload = JSON.parse(rawText || '{}');
+    }
+  } catch {
+    return { accepted: false, status: 400, message: 'Malformed webhook payload.' };
+  }
+  const orderId = String(payload.order_id || payload.orderId || payload?.content?.order_id || '');
+  if (!orderId) return { accepted: false, status: 400, message: 'Missing order identifier.' };
+  const payment = await prisma.payment.findFirst({ where: { OR: [{ merchantOrderId: orderId }, { providerOrderId: orderId }] } });
+  if (!payment) return { accepted: false, status: 404, message: 'Unknown payment order.' };
+
+  const eventId = String(payload.event_id || payload.id || crypto.createHash('sha256').update(rawBody).digest('hex'));
+  try {
+    await prisma.paymentEvent.create({ data: { paymentId: payment.id, providerEventId: eventId, eventType: String(payload.event_name || payload.event_type || payload.status || 'payment_event'), verified: true, payload: sanitizeGatewayPayload(payload) } });
+  } catch (err: any) {
+    if (err.code === 'P2002') return { accepted: true, status: 200, message: 'Duplicate webhook ignored.' };
+    throw err;
+  }
+
+  const status = hdfcPaymentStatus(payload.status || payload.order_status || payload?.content?.status);
+  await applyGatewayOutcome(payment, status, payload);
+  return { accepted: true, status: 200, message: 'Webhook processed.' };
+}
+
+export default router;

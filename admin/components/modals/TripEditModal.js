@@ -259,7 +259,7 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
       {/* Header */}
       <div style={{ marginBottom: "1.25rem", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+          <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
             Edit Trip #{tripId} &amp; 36-Seat Pricing
           </h1>
           <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.25rem" }}>

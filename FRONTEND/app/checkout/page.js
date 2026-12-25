@@ -1,13 +1,13 @@
 ﻿'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
 import { apiFetch } from '@/lib/api';
+import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
-import PrintableBoardingPassModal from '@/components/site/PrintableBoardingPassModal';
 
 import { useRouter } from 'next/navigation';
 
@@ -24,12 +24,9 @@ export default function CheckoutPage() {
   const [includeInsurance, setIncludeInsurance] = useState(true);
   const [includeCabPickup, setIncludeCabPickup] = useState(false);
   const [includeSatvikMeal, setIncludeSatvikMeal] = useState(true);
-  const [paymentMethod, setPaymentMethod] = useState('upi'); // 'upi' | 'card' | 'netbanking'
-  const [selectedBank, setSelectedBank] = useState('HDFC Bank');
-  const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
-  const [createdTicketId, setCreatedTicketId] = useState('YB-994821');
-  const [shareToast, setShareToast] = useState('');
-  const [isBoardingPassOpen, setIsBoardingPassOpen] = useState(false);
+  const pendingBookingIdRef = useRef(null);
+  const paymentIdempotencyKeyRef = useRef(null);
+  const isSubmittingRef = useRef(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -116,6 +113,29 @@ export default function CheckoutPage() {
   // Coupon / Promo Code State
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [availableOffers, setAvailableOffers] = useState([]);
+  const [secondsLeft, setSecondsLeft] = useState(300);
+
+  useEffect(() => {
+    apiFetch('/api/offers?type=BUS')
+      .then((r) => r.json())
+      .then((d) => {
+        const list = Array.isArray(d?.data) ? d.data : [];
+        setAvailableOffers(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const t = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [secondsLeft > 0]);
+
+  useEffect(() => {
+    pendingBookingIdRef.current = null;
+    paymentIdempotencyKeyRef.current = null;
+  }, [includeInsurance, includeCabPickup, includeSatvikMeal, appliedCoupon?.code]);
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState('');
   const [couponSuccess, setCouponSuccess] = useState('');
@@ -149,7 +169,7 @@ export default function CheckoutPage() {
     try {
       const res = await apiFetch('/api/offers/validate', {
         method: 'POST',
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, bookingType: 'BUS' }),
       });
       const data = await res.json();
 
@@ -197,125 +217,117 @@ export default function CheckoutPage() {
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [validationPopup, setValidationPopup] = useState({ isOpen: false, message: '' });
 
   const handlePayNow = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     setBookingError('');
-    setIsProcessing(true);
-    
-    let finalTicketId = `YB-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    // Call our Express backend API
-    try {
-      const response = await apiFetch('/api/bookings', {
-        method: 'POST',
-        body: JSON.stringify({
-          tripId: bookingData?.tripId || null,
-          busId: bookingData?.busId || bookingData?.bus?.id || null,
-          date: bookingData?.date || new Date().toISOString(),
-          selectedSeats: passengers.map(p => ({ id: p.seat, name: p.seat, gender: p.gender || 'male' })),
-          lockHolderId: bookingData?.lockHolderId,
-          offerCode: appliedCoupon?.code || null,
-          couponCode: appliedCoupon?.code || null,
-          includeInsurance,
-          includeCabPickup,
-          includeSatvikMeal,
-          includeTaxes: true,
-        })
-      });
-      const data = await response.json();
-      
-      if (!response.ok || !data.success) {
-        setBookingError(data.message || 'Booking could not be confirmed. One or more selected seats may be locked or unavailable.');
-        setIsProcessing(false);
-        return;
+    const missingDetails = [];
+    if (!String(contactEmail || '').trim()) {
+      missingDetails.push('Contact email address');
+    }
+    const phoneDigits = String(contactPhone || '').replace(/\D/g, '');
+    if (phoneDigits.length < 10) {
+      missingDetails.push('Valid 10-digit mobile number');
+    }
+    passengers.forEach((p, idx) => {
+      const seatLabel = p.seat ? `Seat ${p.seat}` : `Passenger ${idx + 1}`;
+      const missingFields = [];
+      if (!String(p.name || '').trim()) missingFields.push('full name');
+      const ageNum = Number(p.age);
+      if (!p.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) missingFields.push('age');
+      if (!['male', 'female'].includes(String(p.gender || '').toLowerCase())) missingFields.push('gender');
+      if (missingFields.length > 0) {
+        missingDetails.push(`Passenger ${idx + 1} (${seatLabel}): ${missingFields.join(', ')}`);
       }
+    });
 
-      finalTicketId = data.booking?.id || data.data?.booking?.id || finalTicketId;
-    } catch (err) {
-      console.error("Failed to call backend:", err);
-      setBookingError('Network error while confirming booking. Please check connection and try again.');
-      setIsProcessing(false);
+    if (passengers.length === 0 || missingDetails.length > 0) {
+      const msg = passengers.length === 0
+        ? 'Please select at least one seat and enter passenger details.'
+        : `Please enter all the details before proceeding to payment:\n• ${missingDetails.join('\n• ')}`;
+      setBookingError('Please enter all passenger and contact details.');
+      setValidationPopup({ isOpen: true, message: msg });
       return;
     }
 
-    setCreatedTicketId(finalTicketId);
+    isSubmittingRef.current = true;
+    setIsProcessing(true);
+    
+    let finalTicketId = pendingBookingIdRef.current;
 
-    if (typeof window !== 'undefined') {
-      const newTrip = {
-        id: finalTicketId,
-        operator: bookingData?.operator || 'VRL Travels Express',
-        busType: bookingData?.busType || 'Volvo B11R AC Sleeper',
-        busPlate: bookingData?.busPlate || 'MH-12-QZ-8812',
-        from: bookingData?.from || 'Nagpur',
-        fromStation: bookingData?.boardingPoint?.location || 'Dharampeth Central Terminal',
-        depTime: bookingData?.depTime || '20:30',
-        depDate: bookingData?.date || 'Tomorrow, 24 Oct',
-        to: bookingData?.to || 'Pune',
-        toStation: bookingData?.droppingPoint?.location || 'Swargate Express Terminal',
-        arrTime: bookingData?.arrTime || '07:00',
-        arrDate: 'Next Day',
-        seats: passengers.map(p => p.seat),
-        passengerCount: passengers.length,
-        passengers: passengers,
-        totalFare: grandTotal,
-        discountAmount: discountAmount || 0,
-        couponCode: appliedCoupon?.code || null,
-        driverName: 'Assigned Fleet Captain',
-        driverPhone: 'Shared on departure',
-        currentLocation: 'Terminal Bay (Scheduled)',
-        speed: '0 km/h',
-        nextStop: 'Departure Scheduled',
-        status: 'Confirmed',
-        bookedAt: new Date().toISOString(),
-      };
-
-      try {
-        const u = getStoredUser();
-        const userTripsKey = u?.id ? `user_trips_${u.id}` : (u?.phone ? `user_trips_${u.phone}` : 'user_trips');
-        const existingRaw = localStorage.getItem(userTripsKey);
-        const existing = existingRaw ? JSON.parse(existingRaw) : [];
-        localStorage.setItem(userTripsKey, JSON.stringify([newTrip, ...(Array.isArray(existing) ? existing : [])]));
-        localStorage.removeItem('pending_booking');
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.removeItem('pending_booking');
-          sessionStorage.removeItem('active_checkout_flow');
-        }
-      } catch (err) {
-        console.error('Failed to save trip to localStorage:', err);
-      }
-    }
-
-    setIsProcessing(false);
-    setIsSuccessModalOpen(true);
-  };
-
-  const handleShareTicket = async () => {
-    const routeTitle = `${bookingData?.from || 'Nagpur'} ➔ ${bookingData?.to || 'Pune'}`;
-    const seatList = passengers.map(p => p.seat).join(', ');
-    const shareText = `🎟️ Boarding Pass #${createdTicketId}\nRoute: ${routeTitle}\nDate: ${bookingData?.date || 'Tomorrow, 24 Oct'}\nSeats: ${seatList}\nBus: ${bookingData?.busPlate || 'MH-12-QZ-8812'} (${bookingData?.operator || 'Luxury Gold Express'})\nTotal Paid: ₹${grandTotal}`;
-    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/track-bus/${createdTicketId}` : '';
-
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({
-          title: `Boarding Pass #${createdTicketId}`,
-          text: shareText,
-          url: shareUrl,
+    // Call our Express backend API
+    try {
+      if (!finalTicketId) {
+        const response = await apiFetch('/api/bookings', {
+          method: 'POST',
+          body: JSON.stringify({
+            tripId: bookingData?.tripId || null,
+            busId: bookingData?.busId || bookingData?.bus?.id || null,
+            date: bookingData?.date || new Date().toISOString(),
+            selectedSeats: passengers.map(p => ({
+              id: p.seat,
+              name: p.seat,
+              passengerName: p.name,
+              age: p.age,
+              gender: p.gender || 'male',
+            })),
+            lockHolderId: bookingData?.lockHolderId,
+            offerCode: appliedCoupon?.code || null,
+            couponCode: appliedCoupon?.code || null,
+            includeInsurance,
+            includeCabPickup,
+            includeSatvikMeal,
+            includeTaxes: true,
+          })
         });
-      } catch (err) {
-        // User dismissed share dialog
+        const data = await response.json();
+        
+        if (!response.ok || !data.success) {
+          setBookingError(data.message || 'Booking could not be confirmed. One or more selected seats may be locked or unavailable.');
+          isSubmittingRef.current = false;
+          setIsProcessing(false);
+          return;
+        }
+
+        finalTicketId = data.booking?.id || data.data?.booking?.id;
+        pendingBookingIdRef.current = finalTicketId;
+        paymentIdempotencyKeyRef.current = crypto.randomUUID();
       }
-    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      try {
-        await navigator.clipboard.writeText(`${shareText}\nTrack: ${shareUrl}`);
-        setShareToast('Ticket details copied to clipboard!');
-        setTimeout(() => setShareToast(''), 3000);
-      } catch (err) {
-        setShareToast('Ticket generated successfully!');
+
+      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || crypto.randomUUID();
+      paymentIdempotencyKeyRef.current = paymentIdempotencyKey;
+      const paymentResponse = await apiFetch('/api/payments/sessions', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': paymentIdempotencyKey },
+        body: JSON.stringify({
+          bookingType: 'BUS',
+          bookingId: finalTicketId,
+          idempotencyKey: paymentIdempotencyKey,
+        }),
+      });
+      const paymentData = await paymentResponse.json();
+      if (!paymentResponse.ok || !paymentData.success) {
+        if (paymentResponse.status === 404 || paymentResponse.status === 409) {
+          pendingBookingIdRef.current = null;
+        }
+        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
+        isSubmittingRef.current = false;
+        setIsProcessing(false);
+        return;
       }
-    } else {
-      setShareToast('Ticket generated successfully!');
+      launchHdfcCheckout(paymentData.checkout, paymentData.payment?.id);
+      return;
+    } catch (err) {
+      console.error("Failed to call backend:", err);
+      paymentIdempotencyKeyRef.current = crypto.randomUUID();
+      setBookingError(err?.message || 'Network error while confirming booking. Please check connection and try again.');
+      isSubmittingRef.current = false;
+      setIsProcessing(false);
+      return;
     }
   };
 
@@ -388,8 +400,12 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          {/* Stepper Pills */}
-          <div className="flex items-center gap-2 text-xs font-extrabold">
+          {/* Stepper Pills + 5-min hold timer */}
+          <div className="flex items-center gap-2 text-xs font-extrabold flex-wrap">
+            <span className={`px-3 py-1 rounded-full border flex items-center gap-1 font-mono ${secondsLeft <= 60 ? 'bg-red-50 text-red-700 border-red-300' : 'bg-amber-50 text-amber-900 border-amber-300'}`}>
+              <span className="material-symbols-outlined text-[14px]">schedule</span>
+              Hold: {String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:{String(secondsLeft % 60).padStart(2, '0')}
+            </span>
             <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 flex items-center gap-1">
               ✓ Seats Selected ({passengers.map(p => p.seat).join(', ')})
             </span>
@@ -852,123 +868,23 @@ export default function CheckoutPage() {
             </div>
           </div>
 
-          {/* PAYMENT METHOD MATRIX */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
+          {/* HOSTED HDFC SMARTGATEWAY CHECKOUT */}
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-3">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-brand-scarlet">payments</span>
-              <span>Select Payment Method</span>
+              <span>HDFC SmartGateway Secure Payment</span>
             </h3>
-
-            <div className="flex items-center p-1 bg-slate-100 rounded-2xl border border-slate-200 gap-1 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('upi')}
-                className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                  paymentMethod === 'upi'
-                    ? 'bg-brand-scarlet text-white shadow-md'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>⚡ Instant UPI / QR</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('card')}
-                className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                  paymentMethod === 'card'
-                    ? 'bg-brand-scarlet text-white shadow-md'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>💳 Credit / Debit Card</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPaymentMethod('netbanking')}
-                className={`flex-1 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 ${
-                  paymentMethod === 'netbanking'
-                    ? 'bg-brand-scarlet text-white shadow-md'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <span>🏦 NetBanking</span>
-              </button>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
+              <span className="material-symbols-outlined text-[22px] text-emerald-600 mt-0.5">verified_user</span>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-900">
+                  Pay securely via UPI, Cards, NetBanking, or Wallets on HDFC&apos;s hosted checkout
+                </p>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Click &ldquo;Proceed to Pay&rdquo; to reserve your seats for 5 minutes and complete payment on HDFC Bank&apos;s encrypted payment page.
+                </p>
+              </div>
             </div>
-
-            {/* UPI Simulated Scanner */}
-            {paymentMethod === 'upi' && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-center gap-4 text-center sm:text-left">
-                <div className="w-24 h-24 rounded-2xl bg-white p-2 border border-slate-300 shadow-sm shrink-0 flex items-center justify-center">
-                  {/* Mock QR graphic */}
-                  <div className="w-full h-full bg-slate-900 rounded-lg p-1 text-white font-mono text-[8px] flex items-center justify-center text-center">
-                    [ GPay / PhonePe / Paytm QR ]
-                  </div>
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">Scan &amp; Pay via Any UPI App</h4>
-                  <p className="text-[11px] text-slate-500 leading-relaxed mt-1">
-                    Google Pay, PhonePe, Paytm, or BHIM. Zero processing fee charged.
-                  </p>
-                  <div className="mt-2 text-xs font-mono font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md inline-block">
-                    UPI ID: payment@icici
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Credit Card Simulated Inputs */}
-            {paymentMethod === 'card' && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Card Number</label>
-                  <input
-                    type="text"
-                    defaultValue="4532 •••• •••• 8892"
-                    className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold font-mono outline-none"
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Expiry</label>
-                    <input
-                      type="text"
-                      defaultValue="08 / 28"
-                      className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold font-mono outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">CVV</label>
-                    <input
-                      type="password"
-                      defaultValue="782"
-                      className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold font-mono outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* NetBanking Bank Selection */}
-            {paymentMethod === 'netbanking' && (
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {['HDFC Bank', 'ICICI Bank', 'State Bank of India', 'Axis Bank', 'Kotak Bank', 'Punjab National Bank'].map((bank, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => setSelectedBank(bank)}
-                    className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-all cursor-pointer ${
-                      selectedBank === bank
-                        ? 'bg-brand-scarlet text-white border-brand-scarlet shadow-sm'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-brand-scarlet'
-                    }`}
-                  >
-                    {bank}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1053,30 +969,36 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
-                {/* Suggested active coupons */}
-                <div className="pt-1.5 text-[11px] text-slate-500 flex items-center flex-wrap gap-1.5">
-                  <span>Suggested:</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCouponCode('YATRA10');
-                      handleApplyCoupon('YATRA10');
-                    }}
-                    className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-mono font-bold hover:bg-amber-100 transition-all cursor-pointer"
-                  >
-                    YATRA10 (10% OFF)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCouponCode('YATRA2026');
-                      handleApplyCoupon('YATRA2026');
-                    }}
-                    className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 font-mono font-bold hover:bg-amber-100 transition-all cursor-pointer"
-                  >
-                    YATRA2026 (15% OFF)
-                  </button>
-                </div>
+                {/* Active coupons fetched from backend */}
+                {availableOffers.length > 0 && (
+                  <div className="pt-2 space-y-2">
+                    <div className="text-[11px] font-bold text-slate-500">Available Coupons</div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {availableOffers.map((offer) => (
+                        <button
+                          key={offer.id || offer.code}
+                          type="button"
+                          onClick={() => {
+                            setCouponCode(offer.code);
+                            handleApplyCoupon(offer.code);
+                          }}
+                          className="text-left p-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200 transition-all cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-xs font-extrabold text-amber-900">{offer.code}</span>
+                            <span className="text-[10px] font-bold text-brand-scarlet uppercase">Apply</span>
+                          </div>
+                          <p className="text-[10px] text-slate-700 leading-snug mt-0.5">
+                            Special offer {offer.discountPercentage}% off up to ₹{Number(offer.maxDiscountAmount).toLocaleString('en-IN')}
+                          </p>
+                          <p className="text-[10px] text-slate-500 leading-snug">
+                            Applicable on {offer.applicableOn === 'BUS' ? 'bus bookings' : offer.applicableOn === 'PACKAGE' ? 'package bookings' : 'all bookings'}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1159,8 +1081,17 @@ export default function CheckoutPage() {
               disabled={isProcessing}
               className={`w-full py-4 rounded-2xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider transition-all shadow-lg shadow-red-600/30 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99] ${isProcessing ? 'opacity-75 cursor-not-allowed' : ''}`}
             >
-              <span className="material-symbols-outlined text-[18px]">lock</span>
-              <span>{isProcessing ? 'PROCESSING...' : `PAY ₹${grandTotal} & CONFIRM TICKET`}</span>
+              {isProcessing ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  <span>REDIRECTING TO HDFC...</span>
+                </>
+              ) : (
+                <>
+                  <span className="material-symbols-outlined text-[18px]">lock</span>
+                  <span>Proceed to Pay ₹{grandTotal}</span>
+                </>
+              )}
             </button>
 
             <div className="text-[11px] text-slate-400 text-center leading-relaxed">
@@ -1183,154 +1114,38 @@ export default function CheckoutPage() {
           className={`py-2.5 px-5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs uppercase tracking-wider transition-all shadow-md flex items-center gap-1.5 cursor-pointer active:scale-95 ${isProcessing ? 'opacity-75 cursor-not-allowed' : ''}`}
         >
           <span className="material-symbols-outlined text-[16px]">lock</span>
-          <span>{isProcessing ? 'PROCESSING...' : 'PAY NOW'}</span>
+          <span>{isProcessing ? 'REDIRECTING...' : 'Proceed to Pay'}</span>
         </button>
       </div>
 
-      {/* SIMULATED SUCCESS TICKET CONFIRMATION MODAL */}
-      {isSuccessModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-md animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-center border border-slate-200 shadow-2xl space-y-4">
-            
-            {/* SUCCESS CHECKMARK ANIMATION */}
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center shadow-md animate-bounce">
-              <span className="material-symbols-outlined text-[36px]">check_circle</span>
-            </div>
-
-            <div>
-              <span className="text-xs font-extrabold text-emerald-600 uppercase tracking-widest block">Booking Confirmed!</span>
-              <h2 className="text-2xl font-serif font-bold text-slate-900 mt-1">Ticket #{createdTicketId} Locked</h2>
-              <p className="text-xs text-slate-500 mt-1">
-                Your luxury berths <strong>{passengers.map(p => p.seat).join(', ')}</strong> on {bookingData?.busType || 'Volvo B11R AC'} (<strong className="text-slate-800">{bookingData?.busPlate || 'MH-12-QZ-8812'}</strong>) have been reserved.
-              </p>
-            </div>
-
-            {/* DETAILS BAND */}
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-left space-y-1.5 font-semibold text-slate-700">
-              <div className="flex justify-between">
-                <span>Bus Operator:</span>
-                <span className="text-slate-900 font-bold">{bookingData?.operator || 'VRL Travels Express'}</span>
+      {/* VALIDATION POPUP MODAL */}
+      {validationPopup.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-red-200 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[24px]">warning</span>
               </div>
-              <div className="flex justify-between">
-                <span>Assigned Plate:</span>
-                <span className="font-mono text-brand-scarlet font-bold">{bookingData?.busPlate || 'MH-12-QZ-8812'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span>Boarding Time:</span>
-                <span className="text-slate-900 font-bold">
-                  {bookingData?.date || 'Tomorrow'}, {bookingData?.depTime || '20:30'} ({bookingData?.boardingPoint?.location || 'Dharampeth'})
-                </span>
-              </div>
-              {appliedCoupon && (
-                <div className="flex justify-between text-emerald-700 font-bold">
-                  <span>Coupon Discount:</span>
-                  <span>-₹{discountAmount} ({appliedCoupon.code})</span>
-                </div>
-              )}
-              <div className="flex justify-between">
-                <span>Total Paid:</span>
-                <span className="text-emerald-700 font-extrabold">₹{grandTotal}</span>
+              <div>
+                <h3 className="text-base font-serif font-bold text-slate-900">Please Enter All Details</h3>
+                <p className="text-xs text-slate-500">All selected passengers require complete details</p>
               </div>
             </div>
-
-            {shareToast && (
-              <div className="py-1 px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold animate-fadeIn">
-                {shareToast}
-              </div>
-            )}
-
-            {/* DISPATCH & NAVIGATION ACTION BUTTONS */}
-            <div className="space-y-2 pt-2">
+            <p className="text-xs text-slate-700 whitespace-pre-line bg-red-50/70 border border-red-100 rounded-2xl p-3.5 leading-relaxed">
+              {validationPopup.message}
+            </p>
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => setIsBoardingPassOpen(true)}
-                className="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-300 font-bold text-xs flex items-center justify-center gap-2 shadow-md transition-all cursor-pointer border border-amber-400/30"
+                onClick={() => setValidationPopup({ isOpen: false, message: '' })}
+                className="px-5 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white text-xs font-bold uppercase tracking-wider cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[18px] text-amber-400">print</span>
-                <span>DOWNLOAD / PRINT BOARDING PASS (PDF)</span>
+                OK, Fill Details
               </button>
-
-              <Link
-                href="/profile"
-                className="w-full py-3 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">confirmation_number</span>
-                <span>VIEW MY JOURNEYS &amp; TICKETS</span>
-              </Link>
-
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href="/"
-                  className="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer border border-slate-200"
-                >
-                  <span className="material-symbols-outlined text-[16px]">home</span>
-                  <span>Go to Home Page</span>
-                </Link>
-
-                <Link
-                  href={`/track-bus/${createdTicketId}`}
-                  className="py-2.5 rounded-xl bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-bold text-xs flex items-center justify-center gap-1.5 border border-emerald-300 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-emerald-600">my_location</span>
-                  <span>Track Bus Live</span>
-                </Link>
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-center gap-3 text-[11px] text-slate-500 font-semibold">
-                <button
-                  type="button"
-                  onClick={handleShareTicket}
-                  className="hover:text-brand-scarlet text-slate-700 flex items-center gap-1.5 cursor-pointer font-bold transition-colors"
-                  title="Share ticket details"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-brand-scarlet">share</span>
-                  <span>Share Ticket</span>
-                </button>
-                <span>•</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShareToast('Calendar event (.ics) synced to your device calendar!');
-                    setTimeout(() => setShareToast(''), 3000);
-                  }}
-                  className="hover:text-slate-900 flex items-center gap-1 cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[14px]">calendar_add_on</span>
-                  <span>Sync Calendar</span>
-                </button>
-              </div>
             </div>
           </div>
         </div>
       )}
-
-      {/* PRINTABLE BOARDING PASS MODAL */}
-      <PrintableBoardingPassModal
-        isOpen={isBoardingPassOpen}
-        onClose={() => setIsBoardingPassOpen(false)}
-        ticketData={{
-          id: createdTicketId,
-          bookingId: createdTicketId,
-          operator: bookingData?.operator || 'Luxury Gold Express',
-          busType: bookingData?.busType || 'Volvo 9600 Multi-Axle 2+1 AC Sleeper',
-          busPlate: bookingData?.busPlate || 'MH-12-QZ-8812',
-          from: bookingData?.from || 'Nagpur',
-          fromStation: bookingData?.boardingPoint?.location || 'Central Hub, Dharampeth',
-          to: bookingData?.to || 'Pune',
-          toStation: bookingData?.droppingPoint?.location || 'Swargate Lounge, Pune',
-          depTime: bookingData?.depTime || '20:30',
-          depDate: bookingData?.date || 'Scheduled Journey',
-          arrTime: bookingData?.arrTime || '07:00',
-          arrDate: 'Next Morning',
-          duration: bookingData?.duration || '10h 30m',
-          seats: passengers.map(p => p.seat),
-          passengers: passengers,
-          totalFare: grandTotal,
-          driverName: 'Assigned Fleet Captain',
-          driverPhone: 'Shared on departure',
-          reportingTime: '20:00 (30 mins before departure)',
-        }}
-      />
 
         <Footer />
       </div>

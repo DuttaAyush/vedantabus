@@ -6,179 +6,6 @@ import AdminShell from "@/components/layout/AdminShell";
 import PackageEditModal from "@/components/modals/PackageEditModal";
 import { adminFetch } from "@/lib/api";
 
-// ── Mock Data ─────────────────────────────────────────────────────────────────
-
-const PACKAGES = [
-  {
-    id: "PKG-001",
-    title: "Kedarnath Yatra",
-    location: "Uttarakhand, India",
-    duration: "6 Days 5 Nights",
-    exCity: "Ex: Delhi",
-    price: "28,500",
-    category: "Spiritual",
-    catIcon: "temple_hindu",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #475569 0%, #1E293B 100%)",
-    icon: "temple_hindu",
-    iconColor: "#F59E0B"
-  },
-  {
-    id: "PKG-002",
-    title: "Goa Beach Getaway",
-    location: "Goa, India",
-    duration: "4 Days 3 Nights",
-    exCity: "Ex: Mumbai",
-    price: "18,000",
-    category: "Domestic",
-    catIcon: "landscape",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #0284C7 0%, #0369A1 100%)",
-    icon: "beach_access",
-    iconColor: "#38BDF8"
-  },
-  {
-    id: "PKG-003",
-    title: "Dubai & Abu Dhabi Luxury Escape",
-    location: "UAE",
-    duration: "7 Days 6 Nights",
-    exCity: "Ex: Mumbai",
-    price: "45,000",
-    category: "International",
-    catIcon: "public",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #1E1B4B 0%, #312E81 100%)",
-    icon: "location_city",
-    iconColor: "#FBBF24"
-  },
-  {
-    id: "PKG-004",
-    title: "Kerala Backwaters",
-    location: "Kerala, India",
-    duration: "5 Days 4 Nights",
-    exCity: "Ex: Kochi",
-    price: "32,000",
-    category: "Domestic",
-    catIcon: "landscape",
-    status: "Draft",
-    gradient: "linear-gradient(135deg, #065F46 0%, #047857 100%)",
-    icon: "houseboat",
-    iconColor: "#34D399"
-  },
-  {
-    id: "PKG-005",
-    title: "Char Dham Yatra",
-    location: "Uttarakhand, India",
-    duration: "8 Days 7 Nights",
-    exCity: "Ex: Haridwar",
-    price: "36,500",
-    category: "Spiritual",
-    catIcon: "temple_hindu",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #78350F 0%, #92400E 100%)",
-    icon: "temple_hindu",
-    iconColor: "#FCD34D"
-  },
-  {
-    id: "PKG-006",
-    title: "Europe Essentials",
-    location: "France, Switzerland, Italy",
-    duration: "10 Days 9 Nights",
-    exCity: "Ex: Delhi",
-    price: "1,25,000",
-    category: "International",
-    catIcon: "public",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #3730A3 0%, #4338CA 100%)",
-    icon: "tour",
-    iconColor: "#A5B4FC"
-  },
-  {
-    id: "PKG-007",
-    title: "Himachal Highlights",
-    location: "Himachal Pradesh, India",
-    duration: "6 Days 5 Nights",
-    exCity: "Ex: Chandigarh",
-    price: "24,000",
-    category: "Domestic",
-    catIcon: "landscape",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #164E63 0%, #0891B2 100%)",
-    icon: "downhill_skiing",
-    iconColor: "#67E8F9"
-  },
-  {
-    id: "PKG-008",
-    title: "Varanasi Spiritual Tour",
-    location: "Uttar Pradesh, India",
-    duration: "4 Days 3 Nights",
-    exCity: "Ex: Varanasi",
-    price: "16,500",
-    category: "Spiritual",
-    catIcon: "temple_hindu",
-    status: "Archived",
-    gradient: "linear-gradient(135deg, #991B1B 0%, #B91C1C 100%)",
-    icon: "self_improvement",
-    iconColor: "#FCA5A5"
-  },
-  {
-    id: "PKG-009",
-    title: "Rajasthan Heritage",
-    location: "Rajasthan, India",
-    duration: "6 Days 5 Nights",
-    exCity: "Ex: Jaipur",
-    price: "26,000",
-    category: "Domestic",
-    catIcon: "landscape",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #854D0E 0%, #CA8A04 100%)",
-    icon: "fort",
-    iconColor: "#FDE047"
-  },
-  {
-    id: "PKG-010",
-    title: "Singapore Delight",
-    location: "Singapore",
-    duration: "5 Days 4 Nights",
-    exCity: "Ex: Mumbai",
-    price: "52,000",
-    category: "International",
-    catIcon: "public",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #1E293B 0%, #334155 100%)",
-    icon: "attractions",
-    iconColor: "#38BDF8"
-  },
-  {
-    id: "PKG-011",
-    title: "Andaman Island Escape",
-    location: "Andaman & Nicobar",
-    duration: "5 Days 4 Nights",
-    exCity: "Ex: Chennai",
-    price: "34,500",
-    category: "Domestic",
-    catIcon: "landscape",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #0F766E 0%, #14B8A6 100%)",
-    icon: "scuba_diving",
-    iconColor: "#5EEAD4"
-  },
-  {
-    id: "PKG-012",
-    title: "Rameswaram Pilgrimage",
-    location: "Tamil Nadu, India",
-    duration: "4 Days 3 Nights",
-    exCity: "Ex: Madurai",
-    price: "15,000",
-    category: "Spiritual",
-    catIcon: "temple_hindu",
-    status: "Active",
-    gradient: "linear-gradient(135deg, #7C2D12 0%, #C2410C 100%)",
-    icon: "temple_buddhist",
-    iconColor: "#FDBA74"
-  },
-];
-
 const CATEGORY_STYLES = {
   "Spiritual":     { bg: "rgba(254, 243, 199, 0.95)", color: "#B45309", icon: "temple_hindu" },
   "Domestic":      { bg: "rgba(204, 251, 241, 0.95)", color: "#0F766E", icon: "landscape" },
@@ -195,35 +22,59 @@ const STATUS_MAP = {
 
 export default function PackagesPage() {
   const [editingPackage, setEditingPackage] = useState(null);
-  const [packagesList, setPackagesList] = useState(PACKAGES);
+  const [packagesList, setPackagesList] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [activeTab, setActiveTab] = useState("All");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("Latest First");
 
   useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setLoadError("");
     adminFetch('/api/admin/packages')
-      .then(res => res.json())
-      .then(data => {
-        const list = Array.isArray(data) ? data : data.data?.packages || data.packages;
-        if (Array.isArray(list) && list.length > 0) {
-          const mapped = list.map((p, i) => ({
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || data?.success === false) {
+          throw new Error(data?.message || `Failed to load packages (${res.status})`);
+        }
+        const list = Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data)
+            ? data
+            : data?.data?.packages || data?.packages || [];
+        if (!active) return;
+        const mapped = list.map((p) => {
+          const catRaw = (p.category || "Domestic").toString();
+          const catFormatted = catRaw.charAt(0).toUpperCase() + catRaw.slice(1).toLowerCase();
+          return {
             id: p.id.length > 8 ? p.id.slice(0, 8).toUpperCase() : p.id,
             title: p.title,
             location: p.destination || p.location || "India",
-            duration: p.duration || "5 Days 4 Nights",
-            exCity: p.startingCity ? `Ex: ${p.startingCity}` : "Ex: Delhi",
-            price: Number(p.basePrice || p.price || 25000).toLocaleString('en-IN'),
-            category: p.category ? p.category.charAt(0).toUpperCase() + p.category.slice(1).toLowerCase() : "Spiritual",
-            catIcon: p.category === 'SPIRITUAL' ? 'temple_hindu' : p.category === 'INTERNATIONAL' ? 'public' : 'landscape',
+            duration: p.durationDays ? `${p.durationDays} Days` : (p.duration || ""),
+            exCity: p.startingCity ? `Ex: ${p.startingCity}` : (p.exCity || ""),
+            price: Number(p.pricePerPerson ?? p.basePrice ?? p.price ?? 0).toLocaleString('en-IN'),
+            category: CATEGORY_STYLES[catFormatted] ? catFormatted : "Domestic",
+            catIcon: catRaw.toUpperCase() === 'SPIRITUAL' ? 'temple_hindu' : catRaw.toUpperCase() === 'INTERNATIONAL' ? 'public' : 'landscape',
             status: p.isActive !== false ? "Active" : "Draft",
             gradient: "linear-gradient(135deg, #475569 0%, #1E293B 100%)",
-            icon: p.category === 'SPIRITUAL' ? 'temple_hindu' : p.category === 'INTERNATIONAL' ? 'flight' : 'landscape',
+            icon: catRaw.toUpperCase() === 'SPIRITUAL' ? 'temple_hindu' : catRaw.toUpperCase() === 'INTERNATIONAL' ? 'flight' : 'landscape',
             iconColor: "#F59E0B"
-          }));
-          setPackagesList(mapped);
+          };
+        });
+        setPackagesList(mapped);
+      })
+      .catch((err) => {
+        if (active) {
+          setLoadError(err?.message || "Failed to load packages from backend.");
+          setPackagesList([]);
         }
       })
-      .catch(() => {});
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
   }, []);
 
   const filtered = packagesList.filter(p => {
@@ -245,7 +96,7 @@ export default function PackagesPage() {
       {/* Header */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem" }}>
         <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+          <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
             Packages
           </h1>
           <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>
@@ -349,11 +200,29 @@ export default function PackagesPage() {
         </div>
       </div>
 
+      {loading && (
+        <div style={{ padding: "1rem", marginBottom: "1rem", borderRadius: 8, backgroundColor: "#F8FAFC", border: "1px solid #E2E8F0", color: "#64748B", fontSize: "0.875rem" }}>
+          Loading packages from backend...
+        </div>
+      )}
+
+      {loadError && (
+        <div style={{ padding: "1rem", marginBottom: "1rem", borderRadius: 8, backgroundColor: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: "0.875rem", fontWeight: 600 }}>
+          {loadError}
+        </div>
+      )}
+
+      {!loading && !loadError && filtered.length === 0 && (
+        <div style={{ padding: "2rem", textAlign: "center", borderRadius: 12, backgroundColor: "#fff", border: "1px solid #F1F5F9", color: "#64748B", fontSize: "0.875rem" }}>
+          No packages found.
+        </div>
+      )}
+
       {/* 4-Column Package Cards Grid */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1.25rem" }}>
         {filtered.map(pkg => {
-          const cat = CATEGORY_STYLES[pkg.category];
-          const st = STATUS_MAP[pkg.status];
+          const cat = CATEGORY_STYLES[pkg.category] || CATEGORY_STYLES["Domestic"];
+          const st = STATUS_MAP[pkg.status] || STATUS_MAP["Active"];
           return (
             <div
               key={pkg.id}

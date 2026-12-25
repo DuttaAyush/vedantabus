@@ -28,7 +28,44 @@ if (!process.env.JWT_ACCESS_SECRET || !process.env.JWT_REFRESH_SECRET) {
 // ── Extended Request type ─────────────────────────────────────────
 export interface AuthRequest extends Request {
   user?: { id: string; role: string };
+  jwtChecked?: boolean;
+  jwtMissing?: boolean;
+  jwtInvalid?: boolean;
 }
+
+function extractAccessToken(req: Request): string | null {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    return authHeader.split(' ')[1];
+  }
+  if (req.cookies?.yatra_access || req.cookies?.vedbus_access) {
+    return (req.cookies.yatra_access || req.cookies.vedbus_access) as string;
+  }
+  return null;
+}
+
+// ── Global middleware: verify JWT once per incoming request ───────
+export const attachOptionalUser = (
+  req: AuthRequest,
+  _res: Response,
+  next: NextFunction
+): void => {
+  const token = extractAccessToken(req);
+  req.jwtChecked = true;
+
+  if (!token) {
+    req.jwtMissing = true;
+    next();
+    return;
+  }
+
+  try {
+    req.user = jwt.verify(token, ACCESS_SECRET!) as { id: string; role: string };
+  } catch {
+    req.jwtInvalid = true;
+  }
+  next();
+};
 
 // ── Token generators ──────────────────────────────────────────────
 export const generateAccessToken = (id: string, role: string): string =>
@@ -50,15 +87,20 @@ export const authenticateJWT = (
   res: Response,
   next: NextFunction
 ): void => {
-  const authHeader = req.headers.authorization;
-  let token: string | null = null;
-
-  if (authHeader?.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else if (req.cookies?.yatra_access || req.cookies?.vedbus_access) {
-    token = (req.cookies.yatra_access || req.cookies.vedbus_access) as string;
+  if (req.jwtChecked) {
+    if (req.user) {
+      next();
+      return;
+    }
+    if (req.jwtInvalid) {
+      sendError(res, 'Invalid or expired access token.', 403);
+      return;
+    }
+    sendError(res, 'Authorization header missing or malformed.', 401);
+    return;
   }
 
+  const token = extractAccessToken(req);
   if (!token) {
     sendError(res, 'Authorization header missing or malformed.', 401);
     return;
@@ -67,16 +109,8 @@ export const authenticateJWT = (
   try {
     const payload = jwt.verify(token, ACCESS_SECRET!) as { id: string; role: string };
     req.user = payload;
-    if (process.env.NODE_ENV !== 'production' && req.user.id === 'dev-admin-uuid-001') {
-      req.user.role = 'SUPER_ADMIN';
-    }
     next();
   } catch {
-    if (process.env.NODE_ENV === 'development' && (token === 'demo_admin_token_2026' || token.startsWith('demo_admin_'))) {
-      req.user = { id: 'dev-admin-uuid-001', role: 'SUPER_ADMIN' };
-      next();
-      return;
-    }
     sendError(res, 'Invalid or expired access token.', 403);
   }
 };
@@ -100,11 +134,7 @@ export const isSuperAdmin = (
   res: Response,
   next: NextFunction
 ): void => {
-  if (
-    !req.user ||
-    (req.user.role !== 'SUPER_ADMIN' &&
-      !(process.env.NODE_ENV !== 'production' && req.user.id === 'dev-admin-uuid-001'))
-  ) {
+  if (!req.user || req.user.role !== 'SUPER_ADMIN') {
     sendError(res, 'Access denied. Super Admins only.', 403);
     return;
   }

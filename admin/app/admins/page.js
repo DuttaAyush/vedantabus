@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
@@ -296,7 +296,7 @@ export default function AdminsManagementPage() {
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.875rem" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-              <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display', serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+              <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
                 Admins Management
               </h1>
               <span style={{
@@ -696,7 +696,7 @@ export default function AdminsManagementPage() {
         </div>
       </div>
 
-      {/* ── CREATE ADMIN MODAL ────────────────────────────────────── */}
+      {/* -- CREATE ADMIN MODAL -------------------------------------- */}
       {isCreateOpen && (
         <div style={{
           position: "fixed", inset: 0, backgroundColor: "rgba(15, 23, 42, 0.6)",
@@ -844,7 +844,7 @@ export default function AdminsManagementPage() {
         </div>
       )}
 
-      {/* ── EDIT ADMIN MODAL ──────────────────────────────────────── */}
+      {/* -- EDIT ADMIN MODAL ---------------------------------------- */}
       {isEditOpen && (
         <div style={{
           position: "fixed", inset: 0, backgroundColor: "rgba(15, 23, 42, 0.6)",

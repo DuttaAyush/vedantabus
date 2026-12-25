@@ -107,6 +107,33 @@ enum BookingStatus {
   Refunded
 }
 
+enum PaymentProvider {
+  HDFC_SMARTGATEWAY
+}
+
+enum PaymentStatus {
+  CREATED
+  PENDING
+  SUCCESS
+  FAILED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+  REFUNDED
+}
+
+enum PaymentBookingType {
+  BUS
+  PACKAGE
+}
+
+enum RefundStatus {
+  CREATED
+  PENDING
+  SUCCESS
+  FAILED
+}
+
 model BusBooking {
   id           String        @id
   userId       String
@@ -115,9 +142,15 @@ model BusBooking {
   totalAmount  Decimal       @db.Decimal(10, 2)
   status       BookingStatus @default(Pending)
   bookingDate  DateTime      @default(now())
+  paymentExpiresAt DateTime?
+  offerCode    String?
+  discountAmount Decimal?    @db.Decimal(10, 2)
+  passengerDetails Json?
+  fareBreakdown    Json?
 
   user         User          @relation(fields: [userId], references: [id])
   trip         Trip          @relation(fields: [tripId], references: [id])
+  payments     Payment[]
 }
 
 enum PackageCategory {
@@ -146,9 +179,82 @@ model PackageBooking {
   travelDate     DateTime
   totalAmount    Decimal       @db.Decimal(10, 2)
   status         BookingStatus @default(Pending)
+  paymentExpiresAt DateTime?
+  offerCode      String?
+  discountAmount Decimal?      @db.Decimal(10, 2)
+  passengerDetails Json?
+  fareBreakdown    Json?
 
   user           User          @relation(fields: [userId], references: [id])
   package        TourPackage   @relation(fields: [packageId], references: [id])
+  payments       Payment[]
+}
+
+model Payment {
+  id                    String             @id @default(uuid())
+  provider              PaymentProvider    @default(HDFC_SMARTGATEWAY)
+  bookingType           PaymentBookingType
+  busBookingId          String?
+  packageBookingId      String?
+  merchantOrderId       String             @unique
+  providerOrderId       String?
+  providerTransactionId String?
+  checkoutSessionId     String?
+  idempotencyKey        String             @unique
+  amount                Decimal            @db.Decimal(10, 2)
+  currency              String             @default("INR")
+  status                PaymentStatus      @default(CREATED)
+  paymentMethod         String?
+  providerErrorCode     String?
+  providerErrorMessage  String?
+  gatewayPayload        Json?
+  expiresAt             DateTime
+  paidAt                DateTime?
+  createdAt             DateTime           @default(now())
+  updatedAt             DateTime           @updatedAt
+
+  busBooking            BusBooking?        @relation(fields: [busBookingId], references: [id])
+  packageBooking        PackageBooking?    @relation(fields: [packageBookingId], references: [id])
+  events                PaymentEvent[]
+  refunds               PaymentRefund[]
+
+  @@index([busBookingId])
+  @@index([packageBookingId])
+  @@index([status, expiresAt])
+}
+
+model PaymentEvent {
+  id              String   @id @default(uuid())
+  paymentId       String
+  providerEventId String?  @unique
+  eventType       String
+  verified        Boolean  @default(false)
+  payload         Json?
+  receivedAt      DateTime @default(now())
+
+  payment         Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, receivedAt])
+}
+
+model PaymentRefund {
+  id                String       @id @default(uuid())
+  paymentId         String
+  merchantRefundId  String       @unique
+  providerRefundId  String?
+  amount            Decimal      @db.Decimal(10, 2)
+  status            RefundStatus @default(CREATED)
+  reason            String?
+  providerErrorCode String?
+  providerErrorMessage String?
+  gatewayPayload    Json?
+  completedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  payment           Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId, status])
 }
 
 model Offer {
@@ -158,6 +264,10 @@ model Offer {
   maxDiscountAmount   Decimal  @db.Decimal(10, 2)
   validUntil          DateTime
   isActive            Boolean  @default(true)
+  applicableOn        String   @default("ALL")
+  maxUsage            Int      @default(500)
+  usageCount          Int      @default(0)
+  totalDiscountGiven  Decimal  @default(0) @db.Decimal(10, 2)
 }
 
 enum TicketStatus {

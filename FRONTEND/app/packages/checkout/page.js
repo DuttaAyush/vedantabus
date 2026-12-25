@@ -1,12 +1,12 @@
 ﻿'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, useEffect, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
 import { apiFetch } from '@/lib/api';
-import { allPackagesData } from '@/lib/data/packagesData';
+import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
 
@@ -22,8 +22,9 @@ function PackageCheckoutContent() {
   }, [packageId, router]);
 
   const [customPackageData, setCustomPackageData] = useState(null);
-  const [createdBookingId, setCreatedBookingId] = useState('');
-  const [shareToast, setShareToast] = useState('');
+  const [livePkg, setLivePkg] = useState(null);
+  const [pkgLoading, setPkgLoading] = useState(true);
+  const [pkgError, setPkgError] = useState('');
 
   const [travelerCount, setTravelerCount] = useState(2);
   const [travelDate, setTravelDate] = useState(() => {
@@ -44,10 +45,39 @@ function PackageCheckoutContent() {
     { name: 'Sneha Patel', age: '31', gender: 'female', idType: 'Aadhaar / Passport' },
   ]);
 
-  const [paymentMethod, setPaymentMethod] = useState('upi');
-  const [isSuccessModalOpen, setIsSuccessModalOpen] = useState(false);
   const [bookingError, setBookingError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [couponCode, setCouponCode] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [availableOffers, setAvailableOffers] = useState([]);
+  const [couponLoading, setCouponLoading] = useState(false);
+  const [couponError, setCouponError] = useState('');
+  const [couponSuccess, setCouponSuccess] = useState('');
+  const [secondsLeft, setSecondsLeft] = useState(300);
+  const pendingBookingIdRef = useRef(null);
+  const paymentIdempotencyKeyRef = useRef(null);
+  const isSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    apiFetch('/api/offers?type=PACKAGE')
+      .then((r) => r.json())
+      .then((d) => {
+        const list = Array.isArray(d?.data) ? d.data : [];
+        setAvailableOffers(list);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (secondsLeft <= 0) return;
+    const t = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
+  }, [secondsLeft > 0]);
+
+  useEffect(() => {
+    pendingBookingIdRef.current = null;
+    paymentIdempotencyKeyRef.current = null;
+  }, [travelerCount, travelDate, hotelUpgrade, includeTravelInsurance, includeAirportTransfer, appliedCoupon?.code]);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -121,27 +151,53 @@ function PackageCheckoutContent() {
     }
   }, [packageId]);
 
+  useEffect(() => {
+    if (!packageId) {
+      setPkgLoading(false);
+      return;
+    }
+    setPkgLoading(true);
+    setPkgError('');
+    apiFetch(`/api/packages/${encodeURIComponent(packageId)}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(res.status === 404 ? 'Tour package not found.' : 'Failed to load tour package.');
+        }
+        return res.json();
+      })
+      .then((data) => {
+        const fetched = data?.data || data;
+        if (!fetched || !fetched.title) {
+          throw new Error('Invalid package details.');
+        }
+        setLivePkg(fetched);
+      })
+      .catch((err) => {
+        setLivePkg(null);
+        setPkgError(err?.message || 'Unable to load tour package.');
+      })
+      .finally(() => {
+        setPkgLoading(false);
+      });
+  }, [packageId]);
+
   const [savedPassengersList, setSavedPassengersList] = useState([]);
 
-  const basePkg = allPackagesData[packageId] || allPackagesData['dubai-marina'];
+  const basePkg = livePkg || customPackageData || {};
   const pkg = {
     ...basePkg,
-    ...(customPackageData ? {
-      title: customPackageData.title || basePkg.title,
-      subtitle: customPackageData.subtitle || basePkg.subtitle,
-      destinations: customPackageData.subtitle || basePkg.subtitle,
-      duration: customPackageData.duration || basePkg.duration,
-      category: customPackageData.category || basePkg.category,
-      image: customPackageData.image || basePkg.image,
-      badge: customPackageData.badge || basePkg.badge,
-      badgeColor: customPackageData.badgeColor || basePkg.badgeColor,
-      inclusions: (customPackageData.inclusions && customPackageData.inclusions.length > 0) ? customPackageData.inclusions : basePkg.inclusions || [],
-      price: customPackageData.basePrice || basePkg.basePrice || 74999,
-    } : {
-      destinations: basePkg.subtitle,
-      price: basePkg.basePrice || 74999,
-      inclusions: basePkg.inclusions || []
-    })
+    title: customPackageData?.title || basePkg.title || '',
+    subtitle: customPackageData?.subtitle || basePkg.subtitle || basePkg.destinations || '',
+    destinations: customPackageData?.subtitle || basePkg.subtitle || basePkg.destinations || '',
+    duration: customPackageData?.duration || basePkg.duration || `${basePkg.durationDays || 5} Days`,
+    category: customPackageData?.category || basePkg.category || 'Domestic',
+    image: customPackageData?.image || basePkg.image || '/images/yatra_international_holiday_travel_packages_1.jpg',
+    badge: customPackageData?.badge || basePkg.badge || 'Curated Package',
+    badgeColor: customPackageData?.badgeColor || basePkg.badgeColor || 'bg-teal-600 text-white',
+    inclusions: (customPackageData?.inclusions && customPackageData.inclusions.length > 0)
+      ? customPackageData.inclusions
+      : (basePkg.highlights || basePkg.inclusions || []),
+    price: Number(basePkg.pricePerPerson || customPackageData?.basePrice || basePkg.basePrice || 0),
   };
 
   // Price calculations
@@ -162,9 +218,48 @@ function PackageCheckoutContent() {
   const insuranceTotal = includeTravelInsurance ? 299 * travelerCount : 0;
   const transferTotal = includeAirportTransfer ? 999 : 0;
 
-  const subtotal = packageBaseTotal + insuranceTotal + transferTotal;
+  const subtotalBeforeDiscount = packageBaseTotal + insuranceTotal + transferTotal;
+  const discountAmount = appliedCoupon
+    ? Math.min(Math.round((subtotalBeforeDiscount * appliedCoupon.discountPercentage) / 100), appliedCoupon.maxDiscountAmount || 99999)
+    : 0;
+  const subtotal = Math.max(0, subtotalBeforeDiscount - discountAmount);
   const taxes = Math.round(subtotal * 0.05);
   const grandTotal = subtotal + taxes;
+
+  const handleApplyCoupon = async (codeToApply) => {
+    const code = (codeToApply || couponCode).trim().toUpperCase();
+    if (!code) {
+      setCouponError('Please enter a coupon code.');
+      setCouponSuccess('');
+      return;
+    }
+    setCouponLoading(true);
+    setCouponError('');
+    setCouponSuccess('');
+    try {
+      const res = await apiFetch('/api/offers/validate', {
+        method: 'POST',
+        body: JSON.stringify({ code, bookingType: 'PACKAGE' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data) {
+        const pct = data.data.discountPercentage || 0;
+        const maxCap = data.data.maxDiscountAmount || 99999;
+        const saved = Math.min(Math.round((subtotalBeforeDiscount * pct) / 100), maxCap);
+        setAppliedCoupon({ ...data.data, discountAmount: saved });
+        setCouponSuccess(`Coupon "${data.data.code}" applied! You saved ₹${saved}.`);
+        setCouponCode(data.data.code);
+      } else {
+        setAppliedCoupon(null);
+        setCouponError(data.message || 'Invalid or expired offer code.');
+      }
+    } catch {
+      setAppliedCoupon(null);
+      setCouponError('Failed to validate coupon code. Please try again.');
+    } finally {
+      setCouponLoading(false);
+    }
+  };
 
   const updateTravelerCount = (count) => {
     const newCount = Math.max(1, Math.min(10, count));
@@ -195,107 +290,92 @@ function PackageCheckoutContent() {
 
   const handlePayNow = async (e) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
     setBookingError('');
-    setIsProcessing(true);
-    let newBookingId = `PKG-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
 
-    try {
-      const res = await apiFetch('/api/packages/book', {
-        method: 'POST',
-        body: JSON.stringify({
-          packageId: pkg.id || packageId,
-          travelersCount: travelerCount,
-          travelDate: new Date(travelDate).toISOString(),
-          hotelTier: hotelUpgrade,
-          transportMode,
-          selectedAddonIds: selectedAddons.map(a => a.id).filter(Boolean),
-          includeTravelInsurance,
-          includeAirportTransfer,
-          includeTaxes: true,
-        })
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setBookingError(data.message || 'Failed to book package. Please verify your details and try again.');
-        setIsProcessing(false);
-        return;
-      }
-      if (data.booking?.id || data.data?.booking?.id) {
-        newBookingId = data.booking?.id || data.data?.booking?.id;
-      }
-    } catch (err) {
-      console.error('Failed to post package booking to API:', err);
-      setBookingError('Network error while booking package. Please check connection and try again.');
-      setIsProcessing(false);
+    const missing = [];
+    if (!String(contactEmail || '').trim()) missing.push('Contact email address');
+    const phoneDigits = String(contactPhone || '').replace(/\D/g, '');
+    if (phoneDigits.length < 10) missing.push('Valid 10-digit mobile number');
+    const activeTravelers = travelers.slice(0, travelerCount);
+    activeTravelers.forEach((t, idx) => {
+      const parts = [];
+      if (!String(t?.name || '').trim()) parts.push('full name');
+      const ageNum = Number(t?.age);
+      if (!t?.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) parts.push('age');
+      if (parts.length > 0) missing.push(`Traveller ${idx + 1}: ${parts.join(', ')}`);
+    });
+    if (missing.length > 0) {
+      setBookingError(`Please complete required details: ${missing.join('; ')}`);
       return;
     }
 
-    setCreatedBookingId(newBookingId);
+    isSubmittingRef.current = true;
+    setIsProcessing(true);
+    let newBookingId = pendingBookingIdRef.current;
 
-    const newTrip = {
-      id: newBookingId,
-      bookingId: newBookingId,
-      isPackage: true,
-      pkgId: pkg.id || packageId,
-      title: pkg.title,
-      subtitle: pkg.subtitle || pkg.destinations || '',
-      category: pkg.category,
-      duration: pkg.duration,
-      image: pkg.image,
-      date: new Date(travelDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-      departureDate: new Date(travelDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
-      travelers: travelers,
-      travelerCount: travelerCount,
-      hotelTier: hotelUpgrade,
-      transportMode: transportMode,
-      mealPlan: customPackageData?.mealPlan || 'satvik',
-      selectedAddons: selectedAddons,
-      totalAmount: grandTotal,
-      paidAmount: grandTotal,
-      status: 'CONFIRMED',
-      statusColor: 'emerald',
-      contactEmail,
-      contactPhone,
-      createdAt: new Date().toISOString()
-    };
-
-    if (typeof window !== 'undefined') {
-      try {
-        const u = getStoredUser();
-        const userTripsKey = u?.id ? `user_trips_${u.id}` : (u?.phone ? `user_trips_${u.phone}` : 'user_trips');
-        const existingRaw = localStorage.getItem(userTripsKey);
-        const existing = existingRaw ? JSON.parse(existingRaw) : [];
-        const updated = [newTrip, ...(Array.isArray(existing) ? existing : [])];
-        localStorage.setItem(userTripsKey, JSON.stringify(updated));
-        localStorage.removeItem('pending_package');
-      } catch (err) {
-        console.error('Failed to save package booking to localStorage:', err);
+    try {
+      if (!newBookingId) {
+        const res = await apiFetch('/api/packages/book', {
+          method: 'POST',
+          body: JSON.stringify({
+            packageId: pkg.id || packageId,
+            travelersCount: travelerCount,
+            travelDate: new Date(travelDate).toISOString(),
+            hotelTier: hotelUpgrade,
+            transportMode,
+            selectedAddonIds: selectedAddons.map(a => a.id).filter(Boolean),
+            includeTravelInsurance,
+            includeAirportTransfer,
+            includeTaxes: true,
+            offerCode: appliedCoupon?.code || null,
+            couponCode: appliedCoupon?.code || null,
+            travelers: activeTravelers,
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          setBookingError(data.message || 'Failed to book package. Please verify your details and try again.');
+          isSubmittingRef.current = false;
+          setIsProcessing(false);
+          return;
+        }
+        newBookingId = data.booking?.id || data.data?.booking?.id;
+        pendingBookingIdRef.current = newBookingId;
+        paymentIdempotencyKeyRef.current = crypto.randomUUID();
       }
-    }
 
-    setIsProcessing(false);
-    setIsSuccessModalOpen(true);
-  };
-
-  const handleSharePackage = () => {
-    const shareText = `🎉 Tour Booking Confirmed #${createdBookingId}!\nPackage: ${pkg.title}\nDuration: ${pkg.duration}\nTravelers: ${travelerCount} Person(s)\nHotel: ${hotelUpgrade === '5star' ? '5★ Luxury' : hotelUpgrade === '4star' ? '4★ Deluxe' : '3★ Standard'}\nAmount Paid: ₹${grandTotal.toLocaleString('en-IN')}`;
-    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/profile` : '';
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator.share({
-        title: `Tour Booking #${createdBookingId}`,
-        text: shareText,
-        url: shareUrl,
-      }).then(() => {
-        setShareToast('Booking shared successfully!');
-        setTimeout(() => setShareToast(''), 3000);
-      }).catch(() => {});
-    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(`${shareText}\nView at: ${shareUrl}`);
-      setShareToast('Booking summary copied to clipboard!');
-      setTimeout(() => setShareToast(''), 3000);
-    } else {
-      setShareToast('Booking summary generated!');
-      setTimeout(() => setShareToast(''), 3000);
+      const paymentIdempotencyKey = paymentIdempotencyKeyRef.current || crypto.randomUUID();
+      paymentIdempotencyKeyRef.current = paymentIdempotencyKey;
+      const paymentRes = await apiFetch('/api/payments/sessions', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': paymentIdempotencyKey },
+        body: JSON.stringify({
+          bookingType: 'PACKAGE',
+          bookingId: newBookingId,
+          idempotencyKey: paymentIdempotencyKey,
+        }),
+      });
+      const paymentData = await paymentRes.json();
+      if (!paymentRes.ok || !paymentData.success) {
+        if (paymentRes.status === 404 || paymentRes.status === 409) {
+          pendingBookingIdRef.current = null;
+        }
+        paymentIdempotencyKeyRef.current = crypto.randomUUID();
+        setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
+        isSubmittingRef.current = false;
+        setIsProcessing(false);
+        return;
+      }
+      launchHdfcCheckout(paymentData.checkout, paymentData.payment?.id);
+      return;
+    } catch (err) {
+      console.error('Failed to post package booking to API:', err);
+      paymentIdempotencyKeyRef.current = crypto.randomUUID();
+      setBookingError(err?.message || 'Network error while booking package. Please check connection and try again.');
+      isSubmittingRef.current = false;
+      setIsProcessing(false);
+      return;
     }
   };
 
@@ -307,6 +387,39 @@ function PackageCheckoutContent() {
           <h2 className="text-base font-bold text-slate-800 font-serif">Redirecting to Packages...</h2>
           <p className="text-xs text-slate-500">Please choose a package from the catalog before proceeding to checkout.</p>
         </div>
+      </div>
+    );
+  }
+
+  if (pkgLoading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+        <Header />
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="text-center space-y-3">
+            <div className="w-10 h-10 border-3 border-brand-scarlet border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Loading package checkout...</p>
+          </div>
+        </div>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (pkgError && !customPackageData) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+        <Header />
+        <div className="flex-1 flex items-center justify-center p-8">
+          <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-lg text-center space-y-4">
+            <h2 className="text-xl font-serif font-bold text-slate-900">Package Unavailable</h2>
+            <p className="text-xs text-slate-600 font-medium">{pkgError}</p>
+            <Link href="/packages" className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-brand-scarlet text-white text-xs font-bold">
+              Browse Packages
+            </Link>
+          </div>
+        </div>
+        <Footer />
       </div>
     );
   }
@@ -337,8 +450,12 @@ function PackageCheckoutContent() {
             </div>
           </div>
 
-          {/* Stepper Badge */}
-          <div className="flex items-center gap-2 text-xs font-extrabold">
+          {/* Stepper Badge + 5-min timer */}
+          <div className="flex items-center gap-2 text-xs font-extrabold flex-wrap">
+            <span className={`px-3 py-1 rounded-full border flex items-center gap-1 font-mono ${secondsLeft <= 60 ? 'bg-red-50 text-red-700 border-red-300' : 'bg-amber-50 text-amber-900 border-amber-300'}`}>
+              <span className="material-symbols-outlined text-[14px]">schedule</span>
+              Hold: {String(Math.floor(secondsLeft / 60)).padStart(2, '0')}:{String(secondsLeft % 60).padStart(2, '0')}
+            </span>
             <span className="px-3 py-1 rounded-full bg-teal-100 text-teal-800 border border-teal-300 flex items-center gap-1">
               ✓ Package Selected ({travelerCount} Travelers)
             </span>
@@ -739,64 +856,109 @@ function PackageCheckoutContent() {
             </div>
           </div>
 
-          {/* PAYMENT METHOD SELECTION */}
-          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
+          {/* HOSTED HDFC SMARTGATEWAY CHECKOUT */}
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-3">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-brand-scarlet text-[20px]">payments</span>
-              Select Payment Method
+              HDFC SmartGateway Secure Payment
             </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <label
-                onClick={() => setPaymentMethod('upi')}
-                className={`p-4 rounded-2xl border cursor-pointer flex flex-col justify-between transition-all ${
-                  paymentMethod === 'upi'
-                    ? 'bg-red-50/50 border-brand-scarlet text-slate-900 shadow-md'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase">Instant UPI</span>
-                  <span className="material-symbols-outlined text-[18px] text-emerald-600">qr_code_2</span>
-                </div>
-                <span className="text-[10px] text-slate-500">Google Pay, PhonePe, Paytm, BHIM</span>
-              </label>
-
-              <label
-                onClick={() => setPaymentMethod('card')}
-                className={`p-4 rounded-2xl border cursor-pointer flex flex-col justify-between transition-all ${
-                  paymentMethod === 'card'
-                    ? 'bg-red-50/50 border-brand-scarlet text-slate-900 shadow-md'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase">Credit / Debit Card</span>
-                  <span className="material-symbols-outlined text-[18px] text-blue-600">credit_card</span>
-                </div>
-                <span className="text-[10px] text-slate-500">Visa, Mastercard, RuPay, Amex</span>
-              </label>
-
-              <label
-                onClick={() => setPaymentMethod('netbanking')}
-                className={`p-4 rounded-2xl border cursor-pointer flex flex-col justify-between transition-all ${
-                  paymentMethod === 'netbanking'
-                    ? 'bg-red-50/50 border-brand-scarlet text-slate-900 shadow-md'
-                    : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold uppercase">Netbanking / EMI</span>
-                  <span className="material-symbols-outlined text-[18px] text-purple-600">account_balance</span>
-                </div>
-                <span className="text-[10px] text-slate-500">All Major Indian Banks &amp; No-Cost EMI</span>
-              </label>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start gap-3">
+              <span className="material-symbols-outlined text-[22px] text-emerald-600 mt-0.5">verified_user</span>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-slate-900">
+                  Pay securely via UPI, Cards, NetBanking, or EMI on HDFC&apos;s hosted checkout
+                </p>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Click &ldquo;Proceed to Pay&rdquo; to hold your tour reservation for 5 minutes and complete payment on HDFC Bank&apos;s encrypted payment page.
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
         {/* RIGHT COLUMN: FARE BREAKDOWN & CONFIRMATION */}
         <div className="lg:col-span-4 sticky top-36 space-y-6">
+          {/* COUPON / PROMO CODE CARD */}
+          <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+              <h3 className="text-sm font-serif font-bold text-slate-900 flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[18px] text-amber-600">local_offer</span>
+                <span>Promo &amp; Offers</span>
+              </h3>
+            </div>
+
+            {appliedCoupon ? (
+              <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-mono font-extrabold text-emerald-900">{appliedCoupon.code}</span>
+                  <div className="text-[11px] font-bold text-emerald-700">Saved ₹{discountAmount.toLocaleString('en-IN')}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null);
+                    setCouponCode('');
+                    setCouponSuccess('');
+                    setCouponError('');
+                  }}
+                  className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="ENTER COUPON CODE"
+                    value={couponCode}
+                    onChange={(e) => setCouponCode(e.target.value)}
+                    className="flex-1 bg-slate-50 text-slate-900 uppercase font-mono font-bold text-xs px-3 py-2 rounded-xl border border-slate-200 outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleApplyCoupon()}
+                    disabled={couponLoading}
+                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                  >
+                    {couponLoading ? '...' : 'Apply'}
+                  </button>
+                </div>
+                {couponError && <p className="text-[11px] font-semibold text-red-600">{couponError}</p>}
+                {availableOffers.length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {availableOffers.map((offer) => (
+                      <button
+                        key={offer.id || offer.code}
+                        type="button"
+                        onClick={() => {
+                          setCouponCode(offer.code);
+                          handleApplyCoupon(offer.code);
+                        }}
+                        className="w-full text-left p-2 rounded-xl bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200 transition-all cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono text-xs font-extrabold text-amber-900">{offer.code}</span>
+                          <span className="text-[10px] font-bold text-brand-scarlet uppercase">Apply</span>
+                        </div>
+                        <p className="text-[10px] text-slate-700">
+                          Special offer {offer.discountPercentage}% off up to ₹{Number(offer.maxDiscountAmount).toLocaleString('en-IN')}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Applicable on {offer.applicableOn === 'PACKAGE' ? 'package bookings' : 'all bookings'}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            {couponSuccess && !couponError && (
+              <p className="text-[11px] font-bold text-emerald-700">{couponSuccess}</p>
+            )}
+          </div>
+
           <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-xl space-y-6">
             <h3 className="text-lg font-serif font-bold text-slate-900 border-b border-slate-100 pb-3">
               Package Fare Breakdown
@@ -845,6 +1007,13 @@ function PackageCheckoutContent() {
                 </div>
               )}
 
+              {appliedCoupon && discountAmount > 0 && (
+                <div className="flex justify-between items-center text-emerald-700 font-bold">
+                  <span>Coupon Discount ({appliedCoupon.code})</span>
+                  <span>-₹{discountAmount.toLocaleString('en-IN')}</span>
+                </div>
+              )}
+
               <div className="flex justify-between items-center text-slate-600">
                 <span>GST (5% Statutory Tax)</span>
                 <span className="font-bold text-slate-900">₹{taxes.toLocaleString('en-IN')}</span>
@@ -884,12 +1053,12 @@ function PackageCheckoutContent() {
               {isProcessing ? (
                 <>
                   <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                  <span>Confirming Booking...</span>
+                  <span>Redirecting to HDFC...</span>
                 </>
               ) : (
                 <>
                   <span className="material-symbols-outlined text-[18px]">lock</span>
-                  <span>PAY ₹{grandTotal.toLocaleString('en-IN')} &amp; CONFIRM TOUR</span>
+                  <span>Proceed to Pay ₹{grandTotal.toLocaleString('en-IN')}</span>
                 </>
               )}
             </button>
@@ -919,105 +1088,16 @@ function PackageCheckoutContent() {
           {isProcessing ? (
             <>
               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              <span>Confirming...</span>
+              <span>Redirecting...</span>
             </>
           ) : (
             <>
               <span className="material-symbols-outlined text-[16px]">lock</span>
-              <span>PAY NOW</span>
+              <span>Proceed to Pay</span>
             </>
           )}
         </button>
       </div>
-
-      {/* CONFIRMATION SUCCESS MODAL */}
-      {isSuccessModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center space-y-5 shadow-2xl border border-slate-100 animate-fadeIn">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center">
-              <span className="material-symbols-outlined text-[36px]">check_circle</span>
-            </div>
-
-            <div>
-              <h3 className="text-2xl font-serif font-bold text-slate-900">Tour Booking Confirmed!</h3>
-              <p className="text-xs text-slate-500 mt-1">
-                Booking ID: <strong className="text-slate-900 font-mono">{createdBookingId}</strong>
-              </p>
-            </div>
-
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 text-left text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Package:</span>
-                <span className="font-bold text-slate-900">{pkg.title}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Duration:</span>
-                <span className="font-bold text-slate-900">{pkg.duration}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Travelers:</span>
-                <span className="font-bold text-slate-900">{travelerCount} Person(s)</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Hotel Accommodation:</span>
-                <span className="font-bold text-slate-900">
-                  {hotelUpgrade === '5star' ? '5★ Luxury Resort' : hotelUpgrade === '4star' ? '4★ Deluxe Resort' : '3★ Standard Hotel'}
-                </span>
-              </div>
-              {selectedAddons.length > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Configured Add-ons:</span>
-                  <span className="font-bold text-slate-900">{selectedAddons.length} Selected</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-slate-900">
-                <span>Total Paid:</span>
-                <span className="text-emerald-700 font-extrabold text-sm">₹{grandTotal.toLocaleString('en-IN')}</span>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Your instant WhatsApp PDF tour voucher &amp; daily itinerary have been dispatched to <strong>{contactPhone}</strong> and <strong>{contactEmail}</strong>.
-            </p>
-
-            {shareToast && (
-              <div className="py-1.5 px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold animate-fadeIn">
-                {shareToast}
-              </div>
-            )}
-
-            {/* ACTION BUTTONS */}
-            <div className="space-y-2 pt-1">
-              <Link
-                href="/profile"
-                className="w-full py-3 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-red-600/20 transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[18px]">card_travel</span>
-                <span>VIEW MY JOURNEYS &amp; PACKAGES</span>
-              </Link>
-
-              <div className="grid grid-cols-2 gap-2">
-                <Link
-                  href="/"
-                  className="py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">home</span>
-                  <span>Back to Home</span>
-                </Link>
-
-                <button
-                  type="button"
-                  onClick={handleSharePackage}
-                  className="py-2.5 rounded-xl bg-amber-50 text-amber-900 hover:bg-amber-100 font-bold text-xs flex items-center justify-center gap-1.5 border border-amber-300 transition-all cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px] text-amber-700">share</span>
-                  <span>Share Booking</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
         <Footer />
       </div>

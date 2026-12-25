@@ -158,7 +158,7 @@ export default function LoginPage() {
 
           <h1
             style={{
-              fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
+              fontFamily: "var(--font-inter, 'Inter', sans-serif)",
               fontSize: "1.625rem",
               fontWeight: 800,
               color: "#0F172A",

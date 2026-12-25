@@ -20,14 +20,11 @@ if (REDIS_URL && REDIS_URL.trim()) {
       maxRetriesPerRequest: 1,
       connectTimeout: 4000,
       retryStrategy: (times) => {
-        if (times > 5) {
-          if (!hasLoggedRedisNotice) {
-            console.warn('⚠️ [Redis] Unable to connect to Redis server. Falling back to In-Memory seat lock engine.');
-            hasLoggedRedisNotice = true;
-          }
-          return null; // Stop retrying excessively
+        if (times === 5 && !hasLoggedRedisNotice) {
+          console.warn('⚠️ [Redis] Unable to connect to Redis server. Using In-Memory seat lock engine while retrying.');
+          hasLoggedRedisNotice = true;
         }
-        return Math.min(times * 500, 2000);
+        return Math.min(times * 1000, 30000);
       },
     });
 
@@ -82,8 +79,11 @@ function getLockKey(tripId: string, seatNumber: string): string {
 }
 
 // ── Global Seat Hold Duration Configuration ─────────────────────────────────
-// Set to 600 seconds (10 minutes) to match booking hold policy and docs.
-export const SEAT_HOLD_DURATION_SECONDS = 600;
+// Defaults to 300 seconds (5 minutes) to match booking hold and payment expiry policy.
+export const SEAT_HOLD_DURATION_SECONDS = Math.max(
+  60,
+  Number(process.env.SEAT_HOLD_DURATION_SECONDS) || 300
+);
 
 /**
  * Attempts to atomically hold a set of seats for a customer.
@@ -192,21 +192,21 @@ export async function releaseSeats(
   seatNumbers: string[],
   lockHolderId: string
 ): Promise<void> {
-  // 1. Release in Redis
+  // 1. Release atomically in Redis (only delete keys still owned by lockHolderId)
   if (redisClient && isRedisConnected) {
     try {
       const keys = seatNumbers.map((s) => getLockKey(tripId, s));
-      const currentHolders = await redisClient.mget(...keys);
-      const keysToDelete: string[] = [];
-
-      for (let i = 0; i < keys.length; i++) {
-        if (currentHolders[i] === lockHolderId) {
-          keysToDelete.push(keys[i]);
-        }
-      }
-
-      if (keysToDelete.length > 0) {
-        await redisClient.del(...keysToDelete);
+      if (keys.length > 0) {
+        const luaRelease = `
+          local holder = ARGV[1]
+          for _, key in ipairs(KEYS) do
+            if redis.call('GET', key) == holder then
+              redis.call('DEL', key)
+            end
+          end
+          return 1
+        `;
+        await redisClient.eval(luaRelease, keys.length, ...keys, lockHolderId);
       }
     } catch (err) {
       console.warn('⚠️ [Redis] Error during releaseSeats:', err);
@@ -218,6 +218,36 @@ export async function releaseSeats(
     const key = getLockKey(tripId, seat);
     const existing = inMemoryLocks.get(key);
     if (existing && existing.holderId === lockHolderId) {
+      clearTimeout(existing.timer);
+      inMemoryLocks.delete(key);
+    }
+  }
+}
+
+/**
+ * Unconditionally releases seat locks for a trip (used when a pending booking expires or payment fails).
+ */
+export async function forceReleaseSeats(
+  tripId: string,
+  seatNumbers: string[]
+): Promise<void> {
+  if (!tripId || !Array.isArray(seatNumbers) || seatNumbers.length === 0) return;
+
+  if (redisClient && isRedisConnected) {
+    try {
+      const keys = seatNumbers.map((s) => getLockKey(tripId, s));
+      if (keys.length > 0) {
+        await redisClient.del(...keys);
+      }
+    } catch (err) {
+      console.warn('⚠️ [Redis] Error during forceReleaseSeats:', err);
+    }
+  }
+
+  for (const seat of seatNumbers) {
+    const key = getLockKey(tripId, seat);
+    const existing = inMemoryLocks.get(key);
+    if (existing) {
       clearTimeout(existing.timer);
       inMemoryLocks.delete(key);
     }

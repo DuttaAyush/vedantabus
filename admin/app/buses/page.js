@@ -92,27 +92,6 @@ function StatusBadge({ status }) {
   );
 }
 
-const MOCK_BUSES = [
-  { id: "b1", plate: "MH 31 AB 1234", type: "Volvo AC Sleeper (2+1)", seats: 40, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "12 Aug 2026", busStyle: "silver" },
-  { id: "b2", plate: "MH 40 CD 5678", type: "Scania Multi-Axle AC (2+2)", seats: 49, amenities: { wifi: true, charging: true, blanket: false, gps: true }, status: "Active", serviced: "05 Sep 2026", busStyle: "red" },
-  { id: "b3", plate: "MH 31 EF 9012", type: "Mercedes Benz AC Seater (2+2)", seats: 45, amenities: { wifi: false, charging: true, blanket: false, gps: true }, status: "Active", serviced: "20 Jul 2026", busStyle: "silver" },
-  { id: "b4", plate: "MH 49 GH 3456", type: "Tata Ultra AC (2+1)", seats: 36, amenities: { wifi: false, charging: false, blanket: true, gps: true }, status: "In Maintenance", serviced: "01 Sep 2026", busStyle: "red" },
-  { id: "b5", plate: "MH 12 IJ 7890", type: "BharatBenz AC Sleeper", seats: 38, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "15 Aug 2026", busStyle: "silver" },
-  { id: "b6", plate: "MH 31 KL 4321", type: "Ashok Leyland Non-AC Seater", seats: 52, amenities: { wifi: false, charging: false, blanket: false, gps: true }, status: "Active", serviced: "10 Jun 2026", busStyle: "red" },
-  { id: "b7", plate: "MH 14 MN 6789", type: "Volvo 9600 Multi-Axle Sleeper", seats: 42, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "28 Aug 2026", busStyle: "silver" },
-  { id: "b8", plate: "MH 31 OP 2468", type: "Eicher Intercity AC (2+2)", seats: 44, amenities: { wifi: true, charging: true, blanket: false, gps: true }, status: "In Maintenance", serviced: "02 Sep 2026", busStyle: "red" },
-  { id: "b9", plate: "MH 40 QR 1357", type: "Volvo B11R Luxury Sleeper", seats: 40, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "18 Aug 2026", busStyle: "silver" },
-  { id: "b10", plate: "MH 12 ST 9753", type: "Tata Starbus Ultra (2+2)", seats: 48, amenities: { wifi: false, charging: true, blanket: false, gps: true }, status: "Retired", serviced: "10 Jan 2026", busStyle: "red" },
-  { id: "b11", plate: "MH 31 UV 8642", type: "Volvo AC Sleeper (2+1)", seats: 40, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "22 Aug 2026", busStyle: "silver" },
-  { id: "b12", plate: "MH 40 WX 7531", type: "Scania AC Seater (2+2)", seats: 50, amenities: { wifi: true, charging: true, blanket: false, gps: true }, status: "Active", serviced: "30 Aug 2026", busStyle: "red" },
-  { id: "b13", plate: "MH 12 YZ 6420", type: "Mercedes Benz Sleeper", seats: 36, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "In Maintenance", serviced: "04 Sep 2026", busStyle: "silver" },
-  { id: "b14", plate: "MH 14 AA 1122", type: "BharatBenz Luxury AC", seats: 44, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "12 Sep 2026", busStyle: "red" },
-  { id: "b15", plate: "MH 31 BB 3344", type: "Tata LPO AC Seater", seats: 55, amenities: { wifi: false, charging: false, blanket: false, gps: true }, status: "Active", serviced: "01 Aug 2026", busStyle: "silver" },
-  { id: "b16", plate: "MH 49 CC 5566", type: "Ashok Leyland AC Sleeper", seats: 38, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "08 Sep 2026", busStyle: "red" },
-  { id: "b17", plate: "MH 12 DD 7788", type: "Volvo B8R Semi-Sleeper", seats: 46, amenities: { wifi: true, charging: true, blanket: false, gps: true }, status: "Retired", serviced: "05 Feb 2026", busStyle: "silver" },
-  { id: "b18", plate: "MH 40 EE 9900", type: "Scania Metrolink AC", seats: 48, amenities: { wifi: true, charging: true, blanket: true, gps: true }, status: "Active", serviced: "14 Sep 2026", busStyle: "red" },
-];
-
 const TH = {
   padding: "0.625rem 1rem",
   textAlign: "left",
@@ -139,8 +118,8 @@ export default function BusesPage() {
       if (editParam) setEditingBusId(editParam);
     }
   }, []);
-  const [buses, setBuses] = useState(MOCK_BUSES);
-  const [isLoading, setIsLoading] = useState(false);
+  const [buses, setBuses] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search,       setSearch]       = useState("");
   const [typeFilter,   setTypeFilter]   = useState("All Types");
   const [statusFilter, setStatusFilter] = useState("All Status");
@@ -150,33 +129,38 @@ export default function BusesPage() {
   const loadBuses = () => {
     setIsLoading(true);
     adminFetch("/api/admin/fleet")
-      .then(res => res.json())
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || data?.success === false) {
+          throw new Error(data?.message || "Failed to fetch fleet.");
+        }
+        return data;
+      })
       .then(data => {
         const busList = Array.isArray(data) ? data : data.data || [];
-        if (busList.length > 0) {
-          const mappedBuses = busList.map(b => {
-            const imgs = Array.isArray(b.images) ? b.images : [];
-            const primaryImg = imgs.find(i => typeof i === 'object' && i.isPrimary) || imgs[0];
-            const primaryUrl = typeof primaryImg === 'string' ? primaryImg : primaryImg?.url;
-            return {
-              id: b.id,
-              plate: b.plateNumber,
-              type: b.type,
-              seats: b.totalSeats,
-              amenities: b.amenities || {},
-              status: b.status === "In_Maintenance" ? "In Maintenance" : b.status,
-              serviced: b.lastServiced ? new Date(b.lastServiced).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "N/A",
-              busStyle: b.busStyle || "silver",
-              images: imgs,
-              primaryImage: primaryUrl || null,
-            };
-          });
-          setBuses(mappedBuses);
-        }
+        const mappedBuses = busList.map(b => {
+          const imgs = Array.isArray(b.images) ? b.images : [];
+          const primaryImg = imgs.find(i => typeof i === 'object' && i.isPrimary) || imgs[0];
+          const primaryUrl = typeof primaryImg === 'string' ? primaryImg : primaryImg?.url;
+          return {
+            id: b.id,
+            plate: b.plateNumber,
+            type: b.type,
+            seats: b.totalSeats,
+            amenities: b.amenities || {},
+            status: b.status === "In_Maintenance" ? "In Maintenance" : b.status,
+            serviced: b.lastServiced ? new Date(b.lastServiced).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "N/A",
+            busStyle: b.busStyle || "silver",
+            images: imgs,
+            primaryImage: primaryUrl || null,
+          };
+        });
+        setBuses(mappedBuses);
         setIsLoading(false);
       })
       .catch(err => {
         console.error("Failed to fetch fleet:", err);
+        setBuses([]);
         setIsLoading(false);
       });
   };
@@ -259,7 +243,7 @@ export default function BusesPage() {
         {/* Header */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Bus Fleet
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>

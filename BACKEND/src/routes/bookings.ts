@@ -1,34 +1,13 @@
 ﻿import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
-import { authenticateJWT, AuthRequest, ACCESS_SECRET } from '../middleware/auth';
+import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { tryHoldSeats, releaseSeats, getHeldSeats, verifySeatLocks, SEAT_HOLD_DURATION_SECONDS } from '../utils/seatLock';
+import { getIstDayBounds, getIstHoursMinutes, setIstTime, parseFlexibleDate } from '../utils/istDate';
+import { applySeatGenderMarkers, clearSeatGenderMarkers, releaseExpiredTripHolds, toSeatStatusMap } from '../utils/seatStatus';
 
 const router = Router();
-
-function parseBookingDate(dateInput: any): Date | null {
-  if (!dateInput) return null;
-  const d1 = new Date(dateInput);
-  if (!isNaN(d1.getTime()) && d1.getFullYear() > 2020) return d1;
-  const match = String(dateInput).match(/(\d{1,2})\s+([A-Za-z]{3,9})/);
-  if (match) {
-    const day = parseInt(match[1], 10);
-    const monthStr = match[2];
-    const months: Record<string, number> = {
-      jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5,
-      jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11
-    };
-    const monthKey = monthStr.toLowerCase().slice(0, 3);
-    if (months[monthKey] !== undefined) {
-      const year = new Date().getFullYear();
-      const d = new Date(year, months[monthKey], day);
-      if (!isNaN(d.getTime())) return d;
-    }
-  }
-  return null;
-}
 
 // ── GET /api/bookings/seats ───────────────────────────────────────
 // Returns booked + temporarily held seat IDs for a trip
@@ -37,13 +16,10 @@ router.get('/seats', async (req: Request, res: Response) => {
     let tripId = req.query.tripId as string;
     const busId = req.query.busId as string;
     const dateInput = req.query.date as string;
-    const targetDate = parseBookingDate(dateInput);
+    const targetDate = parseFlexibleDate(dateInput);
 
     if (targetDate) {
-      const startOfDay = new Date(targetDate);
-      startOfDay.setHours(0, 0, 0, 0);
-      const endOfDay = new Date(targetDate);
-      endOfDay.setHours(23, 59, 59, 999);
+      const { startOfDay, endOfDay } = getIstDayBounds(targetDate);
 
       if (tripId) {
         const trip = await prisma.trip.findUnique({ where: { id: String(tripId) } }).catch(() => null);
@@ -82,20 +58,16 @@ router.get('/seats', async (req: Request, res: Response) => {
     }
 
     if (!tripId && busId) {
-      try {
-        const tripById = await prisma.trip.findUnique({ where: { id: String(busId) } });
-        if (tripById) {
-          tripId = tripById.id;
-        } else {
-          const trip = await prisma.trip.findFirst({
-            where: { busId: String(busId) },
-            orderBy: { departureDatetime: 'asc' },
-          });
-          if (trip) tripId = trip.id;
-          else tripId = busId;
-        }
-      } catch {
-        tripId = busId;
+      const tripById = await prisma.trip.findUnique({ where: { id: String(busId) } });
+      if (tripById) {
+        tripId = tripById.id;
+      } else {
+        const trip = await prisma.trip.findFirst({
+          where: { busId: String(busId) },
+          orderBy: { departureDatetime: 'asc' },
+        });
+        if (trip) tripId = trip.id;
+        else tripId = busId;
       }
     }
 
@@ -103,26 +75,33 @@ router.get('/seats', async (req: Request, res: Response) => {
       return sendError(res, 'tripId or busId query parameter is required.', 400);
     }
 
-    let bookedSeats: string[] = [];
-    let currentTrip: any = null;
+    // Lazily release any expired Pending bookings on this trip via shared helper
+    await prisma.$transaction(async (tx) => {
+      const { seatStatuses, changed } = await releaseExpiredTripHolds(tx, String(tripId));
+      if (changed) {
+        await tx.trip.update({
+          where: { id: String(tripId) },
+          data: { seatStatuses },
+        });
+      }
+    });
 
-    try {
-      currentTrip = await prisma.trip.findUnique({
-        where: { id: String(tripId) },
-        select: { seatPricingConfig: true, seatStatuses: true, baseFare: true },
-      }).catch(() => null);
+    const currentTrip = await prisma.trip.findUnique({
+      where: { id: String(tripId) },
+      select: { seatPricingConfig: true, seatStatuses: true, baseFare: true },
+    });
 
-      const bookings = await prisma.busBooking.findMany({
-        where: {
-          tripId: String(tripId),
-          status: { in: ['Confirmed', 'Pending'] },
-        },
-        select: { seatNumbers: true },
-      });
-      bookedSeats = bookings.flatMap((b) => b.seatNumbers);
-    } catch {
-      bookedSeats = [];
-    }
+    const bookings = await prisma.busBooking.findMany({
+      where: {
+        tripId: String(tripId),
+        OR: [
+          { status: 'Confirmed' },
+          { status: 'Pending', paymentExpiresAt: { gt: new Date() } },
+        ],
+      },
+      select: { seatNumbers: true },
+    });
+    const bookedSeats = bookings.flatMap((b) => b.seatNumbers);
 
     // Merge with live temporary holds (e.g. users currently at checkout)
     const heldSeats = await getHeldSeats(String(tripId));
@@ -136,17 +115,14 @@ router.get('/seats', async (req: Request, res: Response) => {
         bookedSeats: allUnavailableSeats,
         confirmedSeats: bookedSeats,
         heldSeats,
+        baseFare: currentTrip?.baseFare ? Number(currentTrip.baseFare) : null,
         seatPricingConfig: currentTrip?.seatPricingConfig || {},
         seatStatuses: currentTrip?.seatStatuses || {},
       },
     });
   } catch (err) {
     console.error('[bookings/seats]', err);
-    return res.status(200).json({
-      success: true,
-      bookedSeats: ['L2', 'L3'],
-      data: { tripId: 'default', bookedSeats: ['L2', 'L3'], heldSeats: [] },
-    });
+    return sendError(res, 'Failed to fetch seat availability.', 500);
   }
 });
 
@@ -167,24 +143,32 @@ router.post('/hold', async (req: Request, res: Response) => {
     );
 
     // 1. Verify seats are not already booked in PostgreSQL
-    try {
-      const confirmedConflict = await prisma.busBooking.findFirst({
-        where: {
-          tripId: String(targetTripId),
-          status: { in: ['Confirmed', 'Pending'] },
-          seatNumbers: { hasSome: seatIds },
-        },
-      });
-
-      if (confirmedConflict) {
-        return res.status(409).json({
-          success: false,
-          message: 'One or more of the selected seats are already booked. Please choose another seat.',
-          conflictingSeats: confirmedConflict.seatNumbers.filter((s) => seatIds.includes(s)),
+    await prisma.$transaction(async (tx) => {
+      const released = await releaseExpiredTripHolds(tx, String(targetTripId));
+      if (released.changed) {
+        await tx.trip.update({
+          where: { id: String(targetTripId) },
+          data: { seatStatuses: released.seatStatuses },
         });
       }
-    } catch {
-      // If DB is offline, proceed to lock manager
+    });
+    const confirmedConflict = await prisma.busBooking.findFirst({
+      where: {
+        tripId: String(targetTripId),
+        OR: [
+          { status: 'Confirmed' },
+          { status: 'Pending', paymentExpiresAt: { gt: new Date() } },
+        ],
+        seatNumbers: { hasSome: seatIds },
+      },
+    });
+
+    if (confirmedConflict) {
+      return res.status(409).json({
+        success: false,
+        message: 'One or more of the selected seats are already booked. Please choose another seat.',
+        conflictingSeats: confirmedConflict.seatNumbers.filter((s) => seatIds.includes(s)),
+      });
     }
 
     // 2. Try to acquire lock in lock engine (duration defined in SEAT_HOLD_DURATION_SECONDS)
@@ -247,7 +231,7 @@ router.post('/release', async (req: Request, res: Response) => {
 
 // ── POST /api/bookings ────────────────────────────────────────────
 // Confirms a booking and clears active seat holds
-router.post(['/', '/create'], async (req: Request, res: Response) => {
+router.post(['/', '/create'], authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
     let {
       tripId,
@@ -263,23 +247,7 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
       includeTaxes,
     } = req.body;
 
-    let userId: string | null = null;
-    const authHeader = req.headers.authorization;
-    const cookieToken = req.cookies?.yatra_access || req.cookies?.vedbus_access;
-    const rawToken = authHeader?.startsWith('Bearer ') ? authHeader.split(' ')[1] : cookieToken;
-
-    if (rawToken) {
-      try {
-        const payload = jwt.verify(rawToken, ACCESS_SECRET) as { id: string };
-        userId = payload.id;
-      } catch {
-        // Invalid or expired token
-      }
-    }
-
-    if (!userId) {
-      return sendError(res, 'Authentication required. Please log in to book.', 401);
-    }
+    const userId = req.user!.id;
 
     if (!tripId && !busId) {
       return sendError(res, 'tripId or busId is required.', 400);
@@ -300,22 +268,19 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
       return sendError(res, 'Trip not found or not available for booking.', 404);
     }
 
+    const originalTripId = validTrip.id;
+
     // Align trip to the user's requested travel date
-    const targetTravelDate = parseBookingDate(date);
-    if (validTrip && targetTravelDate) {
+    const targetTravelDate = parseFlexibleDate(date);
+    if (targetTravelDate) {
       try {
-        const depHours = validTrip.departureDatetime.getHours();
-        const depMinutes = validTrip.departureDatetime.getMinutes();
-        const targetDep = new Date(targetTravelDate);
-        targetDep.setHours(depHours, depMinutes, 0, 0);
+        const { hours: depHours, minutes: depMinutes } = getIstHoursMinutes(validTrip.departureDatetime);
+        const targetDep = setIstTime(targetTravelDate, depHours, depMinutes);
 
         const durationMs = validTrip.arrivalDatetime.getTime() - validTrip.departureDatetime.getTime();
         const targetArr = new Date(targetDep.getTime() + (durationMs > 0 ? durationMs : 8 * 3600 * 1000));
 
-        const startOfDay = new Date(targetDep);
-        startOfDay.setHours(0, 0, 0, 0);
-        const endOfDay = new Date(targetDep);
-        endOfDay.setHours(23, 59, 59, 999);
+        const { startOfDay, endOfDay } = getIstDayBounds(targetDep);
 
         let dateTrip = await prisma.trip.findFirst({
           where: {
@@ -342,6 +307,9 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
                 arrivalDatetime: targetArr,
                 baseFare: validTrip.baseFare,
                 status: 'Scheduled',
+                ...(validTrip.seatPricingConfig !== null && validTrip.seatPricingConfig !== undefined
+                  ? { seatPricingConfig: validTrip.seatPricingConfig as any }
+                  : {}),
               },
             });
           }
@@ -356,11 +324,7 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
       }
     }
 
-    if (validTrip) {
-      tripId = validTrip.id;
-    } else {
-      tripId = tripId || 'TRP_DEFAULT';
-    }
+    tripId = validTrip.id;
 
     if (!selectedSeats || !Array.isArray(selectedSeats) || selectedSeats.length === 0) {
       return sendError(res, 'selectedSeats (array) is required.', 400);
@@ -377,7 +341,7 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
       validTrip?.seatPricingConfig && typeof validTrip.seatPricingConfig === 'object' && !Array.isArray(validTrip.seatPricingConfig)
         ? (validTrip.seatPricingConfig as Record<string, any>)
         : {};
-    const defaultFare = validTrip ? Number(validTrip.baseFare) : 850;
+    const defaultFare = Number(validTrip.baseFare);
     const seatSubtotal = seatIds.reduce((sum, sId) => {
       const seatFare = Number(pricingMap[sId]);
       return sum + (!isNaN(seatFare) && seatFare > 0 ? seatFare : defaultFare);
@@ -394,16 +358,26 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
 
     let subtotal = seatSubtotal + addonTotal;
 
+    let appliedOfferCode: string | null = null;
+    let appliedDiscountAmount = 0;
     const promoCode = offerCode || couponCode;
     if (promoCode && typeof promoCode === 'string' && promoCode.trim()) {
       const offer = await prisma.offer.findUnique({
         where: { code: promoCode.trim().toUpperCase() },
       });
-      if (offer && offer.isActive && new Date(offer.validUntil) >= new Date()) {
+      if (
+        offer &&
+        offer.isActive &&
+        new Date(offer.validUntil) >= new Date() &&
+        offer.usageCount < offer.maxUsage &&
+        (offer.applicableOn === 'ALL' || offer.applicableOn === 'BUS')
+      ) {
         const rawDiscount = hasCheckoutBreakdown
           ? Math.round((subtotal * offer.discountPercentage) / 100)
           : (subtotal * offer.discountPercentage) / 100;
         const cappedDiscount = Math.min(rawDiscount, Number(offer.maxDiscountAmount));
+        appliedOfferCode = offer.code;
+        appliedDiscountAmount = cappedDiscount;
         subtotal = Math.max(0, Math.round((subtotal - cappedDiscount) * 100) / 100);
       }
     }
@@ -411,25 +385,68 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
     const taxes = includeTaxes ? Math.round(subtotal * 0.05) : 0;
     const serverAmount = subtotal + taxes;
 
-    // 1. Verify seat lock authorization (if lockHolderId was provided)
-    if (lockHolderId) {
-      const lockCheck = await verifySeatLocks(String(tripId), seatIds, String(lockHolderId));
-      if (!lockCheck.valid) {
-        return res.status(409).json({
-          success: false,
-          message: `Seat(s) ${lockCheck.unauthorizedSeats.join(', ')} are currently held by another customer. Please choose different seats.`,
-        });
-      }
+    const passengerDetails = Array.isArray(selectedSeats)
+      ? selectedSeats.map((s: any, idx: number) => ({
+          seat: String(s?.id || s || '').trim(),
+          name: String(s?.passengerName || s?.name || `Passenger ${idx + 1}`).trim(),
+          age: s?.age ? String(s.age).trim() : '',
+          gender: String(s?.gender || 'male').toLowerCase() === 'female' ? 'Female' : 'Male',
+        }))
+      : [];
+
+    const fareAddons: Array<{ label: string; amount: number }> = [];
+    if (hasCheckoutBreakdown) {
+      if (includeInsurance) fareAddons.push({ label: `Travel Insurance (${seatIds.length} × ₹15)`, amount: 15 * seatIds.length });
+      if (includeSatvikMeal) fareAddons.push({ label: `Pure Satvik Dinner Box (${seatIds.length} × ₹149)`, amount: 149 * seatIds.length });
+      if (includeCabPickup) fareAddons.push({ label: 'Doorstep Cab Pickup (Nagpur)', amount: 199 });
+    }
+    const fareBreakdown = {
+      baseFare: seatSubtotal,
+      addons: fareAddons,
+      subtotalBeforeDiscount: seatSubtotal + addonTotal,
+      discountCode: appliedOfferCode,
+      discountAmount: appliedDiscountAmount,
+      taxableAmount: subtotal,
+      taxes,
+      totalAmount: serverAmount,
+    };
+
+    // 1. Verify seat lock authorization (always check so omitting lockHolderId cannot bypass an active hold)
+    const lockTripId = originalTripId !== String(tripId) ? originalTripId : String(tripId);
+    const lockCheck = await verifySeatLocks(
+      lockTripId,
+      seatIds,
+      lockHolderId ? String(lockHolderId) : '__anonymous__'
+    );
+    if (!lockCheck.valid) {
+      return res.status(409).json({
+        success: false,
+        message: `Seat(s) ${lockCheck.unauthorizedSeats.join(', ')} are currently held by another customer. Please choose different seats.`,
+      });
     }
 
     const bookingId = `YB-${Date.now().toString().slice(-6)}${Math.floor(100 + Math.random() * 900)}`;
 
-    // 2. Atomically verify no booked conflict, create booking, and update Trip.seatStatuses
+    // 2. Atomically lock Trip row, expire stale holds, verify no booked conflict, create booking, and update Trip.seatStatuses
     const createdBooking = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Trip" WHERE id = ${String(tripId)} FOR UPDATE`;
+
+      const now = new Date();
+      const tripRow = await tx.trip.findUnique({
+        where: { id: String(tripId) },
+        select: { seatStatuses: true },
+      });
+      const nextSeatStatuses = toSeatStatusMap(tripRow?.seatStatuses);
+      const expiredResult = await releaseExpiredTripHolds(tx, String(tripId), now, nextSeatStatuses);
+      let statusesChanged = expiredResult.changed;
+
       const conflicting = await tx.busBooking.findFirst({
         where: {
           tripId: String(tripId),
-          status: { in: ['Confirmed', 'Pending'] },
+          OR: [
+            { status: 'Confirmed' },
+            { status: 'Pending', paymentExpiresAt: { gt: now } },
+          ],
           seatNumbers: { hasSome: seatIds },
         },
       });
@@ -449,30 +466,24 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
           tripId: String(tripId),
           seatNumbers: seatIds,
           totalAmount: serverAmount,
-          status: 'Confirmed',
+          status: 'Pending',
+          paymentExpiresAt: new Date(Date.now() + SEAT_HOLD_DURATION_SECONDS * 1000),
+          ...(appliedOfferCode ? { offerCode: appliedOfferCode, discountAmount: appliedDiscountAmount } : {}),
+          passengerDetails,
+          fareBreakdown,
         },
       });
 
-      if (validTrip && Array.isArray(selectedSeats)) {
-        const freshTrip = await tx.trip.findUnique({
-          where: { id: validTrip.id },
-          select: { seatStatuses: true },
-        });
-        const currentStatuses =
-          freshTrip?.seatStatuses && typeof freshTrip.seatStatuses === 'object' && !Array.isArray(freshTrip.seatStatuses)
-            ? { ...(freshTrip.seatStatuses as Record<string, string>) }
-            : {};
-
-        for (const s of selectedSeats) {
-          const sId = String(s?.id || s || '').trim();
-          if (!sId) continue;
-          const g = String(s?.gender || '').toLowerCase();
-          currentStatuses[sId] = g === 'female' ? 'ladies' : 'male';
+      if (Array.isArray(selectedSeats) && tripRow) {
+        if (applySeatGenderMarkers(nextSeatStatuses, selectedSeats)) {
+          statusesChanged = true;
         }
+      }
 
+      if (statusesChanged && tripRow) {
         await tx.trip.update({
-          where: { id: validTrip.id },
-          data: { seatStatuses: currentStatuses },
+          where: { id: String(tripId) },
+          data: { seatStatuses: nextSeatStatuses },
         });
       }
 
@@ -487,14 +498,18 @@ router.post(['/', '/create'], async (req: Request, res: Response) => {
 
     if (!createdBooking) return;
 
-    // 3. Release any active hold once booking is confirmed
+    // 3. Release the short-lived Redis hold. The pending booking now protects the
+    // seats until its payment expiry or verified gateway success.
     if (lockHolderId) {
       await releaseSeats(String(tripId), seatIds, String(lockHolderId));
+      if (originalTripId !== String(tripId)) {
+        await releaseSeats(originalTripId, seatIds, String(lockHolderId));
+      }
     }
 
     return res.status(201).json({
       success: true,
-      message: 'Booking confirmed.',
+      message: 'Booking pending payment.',
       booking: createdBooking,
       data: { booking: createdBooking },
     });
@@ -533,53 +548,45 @@ router.get('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
 router.delete('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
     const id = String(req.params.id);
-    let booking: any = null;
-    try {
-      booking = await prisma.busBooking.findUnique({ where: { id } });
-    } catch {
-      // Fallback
-    }
+    const booking = await prisma.busBooking.findUnique({ where: { id } });
 
     if (!booking) {
       return sendError(res, 'Booking not found.', 404);
     }
 
-    if (booking && req.user!.id !== booking.userId && req.user!.role === 'USER') {
+    if (req.user!.id !== booking.userId && req.user!.role === 'USER') {
       return sendError(res, 'You can only cancel your own bookings.', 403);
     }
 
-    const updated = await prisma.busBooking.update({
-      where: { id },
-      data: { status: 'Cancelled' },
-    });
+    const updated = await prisma.$transaction(async (tx) => {
+      if (booking.tripId) {
+        await tx.$executeRaw`SELECT 1 FROM "Trip" WHERE id = ${booking.tripId} FOR UPDATE`;
+      }
 
-    // Clear gender markers ('ladies' | 'male') on cancelled seats so they return to available
-    if (booking.tripId && Array.isArray(booking.seatNumbers) && booking.seatNumbers.length > 0) {
-      try {
-        const trip = await prisma.trip.findUnique({
+      const cancelled = await tx.busBooking.update({
+        where: { id },
+        data: { status: 'Cancelled', paymentExpiresAt: null },
+      });
+
+      // Clear gender markers ('ladies' | 'male') on cancelled seats so they return to available
+      if (booking.tripId && Array.isArray(booking.seatNumbers) && booking.seatNumbers.length > 0) {
+        const trip = await tx.trip.findUnique({
           where: { id: booking.tripId },
           select: { seatStatuses: true },
         });
-        if (trip?.seatStatuses && typeof trip.seatStatuses === 'object' && !Array.isArray(trip.seatStatuses)) {
-          const currentStatuses = { ...(trip.seatStatuses as Record<string, string>) };
-          let changed = false;
-          for (const sId of booking.seatNumbers) {
-            if (currentStatuses[sId] === 'ladies' || currentStatuses[sId] === 'male') {
-              delete currentStatuses[sId];
-              changed = true;
-            }
-          }
-          if (changed) {
-            await prisma.trip.update({
+        if (trip?.seatStatuses) {
+          const currentStatuses = toSeatStatusMap(trip.seatStatuses);
+          if (clearSeatGenderMarkers(currentStatuses, booking.seatNumbers)) {
+            await tx.trip.update({
               where: { id: booking.tripId },
               data: { seatStatuses: currentStatuses },
             });
           }
         }
-      } catch (statusErr) {
-        console.warn('[bookings DELETE] Failed to clear seatStatuses:', statusErr);
       }
-    }
+
+      return cancelled;
+    });
 
     return sendSuccess(res, { booking: updated }, 'Booking cancelled successfully.');
   } catch (err) {

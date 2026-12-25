@@ -1,56 +1,105 @@
 'use client';
 
-import React, { useState, useEffect, use } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useState, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
 import { apiFetch } from '@/lib/api';
-import { allPackagesData } from '@/lib/data/packagesData';
 
 export default function CustomizePackageClient({ params }) {
   const router = useRouter();
-  const packageId = params?.id || 'chardham';
-  const defaultPkg = allPackagesData[packageId] || allPackagesData['chardham'];
-  
-  const [pkg, setPkg] = useState(defaultPkg);
+  const searchParams = useSearchParams();
+  const packageId = searchParams?.get('id') || searchParams?.get('package') || params?.id || '';
+
+  const [pkg, setPkg] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [hotelTier, setHotelTier] = useState('4star'); // '3star' | '4star' | '5star'
   const [transportMode, setTransportMode] = useState('coach'); // 'coach' | 'private-suv' | 'private-sedan'
   const [mealPlan, setMealPlan] = useState('satvik'); // 'satvik' | 'standard'
   const [travelerCount, setTravelerCount] = useState(2);
-  const [activeAddons, setActiveAddons] = useState(defaultPkg.addons || []);
+  const [activeAddons, setActiveAddons] = useState([]);
 
   useEffect(() => {
-    const currentBase = allPackagesData[packageId] || allPackagesData['chardham'];
-    setPkg(currentBase);
-    setActiveAddons(currentBase.addons || []);
+    if (!packageId) {
+      setLoadError('No package ID specified.');
+      setLoading(false);
+      return;
+    }
 
-    apiFetch(`/api/packages/${packageId}`)
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
-        if (data && (data.data || data.title)) {
-          const fetchedPkg = data.data || data;
-          const merged = {
-            id: fetchedPkg.id || currentBase.id || packageId,
-            title: fetchedPkg.title || currentBase.title,
-            subtitle: fetchedPkg.subtitle || fetchedPkg.destinations || currentBase.subtitle,
-            duration: fetchedPkg.duration || `${fetchedPkg.durationDays || 5} Days`,
-            basePrice: fetchedPkg.pricePerPerson ? Number(fetchedPkg.pricePerPerson) : currentBase.basePrice,
-            image: fetchedPkg.image || currentBase.image,
-            category: fetchedPkg.category || currentBase.category,
-            badge: fetchedPkg.badge || currentBase.badge,
-            badgeColor: fetchedPkg.badgeColor || currentBase.badgeColor,
-            inclusions: fetchedPkg.highlights || fetchedPkg.inclusions || currentBase.inclusions,
-            addons: fetchedPkg.addons || currentBase.addons,
-          };
-          setPkg(merged);
-          if (merged.addons && Array.isArray(merged.addons)) {
-            setActiveAddons(merged.addons);
-          }
+    setLoading(true);
+    setLoadError('');
+
+    apiFetch(`/api/packages/${encodeURIComponent(packageId)}`)
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(res.status === 404 ? 'Tour package not found.' : 'Failed to load tour package.');
         }
+        return res.json();
       })
-      .catch(() => {});
+      .then((data) => {
+        const fetchedPkg = data?.data || data;
+        if (!fetchedPkg || !fetchedPkg.title) {
+          throw new Error('Invalid package data received from server.');
+        }
+        const normalized = {
+          id: fetchedPkg.id || packageId,
+          title: fetchedPkg.title,
+          subtitle: fetchedPkg.subtitle || fetchedPkg.destinations || '',
+          duration: fetchedPkg.duration || `${fetchedPkg.durationDays || 5} Days`,
+          basePrice: Number(fetchedPkg.pricePerPerson || fetchedPkg.basePrice || 0),
+          image: fetchedPkg.image || '/images/yatra_international_holiday_travel_packages_1.jpg',
+          category: fetchedPkg.category || 'Domestic',
+          badge: fetchedPkg.badge || 'Curated Package',
+          badgeColor: fetchedPkg.badgeColor || 'bg-amber-600 text-white',
+          inclusions: fetchedPkg.highlights || fetchedPkg.inclusions || [],
+          addons: Array.isArray(fetchedPkg.addons) ? fetchedPkg.addons : [],
+        };
+        setPkg(normalized);
+        setActiveAddons(normalized.addons);
+      })
+      .catch((err) => {
+        setPkg(null);
+        setLoadError(err?.message || 'Unable to load tour package.');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [packageId]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50">
+        <Header />
+        <main className="flex-1 flex items-center justify-center p-8">
+          <div className="text-center space-y-3">
+            <div className="w-10 h-10 border-3 border-brand-scarlet border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Loading package details...</p>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  if (!pkg || loadError) {
+    return (
+      <div className="min-h-screen flex flex-col bg-slate-50">
+        <Header />
+        <main className="flex-1 flex items-center justify-center p-8">
+          <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-lg text-center space-y-4">
+            <h2 className="text-xl font-serif font-bold text-slate-900">Package Unavailable</h2>
+            <p className="text-xs text-slate-600 font-medium">{loadError || 'Could not load this package.'}</p>
+            <Link href="/packages" className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-brand-scarlet text-white text-xs font-bold">
+              Browse All Packages
+            </Link>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
 
   const getHotelCost = () => {
     if (hotelTier === '4star') return 4500;

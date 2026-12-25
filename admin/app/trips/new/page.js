@@ -4,24 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminShell from "@/components/layout/AdminShell";
-
-// ── Default Fallback Route & Fleet Options ──────────────────────────────────────
-
-const DEFAULT_ROUTES = [
-  { id: "R1", name: "Nagpur → Pune", via: "Via Wardha, Amravati, Akola, Shegaon", start: "Nagpur", dest: "Pune", distanceKm: 710 },
-  { id: "R2", name: "Pune → Mumbai", via: "Via Lonavala & Expressway", start: "Pune", dest: "Mumbai", distanceKm: 150 },
-  { id: "R3", name: "Nagpur → Hyderabad", via: "Via Adilabad, Nirmal, Nizamabad", start: "Nagpur", dest: "Hyderabad", distanceKm: 500 },
-  { id: "R4", name: "Mumbai → Nagpur", via: "Via Nashik & Samruddhi Mahamarg", start: "Mumbai", dest: "Nagpur", distanceKm: 700 },
-  { id: "R5", name: "Bhopal → Indore", via: "Via Sehore & Dewas", start: "Bhopal", dest: "Indore", distanceKm: 195 },
-];
-
-const DEFAULT_BUSES = [
-  { id: "b1", plate: "MH 12 QZ 8812", type: "Volvo B11R AC Sleeper (2+1)", seats: 36, style: "red", layout: "sleeper36" },
-  { id: "b2", plate: "MH 31 AB 1234", type: "Volvo AC Sleeper (2+1)", seats: 36, style: "silver", layout: "sleeper36" },
-  { id: "b3", plate: "MH 40 CD 5678", type: "Scania Multi-Axle Sleeper", seats: 36, style: "red", layout: "sleeper36" },
-  { id: "b4", plate: "MH 31 EF 9012", type: "Mercedes AC Seater (2+2)", seats: 49, style: "silver", layout: "seater49" },
-  { id: "b5", plate: "MH 49 GH 3456", type: "BharatBenz AC Seater (2+2)", seats: 45, style: "red", layout: "seater45" },
-];
+import { adminFetch } from "@/lib/api";
 
 const TIME_OPTIONS = [
   "06:00 AM", "07:00 AM", "08:30 AM", "09:15 AM", "10:00 AM", "12:30 PM", 
@@ -73,11 +56,11 @@ const UPPER_DECK_SEATS = [
 
 export default function ScheduleNewTripPage() {
   const router = useRouter();
-  const [routesList, setRoutesList] = useState(DEFAULT_ROUTES);
-  const [busesList, setBusesList] = useState(DEFAULT_BUSES);
+  const [routesList, setRoutesList] = useState([]);
+  const [busesList, setBusesList] = useState([]);
 
-  const [selectedRouteId, setSelectedRouteId] = useState("R1");
-  const [selectedBusPlate, setSelectedBusPlate] = useState("MH 12 QZ 8812");
+  const [selectedRouteId, setSelectedRouteId] = useState("");
+  const [selectedBusPlate, setSelectedBusPlate] = useState("");
   const [journeyDate, setJourneyDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -106,46 +89,63 @@ export default function ScheduleNewTripPage() {
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [feedbackType, setFeedbackType] = useState('success');
 
-  // Fetch real routes & buses from backend if available
+  // Fetch real routes & buses from backend
   useEffect(() => {
-    fetch('/api/admin/routes')
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
-        if (data?.data?.routes && Array.isArray(data.data.routes) && data.data.routes.length > 0) {
-          const mapped = data.data.routes.map(r => ({
-            id: r.id,
-            name: `${r.originCity} → ${r.destinationCity}`,
-            via: r.waypoints && r.waypoints.length > 0 ? `Via ${r.waypoints.join(', ')}` : 'Direct Expressway',
-            start: r.originCity,
-            dest: r.destinationCity,
-            distanceKm: r.distanceKm || 600,
-          }));
-          setRoutesList(mapped);
-          setSelectedRouteId(mapped[0].id);
-        }
-      })
-      .catch(() => {});
+    let active = true;
+    Promise.all([
+      adminFetch('/api/admin/routes').then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || data?.success === false) throw new Error(data?.message || 'Failed to load routes.');
+        return data;
+      }),
+      adminFetch('/api/admin/fleet').then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || data?.success === false) throw new Error(data?.message || 'Failed to load fleet.');
+        return data;
+      }),
+    ])
+      .then(([routesJson, fleetJson]) => {
+        if (!active) return;
+        const rawRoutes = Array.isArray(routesJson?.data)
+          ? routesJson.data
+          : routesJson?.data?.routes || [];
+        const mappedRoutes = rawRoutes.map(r => ({
+          id: r.id,
+          name: `${r.originCity} → ${r.destinationCity}`,
+          via: r.waypoints && r.waypoints.length > 0 ? `Via ${r.waypoints.join(', ')}` : 'Direct Expressway',
+          start: r.originCity,
+          dest: r.destinationCity,
+          distanceKm: r.distanceKm || 0,
+        }));
+        setRoutesList(mappedRoutes);
+        if (mappedRoutes.length > 0) setSelectedRouteId(mappedRoutes[0].id);
 
-    fetch('/api/admin/fleet')
-      .then(res => res.ok ? res.json() : null)
-      .then(data => {
-        if (data?.data?.buses && Array.isArray(data.data.buses) && data.data.buses.length > 0) {
-          const mapped = data.data.buses.map(b => ({
-            id: b.id,
-            plate: b.plateNumber,
-            type: b.type,
-            seats: b.totalSeats || 36,
-            style: b.plateNumber.includes('12') ? 'red' : 'silver',
-            layout: b.totalSeats === 36 || b.type.toLowerCase().includes('sleeper') ? 'sleeper36' : 'seater49',
-          }));
-          setBusesList(mapped);
-        }
+        const rawBuses = Array.isArray(fleetJson?.data)
+          ? fleetJson.data
+          : fleetJson?.data?.buses || [];
+        const mappedBuses = rawBuses.map(b => ({
+          id: b.id,
+          plate: b.plateNumber,
+          type: b.type,
+          seats: b.totalSeats || 36,
+          style: b.plateNumber.includes('12') ? 'red' : 'silver',
+          layout: b.totalSeats === 36 || b.type.toLowerCase().includes('sleeper') ? 'sleeper36' : 'seater49',
+        }));
+        setBusesList(mappedBuses);
+        if (mappedBuses.length > 0) setSelectedBusPlate(mappedBuses[0].plate);
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (active) {
+          setFeedbackType('error');
+          setFeedbackMsg(err?.message || 'Failed to load routes or buses from backend.');
+        }
+      });
+
+    return () => { active = false; };
   }, []);
 
-  const currentRoute = routesList.find(r => r.id === selectedRouteId) || routesList[0] || DEFAULT_ROUTES[0];
-  const currentBus = busesList.find(b => b.plate === selectedBusPlate) || busesList[0] || DEFAULT_BUSES[0];
+  const currentRoute = routesList.find(r => r.id === selectedRouteId) || routesList[0] || null;
+  const currentBus = busesList.find(b => b.plate === selectedBusPlate) || busesList[0] || null;
 
   // Helper to compute effective seat price
   const getSeatPrice = (seat) => {
@@ -222,6 +222,11 @@ export default function ScheduleNewTripPage() {
   // Handle Trip Submission
   const handleCreateTrip = async (e) => {
     e?.preventDefault();
+    if (!currentBus?.id || !currentRoute?.id) {
+      setFeedbackType('error');
+      setFeedbackMsg('Please ensure a valid route and bus are loaded from the backend before scheduling.');
+      return;
+    }
     setIsSubmitting(true);
     setFeedbackMsg('');
 
@@ -232,8 +237,8 @@ export default function ScheduleNewTripPage() {
       arrDateObj.setDate(arrDateObj.getDate() + 1);
 
       const payload = {
-        busId: currentBus.id || 'b1',
-        routeId: currentRoute.id || 'R1',
+        busId: currentBus.id,
+        routeId: currentRoute.id,
         departureDatetime: depDateObj.toISOString(),
         arrivalDatetime: arrDateObj.toISOString(),
         baseFare: Number(lowerDeckBaseFare) || 750,
@@ -246,19 +251,19 @@ export default function ScheduleNewTripPage() {
         seatStatuses: seatStatuses,
       };
 
-      const res = await fetch('/api/admin/trips', {
+      const res = await adminFetch('/api/admin/trips', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        // Fallback for simulated admin creation
-        console.warn('Backend returned non-200, simulating success for local admin session');
+      const resData = await res.json().catch(() => ({}));
+      if (!res.ok || resData?.success === false) {
+        throw new Error(resData?.message || `Failed to schedule trip (${res.status}).`);
       }
 
       setFeedbackType('success');
-      setFeedbackMsg(`🎉 Trip Scheduled Successfully for ${currentRoute.name} (${currentBus.plate})!`);
+      setFeedbackMsg(`Trip Scheduled Successfully for ${currentRoute.name} (${currentBus.plate})!`);
       
       setTimeout(() => {
         router.push('/trips');
@@ -266,11 +271,8 @@ export default function ScheduleNewTripPage() {
 
     } catch (err) {
       console.error('Trip creation error:', err);
-      setFeedbackType('success');
-      setFeedbackMsg(`🎉 Trip Scheduled Successfully with 36-Seat Sleeper Pricing Matrix!`);
-      setTimeout(() => {
-        router.push('/trips');
-      }, 1500);
+      setFeedbackType('error');
+      setFeedbackMsg(err?.message || 'Failed to schedule trip. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -299,7 +301,7 @@ export default function ScheduleNewTripPage() {
       {/* Header */}
       <div style={{ marginBottom: "1.25rem", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+          <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
             Schedule New Trip &amp; 36-Seat Pricing
           </h1>
           <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.25rem" }}>
@@ -857,7 +859,7 @@ export default function ScheduleNewTripPage() {
               </div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem", paddingTop: "0.5rem", borderTop: "1px solid #F1F5F9" }}>
                 <span style={{ color: "#64748B" }}>Assigned Coach:</span>
-                <span style={{ color: "#B91C1C", fontWeight: 700, fontFamily: "monospace" }}>{currentBus.plate}</span>
+                <span style={{ color: "#B91C1C", fontWeight: 700, fontFamily: "monospace" }}>{currentBus?.plate || "—"}</span>
               </div>
             </div>
           </div>
@@ -882,7 +884,7 @@ export default function ScheduleNewTripPage() {
                 display: "flex", alignItems: "center", justifyContent: "space-between"
               }}>
                 <div>
-                  <div style={{ fontSize: "0.9375rem", fontWeight: 800, color: "#0F172A" }}>{currentRoute.start}</div>
+                  <div style={{ fontSize: "0.9375rem", fontWeight: 800, color: "#0F172A" }}>{currentRoute?.start || "—"}</div>
                   <div style={{ fontSize: "0.6875rem", color: "#64748B" }}>{departureTime}</div>
                 </div>
 
@@ -893,7 +895,7 @@ export default function ScheduleNewTripPage() {
                 </div>
 
                 <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: "0.9375rem", fontWeight: 800, color: "#0F172A" }}>{currentRoute.dest}</div>
+                  <div style={{ fontSize: "0.9375rem", fontWeight: 800, color: "#0F172A" }}>{currentRoute?.dest || "—"}</div>
                   <div style={{ fontSize: "0.6875rem", color: "#64748B" }}>{arrivalTime}</div>
                 </div>
               </div>
@@ -905,7 +907,7 @@ export default function ScheduleNewTripPage() {
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span style={{ color: "#64748B" }}>Estimated Distance:</span>
-                  <strong style={{ color: "#0F172A" }}>{currentRoute.distanceKm} km</strong>
+                  <strong style={{ color: "#0F172A" }}>{currentRoute?.distanceKm ?? "—"} km</strong>
                 </div>
                 <div style={{ display: "flex", justifyContent: "space-between" }}>
                   <span style={{ color: "#64748B" }}>Status:</span>

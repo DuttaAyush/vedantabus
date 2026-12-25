@@ -216,7 +216,10 @@ router.get('/:id/seats', async (req: Request, res: Response) => {
     const bookings = await prisma.busBooking.findMany({
       where: {
         tripId,
-        status: { in: ['Confirmed', 'Pending'] },
+        OR: [
+          { status: 'Confirmed' },
+          { status: 'Pending', paymentExpiresAt: { gt: new Date() } },
+        ],
       },
       select: { seatNumbers: true },
     });

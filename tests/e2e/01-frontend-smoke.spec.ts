@@ -11,6 +11,8 @@ const PUBLIC_PAGES = [
   { path: '/about', expectedText: /VedantaBus|About/i },
   { path: '/contact', expectedText: /Contact Our Travel Concierge/i },
   { path: '/gallery', expectedText: /Gallery|Fleet|Coach/i },
+  { path: '/customize-package?id=chardham', expectedText: /Char Dham|Customize/i },
+  { path: '/track-bus?id=YB-994821', expectedText: /Track|YB-994821|Progress/i },
   { path: '/track-bus/YB-994821', expectedText: /Track|YB-994821|Progress/i },
   { path: '/privacy-policy', expectedText: /Privacy/i },
   { path: '/terms', expectedText: /Terms/i },

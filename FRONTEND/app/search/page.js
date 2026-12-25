@@ -759,7 +759,19 @@ function SearchContent() {
                 </button>
               </div>
             ) : (
-              filteredBuses.map((bus) => {
+              <>
+              {filteredBuses.some((b) => b.isSimilarMatch) && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-start gap-2.5">
+                  <span className="material-symbols-outlined text-[18px] text-amber-700 mt-0.5">alt_route</span>
+                  <div>
+                    <div className="font-bold">No direct buses found for {fromCity} → {toCity} on this date</div>
+                    <div className="text-[11px] text-amber-800 mt-0.5">
+                      Showing similar buses starting from {fromCity} or arriving at {toCity}.
+                    </div>
+                  </div>
+                </div>
+              )}
+              {filteredBuses.map((bus) => {
                 const dayName = getDayOfWeek(bus.rawDepDate, selectedDate.subText);
                 return (
                 <div
@@ -869,7 +881,8 @@ function SearchContent() {
                   </div>
                 </div>
               );
-            })
+            })}
+            </>
             )}
           </div>
         </section>

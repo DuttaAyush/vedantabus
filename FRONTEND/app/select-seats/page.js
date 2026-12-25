@@ -91,12 +91,11 @@ function CinemaSeatBookingContent() {
   const targetPassengers = parseInt(searchParams.get('passengers')) || 2;
 
   const busInfo = {
-    id: busIdParam || '1',
+    id: busIdParam || '',
     operator: searchParams.get('operator') || 'Luxury Gold Express',
     busPlate: searchParams.get('busPlate') || 'MH-12-QZ-8812',
     busType: searchParams.get('busType') || 'BharatBenz AC Sleeper (2+1)',
     category: searchParams.get('category') || 'sleeper',
-    price: parseInt(searchParams.get('price')) || 700,
     from: searchParams.get('from') || 'Nagpur',
     to: searchParams.get('to') || 'Pune',
     date: searchParams.get('date') || 'Tomorrow, 24 Oct',
@@ -111,6 +110,9 @@ function CinemaSeatBookingContent() {
   const [selectedSeats, setSelectedSeats] = useState([]);
   const [bookedSeatIds, setBookedSeatIds] = useState([]);
   const [seatPricingConfig, setSeatPricingConfig] = useState({});
+  const [tripBaseFare, setTripBaseFare] = useState(null);
+  const [seatLoading, setSeatLoading] = useState(true);
+  const [seatError, setSeatError] = useState('');
   const [seatStatuses, setSeatStatuses] = useState({});
   const [holdAlertMessage, setHoldAlertMessage] = useState('');
   
@@ -128,25 +130,44 @@ function CinemaSeatBookingContent() {
   // User booking gender preference for solo travelers ('any' | 'male' | 'female')
   const [travelerGenderPreference, setTravelerGenderPreference] = useState('male');
 
-  // Fetch real-time booked seats from API for this bus and trip
+  // Fetch real-time booked seats and authoritative seat pricing from API
   useEffect(() => {
-    if (!busIdParam) return;
-    apiFetch(`/api/bookings/seats?tripId=${busInfo.id}&busId=${busInfo.id}&date=${encodeURIComponent(busInfo.date)}`)
-      .then(res => res.json())
-      .then(data => {
+    if (!busIdParam) {
+      setSeatError('Missing trip or bus ID. Please select a bus from search results.');
+      setSeatLoading(false);
+      return;
+    }
+
+    setSeatLoading(true);
+    setSeatError('');
+    apiFetch(`/api/bookings/seats?tripId=${encodeURIComponent(busInfo.id)}&busId=${encodeURIComponent(busInfo.id)}&date=${encodeURIComponent(busInfo.date)}`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          throw new Error(data?.message || 'Unable to load seat availability and pricing from server.');
+        }
         const seats = data.bookedSeats || data.data?.bookedSeats;
         if (Array.isArray(seats)) {
           setBookedSeatIds(seats);
         }
-        if (data.data?.seatPricingConfig) {
-          setSeatPricingConfig(data.data.seatPricingConfig);
+        const pricingCfg = data.data?.seatPricingConfig || {};
+        const fetchedBaseFare = data.data?.baseFare ? Number(data.data.baseFare) : null;
+        if (!fetchedBaseFare && Object.keys(pricingCfg).length === 0) {
+          throw new Error('Seat pricing is unavailable for this trip.');
         }
+        setSeatPricingConfig(pricingCfg);
+        setTripBaseFare(fetchedBaseFare);
         if (data.data?.seatStatuses) {
           setSeatStatuses(data.data.seatStatuses);
         }
       })
-      .catch(() => {});
-  }, [busInfo.id, busInfo.date]);
+      .catch((err) => {
+        setSeatError(err?.message || 'Failed to load seat pricing from backend.');
+      })
+      .finally(() => {
+        setSeatLoading(false);
+      });
+  }, [busIdParam, busInfo.id, busInfo.date]);
 
   const [boardingPoint, setBoardingPoint] = useState({
     id: 'b1',
@@ -189,7 +210,7 @@ function CinemaSeatBookingContent() {
     if (seat.deck === 'lower' && seatPricingConfig._tier_lower) {
       return Number(seatPricingConfig._tier_lower);
     }
-    return busInfo.price || 700;
+    return tripBaseFare || 0;
   };
 
   // Find partner in double sharing pair
@@ -378,24 +399,31 @@ function CinemaSeatBookingContent() {
     const adjacentIsSoldFemale = adjacent && getSeatStatus(adjacent) === 'sold_female';
     const adjacentIsSoldMale = adjacent && getSeatStatus(adjacent) === 'sold_male';
 
-    // 1. Selected State (Royal Blue Border & Person Icon)
+    // 1. Selected State (Pink for Female preference, Royal Blue otherwise)
     if (selected) {
+      const isFemaleSelected = travelerGenderPreference === 'female';
       return (
         <button
           key={seat.id}
           type="button"
           onClick={() => handleSeatClick(seat)}
           className="group flex flex-col items-center cursor-pointer transition-transform active:scale-95 select-none"
-          title={`Seat ${seat.name} (Selected - Click to unselect)`}
+          title={`Seat ${seat.name} (${isFemaleSelected ? 'Selected - Female' : 'Selected'} - Click to unselect)`}
         >
-          <div className="w-[48px] sm:w-[54px] h-[96px] sm:h-[106px] rounded-2xl bg-white border-2 border-blue-600 shadow-md shadow-blue-500/20 flex flex-col items-center justify-between py-2 px-1 relative transition-all ring-2 ring-blue-300">
-            {/* Person Icon in Blue */}
-            <span className="material-symbols-outlined text-[20px] text-blue-600 mt-1 font-bold">person</span>
+          <div
+            className={`w-[48px] sm:w-[54px] h-[96px] sm:h-[106px] rounded-2xl border-2 flex flex-col items-center justify-between py-2 px-1 relative transition-all ring-2 ${
+              isFemaleSelected
+                ? 'bg-[#FCE7F3] border-pink-600 shadow-md shadow-pink-500/20 ring-pink-300'
+                : 'bg-white border-blue-600 shadow-md shadow-blue-500/20 ring-blue-300'
+            }`}
+          >
+            {/* Person Icon */}
+            <span className={`material-symbols-outlined text-[20px] mt-1 font-bold ${isFemaleSelected ? 'text-pink-600' : 'text-blue-600'}`}>person</span>
             
             {/* Pillow Bar Indicator at bottom */}
-            <div className="w-[28px] h-[6px] rounded-full bg-blue-200"></div>
+            <div className={`w-[28px] h-[6px] rounded-full ${isFemaleSelected ? 'bg-pink-300' : 'bg-blue-200'}`}></div>
           </div>
-          <span className="text-[11px] font-black text-blue-700 mt-1">₹{getSeatPrice(seat)}</span>
+          <span className={`text-[11px] font-black mt-1 ${isFemaleSelected ? 'text-pink-700' : 'text-blue-700'}`}>₹{getSeatPrice(seat)}</span>
         </button>
       );
     }
@@ -593,6 +621,15 @@ function CinemaSeatBookingContent() {
       </div>
 
       {/* HOLD NOTICE NOTIFICATION BANNER */}
+      {seatError && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-2xl flex items-center justify-between text-xs font-bold shadow-sm">
+            <span>{seatError}</span>
+            <Link href="/search" className="underline text-brand-scarlet ml-4">Back to Search</Link>
+          </div>
+        </div>
+      )}
+
       {holdAlertMessage && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4 w-full">
           <div className="bg-amber-100 border border-amber-300 text-amber-900 px-4 py-3 rounded-2xl flex items-center justify-between text-xs font-bold shadow-sm">
@@ -795,9 +832,9 @@ function CinemaSeatBookingContent() {
             <button
               type="button"
               onClick={handleProceedClick}
-              disabled={selectedSeats.length === 0}
+              disabled={selectedSeats.length === 0 || seatLoading || Boolean(seatError)}
               className={`w-full py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-md transition-all flex items-center justify-center gap-2 active:scale-98 ${
-                selectedSeats.length > 0
+                selectedSeats.length > 0 && !seatLoading && !seatError
                   ? 'bg-brand-scarlet hover:bg-brand-hover text-white cursor-pointer shadow-red-600/20'
                   : 'bg-slate-200 text-slate-400 cursor-not-allowed'
               }`}

@@ -235,7 +235,7 @@ export default function UsersPage() {
         {/* Header row */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               User Management
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBotom: 0 }}>

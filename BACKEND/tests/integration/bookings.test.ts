@@ -191,7 +191,7 @@ describe('Integration: Bookings & Seat Lock API (/api/bookings)', () => {
       expect(res.status).toBe(409);
     });
 
-    it('confirms booking, persists gender markers in Trip.seatStatuses, and releases lock', async () => {
+    it('creates pending booking, persists gender markers in Trip.seatStatuses, and releases lock', async () => {
       const res = await request(app)
         .post('/api/bookings')
         .set(getAuthHeader(user1Id, 'USER'))
@@ -207,7 +207,8 @@ describe('Integration: Bookings & Seat Lock API (/api/bookings)', () => {
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.booking.id).toMatch(/^YB-/);
-      expect(res.body.booking.status).toBe('Confirmed');
+      expect(res.body.booking.status).toBe('Pending');
+      expect(res.body.booking.paymentExpiresAt).toBeTruthy();
       expect(Number(res.body.booking.totalAmount)).toBe(1600);
       createdBookingId = res.body.booking.id;
 
@@ -313,6 +314,21 @@ describe('Integration: Bookings & Seat Lock API (/api/bookings)', () => {
         });
       expect(res.status).toBe(201);
       expect(Number(res.body.booking.totalAmount)).toBe(1012);
+    });
+
+    it('POST /api/bookings should reject booking when seat is held by another session even if lockHolderId is omitted', async () => {
+      const holdRes = await request(app)
+        .post('/api/bookings/hold')
+        .send({ tripId, selectedSeats: ['L5'], lockHolderId: holderA });
+      expect(holdRes.status).toBe(200);
+
+      const res = await request(app)
+        .post('/api/bookings')
+        .set(getAuthHeader(user2Id, 'USER'))
+        .send({ tripId, selectedSeats: ['L5'] });
+      expect(res.status).toBe(409);
+
+      await releaseSeats(tripId, ['L5'], holderA);
     });
   });
 });

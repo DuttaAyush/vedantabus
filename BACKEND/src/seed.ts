@@ -492,8 +492,13 @@ async function main() {
   await prisma.admin.deleteMany({});
   await prisma.user.deleteMany({});
 
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_PROD_SEED !== 'true') {
+    throw new Error('[seed] Refusing to seed in production unless ALLOW_PROD_SEED=true.');
+  }
+
   console.log('[seed] Creating Users (Super Admin, Sub Admin & Customer)...');
-  const passwordHash = await bcrypt.hash('admin123', 12);
+  const adminPlainPassword = process.env.SEED_ADMIN_PASSWORD || 'admin123';
+  const passwordHash = await bcrypt.hash(adminPlainPassword, 12);
   const adminUser = await prisma.user.create({
     data: {
       name: 'Super Admin',
@@ -537,7 +542,8 @@ async function main() {
     }
   });
 
-  const customerHash = await bcrypt.hash('customer123', 12);
+  const customerPlainPassword = process.env.SEED_CUSTOMER_PASSWORD || 'customer123';
+  const customerHash = await bcrypt.hash(customerPlainPassword, 12);
   const demoCustomer = await prisma.user.create({
     data: {
       name: 'Rahul Sharma',

@@ -1,81 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import DateRangePicker from "@/components/ui/DateRangePicker";
-
-// ── Mock Data Sets for Analytics ──────────────────────────────────────────────
-
-const REVENUE_DATA = [
-  { date: "1 Sep",  bus: 180000, pkg: 90000 },
-  { date: "2 Sep",  bus: 220000, pkg: 110000 },
-  { date: "3 Sep",  bus: 220000, pkg: 120000 },
-  { date: "4 Sep",  bus: 280000, pkg: 160000 },
-  { date: "5 Sep",  bus: 280000, pkg: 150000 },
-  { date: "6 Sep",  bus: 360000, pkg: 210000 },
-  { date: "7 Sep",  bus: 290000, pkg: 170000 },
-  { date: "8 Sep",  bus: 260000, pkg: 140000 },
-  { date: "9 Sep",  bus: 280000, pkg: 170000 },
-  { date: "10 Sep", bus: 340000, pkg: 220000 },
-  { date: "11 Sep", bus: 390000, pkg: 270000 },
-  { date: "12 Sep", bus: 300000, pkg: 200000 },
-  { date: "13 Sep", bus: 290000, pkg: 190000 },
-  { date: "14 Sep", bus: 310000, pkg: 195000 },
-  { date: "15 Sep", bus: 360000, pkg: 230000 },
-  { date: "16 Sep", bus: 300000, pkg: 200000 },
-];
-
-const VOLUME_DATA = [
-  { date: "1 Sep",  bus: 95,  pkg: 60 },
-  { date: "2 Sep",  bus: 78,  pkg: 60 },
-  { date: "3 Sep",  bus: 95,  pkg: 65 },
-  { date: "4 Sep",  bus: 120, pkg: 85 },
-  { date: "5 Sep",  bus: 105, pkg: 78 },
-  { date: "6 Sep",  bus: 125, pkg: 78 },
-  { date: "7 Sep",  bus: 98,  pkg: 66 },
-  { date: "8 Sep",  bus: 90,  pkg: 65 },
-  { date: "9 Sep",  bus: 110, pkg: 72 },
-  { date: "10 Sep", bus: 130, pkg: 85 },
-  { date: "11 Sep", bus: 168, pkg: 110 },
-  { date: "12 Sep", bus: 108, pkg: 85 },
-  { date: "13 Sep", bus: 110, pkg: 72 },
-  { date: "14 Sep", bus: 110, pkg: 78 },
-  { date: "15 Sep", bus: 135, pkg: 95 },
-  { date: "16 Sep", bus: 102, pkg: 78 },
-];
-
-const TOP_ROUTES = [
-  { rank: 1, route: "Nagpur → Pune",   bookings: 428, percentage: 28 },
-  { rank: 2, route: "Nagpur → Mumbai", bookings: 312, percentage: 20 },
-  { rank: 3, route: "Pune → Nagpur",   bookings: 276, percentage: 18 },
-  { rank: 4, route: "Nagpur → Indore", bookings: 189, percentage: 12 },
-  { rank: 5, route: "Nagpur → Bhopal", bookings: 142, percentage: 9 },
-];
+import { adminFetch } from "@/lib/api";
 
 // ── Interactive SVG Revenue Chart ─────────────────────────────────────────────
 
 function InteractiveRevenueChart({ data, filterMode }) {
-  const [hoverIndex, setHoverIndex] = useState(10); // default at 11 Sep as shown in screenshot
+  const [hoverIndex, setHoverIndex] = useState(null);
+
+  if (!Array.isArray(data) || data.length === 0) {
+    return (
+      <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+        No confirmed revenue data available for this period.
+      </div>
+    );
+  }
 
   const VW = 760, VH = 250;
   const pl = 65, pr = 20, pt = 30, pb = 40;
   const cw = VW - pl - pr, ch = VH - pt - pb;
-  const MAX = 500000;
+  const maxVal = Math.max(...data.flatMap((d) => [d.bus, d.pkg]), 1000);
+  const MAX = Math.ceil(maxVal / 1000) * 1000;
 
-  const getX = (i) => pl + (i / (data.length - 1)) * cw;
+  const getX = (i) => (data.length === 1 ? pl + cw / 2 : pl + (i / (data.length - 1)) * cw);
   const getY = (v) => pt + ch - (v / MAX) * ch;
 
   // Build SVG Paths
   const busLine = data.map((d, i) => `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(d.bus).toFixed(1)}`).join(" ");
   const pkgLine = data.map((d, i) => `${i === 0 ? "M" : "L"}${getX(i).toFixed(1)},${getY(d.pkg).toFixed(1)}`).join(" ");
-  
-  const pkgArea = `${pkgLine} L${getX(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
-  const busArea = `${busLine} L${getX(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
 
-  const yTicks = [0, 100000, 200000, 300000, 400000, 500000];
+  const pkgArea = data.length === 1
+    ? `${pkgLine} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`
+    : `${pkgLine} L${getX(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
+  const busArea = data.length === 1
+    ? `${busLine} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`
+    : `${busLine} L${getX(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${getX(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
 
-  const activeItem = hoverIndex !== null ? data[hoverIndex] : null;
+  const yTicks = [0, 0.2, 0.4, 0.6, 0.8, 1].map((r) => Math.round(MAX * r));
+
+  const activeItem = hoverIndex !== null && data[hoverIndex] ? data[hoverIndex] : null;
 
   return (
     <div style={{ position: "relative", width: "100%" }}>
@@ -209,16 +175,25 @@ function InteractiveRevenueChart({ data, filterMode }) {
 function InteractiveVolumeChart({ data, filterMode }) {
   const [hoverIndex, setHoverIndex] = useState(null);
 
+  if (!Array.isArray(data) || data.length === 0) {
+    return (
+      <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+        No booking volume data available for this period.
+      </div>
+    );
+  }
+
   const VW = 760, VH = 220;
   const pl = 40, pr = 20, pt = 20, pb = 35;
   const cw = VW - pl - pr, ch = VH - pt - pb;
-  const MAX = 200;
+  const maxVal = Math.max(...data.flatMap((d) => [d.bus, d.pkg]), 4);
+  const MAX = Math.ceil(maxVal / 4) * 4;
 
   const groupWidth = cw / data.length;
-  const barWidth = Math.min(10, groupWidth * 0.35);
+  const barWidth = Math.min(20, groupWidth * 0.35);
 
   const getY = (v) => pt + ch - (v / MAX) * ch;
-  const yTicks = [0, 50, 100, 150, 200];
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(MAX * r));
 
   return (
     <div style={{ position: "relative", width: "100%" }}>
@@ -324,8 +299,93 @@ function InteractiveVolumeChart({ data, filterMode }) {
 
 export default function AnalyticsPage() {
   const [filterMode, setFilterMode] = useState("combined"); // 'bus' | 'package' | 'combined'
-  const [timePeriod, setTimePeriod] = useState("Day"); // 'Day' | 'Week' | 'Month' | 'Year'
-  const [volTimePeriod, setVolTimePeriod] = useState("Day");
+  const [timePeriod, setTimePeriod] = useState("Month"); // 'Day' | 'Week' | 'Month' | 'Year'
+  const [volTimePeriod, setVolTimePeriod] = useState("Month");
+  const [routeSort, setRouteSort] = useState("bookings"); // 'bookings' | 'revenue'
+
+  const [revenueData, setRevenueData] = useState([]);
+  const [volumeData, setVolumeData] = useState([]);
+  const [topRoutes, setTopRoutes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const periodToDays = (p) => (p === "Day" ? 1 : p === "Week" ? 7 : p === "Year" ? 90 : 30);
+
+  useEffect(() => {
+    let active = true;
+    const loadAnalytics = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const days = periodToDays(timePeriod);
+        const volDays = periodToDays(volTimePeriod);
+        const [revRes, bksRes, rtsRes] = await Promise.all([
+          adminFetch(`/api/admin/analytics/revenue?days=${days}`),
+          adminFetch(`/api/admin/analytics/bookings?days=${volDays}`),
+          adminFetch('/api/admin/analytics/routes'),
+        ]);
+
+        const [revJson, bksJson, rtsJson] = await Promise.all([
+          revRes.json(),
+          bksRes.json(),
+          rtsRes.json(),
+        ]);
+
+        if (!revRes.ok || !revJson?.success) throw new Error(revJson?.message || 'Failed to load revenue analytics.');
+        if (!bksRes.ok || !bksJson?.success) throw new Error(bksJson?.message || 'Failed to load booking analytics.');
+        if (!rtsRes.ok || !rtsJson?.success) throw new Error(rtsJson?.message || 'Failed to load route analytics.');
+
+        if (!active) return;
+
+        const revChart = Array.isArray(revJson.data?.chart) ? revJson.data.chart : [];
+        setRevenueData(
+          revChart.map((d) => ({
+            date: new Date(d.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+            bus: Number(d.bus || 0),
+            pkg: Number(d.packages || 0),
+          }))
+        );
+
+        const bksSummary = bksJson.data || {};
+        setVolumeData([
+          {
+            date: `Last ${volDays}d`,
+            bus: Number(bksSummary.busBookings || 0),
+            pkg: Number(bksSummary.packageBookings || 0),
+          },
+        ]);
+
+        const routesArr = Array.isArray(rtsJson.data) ? rtsJson.data : [];
+        setTopRoutes(routesArr);
+      } catch (err) {
+        if (active) setError(err?.message || 'Failed to load analytics.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    loadAnalytics();
+    return () => { active = false; };
+  }, [timePeriod, volTimePeriod]);
+
+  const totalBusRev = revenueData.reduce((s, d) => s + Number(d.bus || 0), 0);
+  const totalPkgRev = revenueData.reduce((s, d) => s + Number(d.pkg || 0), 0);
+  const totalRev = filterMode === 'bus' ? totalBusRev : filterMode === 'package' ? totalPkgRev : totalBusRev + totalPkgRev;
+  const totalBusBookings = volumeData.reduce((s, d) => s + Number(d.bus || 0), 0);
+  const totalPkgBookings = volumeData.reduce((s, d) => s + Number(d.pkg || 0), 0);
+  const totalBookingsCount = filterMode === 'bus' ? totalBusBookings : filterMode === 'package' ? totalPkgBookings : totalBusBookings + totalPkgBookings;
+
+  const sortedRoutes = [...topRoutes]
+    .sort((a, b) => (routeSort === 'revenue' ? b.revenue - a.revenue : b.bookings - a.bookings))
+    .slice(0, 5);
+  const totalRouteMetric = sortedRoutes.reduce((s, r) => s + (routeSort === 'revenue' ? r.revenue : r.bookings), 0) || 1;
+  const formattedRoutes = sortedRoutes.map((r, idx) => ({
+    rank: idx + 1,
+    route: r.name,
+    bookings: r.bookings,
+    revenue: r.revenue,
+    percentage: Math.round(((routeSort === 'revenue' ? r.revenue : r.bookings) / totalRouteMetric) * 100),
+  }));
 
   const CARD_STYLE = {
     background: "#fff",
@@ -348,7 +408,7 @@ export default function AnalyticsPage() {
       {/* Header & Date Picker */}
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem", flexWrap: "wrap", gap: "1rem" }}>
         <div>
-          <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+          <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
             Analytics
           </h1>
           <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>
@@ -438,11 +498,11 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Total Revenue</div>
-            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>₹ 18,42,320</div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", fontSize: "0.6875rem" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "#16A34A" }}>arrow_upward</span>
-              <span style={{ fontWeight: 700, color: "#16A34A" }}>+12%</span>
-              <span style={{ color: "#94A3B8" }}>vs previous period</span>
+            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>
+              {loading ? "—" : `₹ ${totalRev.toLocaleString('en-IN')}`}
+            </div>
+            <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>
+              {timePeriod} window ({filterMode})
             </div>
           </div>
         </div>
@@ -462,11 +522,11 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Total Bookings</div>
-            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>1,428</div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", fontSize: "0.6875rem" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "#16A34A" }}>arrow_upward</span>
-              <span style={{ fontWeight: 700, color: "#16A34A" }}>+18%</span>
-              <span style={{ color: "#94A3B8" }}>vs previous period</span>
+            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>
+              {loading ? "—" : totalBookingsCount.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>
+              {volTimePeriod} window ({filterMode})
             </div>
           </div>
         </div>
@@ -486,11 +546,11 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Bus Bookings</div>
-            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>892</div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", fontSize: "0.6875rem" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "#16A34A" }}>arrow_upward</span>
-              <span style={{ fontWeight: 700, color: "#16A34A" }}>+14%</span>
-              <span style={{ color: "#94A3B8" }}>vs previous period</span>
+            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>
+              {loading ? "—" : totalBusBookings.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>
+              Confirmed bus seats
             </div>
           </div>
         </div>
@@ -510,16 +570,29 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>Package Bookings</div>
-            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>536</div>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem", fontSize: "0.6875rem" }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 13, color: "#16A34A" }}>arrow_upward</span>
-              <span style={{ fontWeight: 700, color: "#16A34A" }}>+24%</span>
-              <span style={{ color: "#94A3B8" }}>vs previous period</span>
+            <div style={{ fontSize: "1.375rem", fontWeight: 800, color: "#0F172A", margin: "0.15rem 0" }}>
+              {loading ? "—" : totalPkgBookings.toLocaleString('en-IN')}
+            </div>
+            <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>
+              Holiday package orders
             </div>
           </div>
         </div>
 
       </div>
+
+      {loading && (
+        <div style={{ ...CARD_STYLE, display: "flex", alignItems: "center", gap: "0.75rem", color: "#64748B", fontSize: "0.875rem" }}>
+          <span className="material-symbols-outlined" style={{ fontSize: 20 }}>progress_activity</span>
+          Loading live analytics from backend...
+        </div>
+      )}
+
+      {error && (
+        <div style={{ ...CARD_STYLE, backgroundColor: "#FEF2F2", borderColor: "#FECACA", color: "#B91C1C", fontSize: "0.875rem", fontWeight: 600 }}>
+          {error}
+        </div>
+      )}
 
       {/* ── SECTION 1: Revenue Over Time Chart ── */}
       <div style={CARD_STYLE}>
@@ -554,7 +627,7 @@ export default function AnalyticsPage() {
         </div>
 
         {/* Interactive Chart */}
-        <InteractiveRevenueChart data={REVENUE_DATA} filterMode={filterMode} />
+        <InteractiveRevenueChart data={revenueData} filterMode={filterMode} />
 
         {/* Legend */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "2rem", marginTop: "1rem" }}>
@@ -602,7 +675,7 @@ export default function AnalyticsPage() {
         </div>
 
         {/* Interactive Volume Chart */}
-        <InteractiveVolumeChart data={VOLUME_DATA} filterMode={filterMode} />
+        <InteractiveVolumeChart data={volumeData} filterMode={filterMode} />
 
         {/* Legend */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "2rem", marginTop: "1rem" }}>
@@ -630,12 +703,16 @@ export default function AnalyticsPage() {
             </div>
           </div>
 
-          <select style={{
-            padding: "0.4rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8,
-            fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", outline: "none", cursor: "pointer"
-          }}>
-            <option>By Booking Count</option>
-            <option>By Revenue</option>
+          <select
+            value={routeSort}
+            onChange={(e) => setRouteSort(e.target.value)}
+            style={{
+              padding: "0.4rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8,
+              fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", outline: "none", cursor: "pointer"
+            }}
+          >
+            <option value="bookings">By Booking Count</option>
+            <option value="revenue">By Revenue</option>
           </select>
         </div>
 
@@ -646,58 +723,70 @@ export default function AnalyticsPage() {
               <tr style={{ borderBottom: "1px solid #F1F5F9", textAlign: "left", fontSize: "0.6875rem", color: "#94A3B8", textTransform: "uppercase" }}>
                 <th style={{ padding: "0.5rem 0.75rem", width: 40 }}>#</th>
                 <th style={{ padding: "0.5rem 0.75rem" }}>Route</th>
-                <th style={{ padding: "0.5rem 0.75rem" }}>Bookings</th>
+                <th style={{ padding: "0.5rem 0.75rem" }}>{routeSort === 'revenue' ? 'Revenue' : 'Bookings'}</th>
                 <th style={{ padding: "0.5rem 0.75rem", width: "45%" }}></th>
               </tr>
             </thead>
             <tbody>
-              {TOP_ROUTES.map((r, i) => (
-                <tr key={r.rank} style={{ borderBottom: i < TOP_ROUTES.length - 1 ? "1px solid #F8FAFC" : "none" }}>
-                  <td style={{ padding: "0.75rem", fontSize: "0.8125rem", color: "#64748B", fontWeight: 600 }}>{r.rank}</td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 600 }}>
-                    {r.route.split("→")[0]} <span style={{ color: "#B91C1C" }}>→</span> {r.route.split("→")[1]}
-                  </td>
-                  <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 700 }}>
-                    {r.bookings}
-                  </td>
-                  <td style={{ padding: "0.75rem" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                      <div style={{ flex: 1, height: 8, backgroundColor: "#F1F5F9", borderRadius: 4, overflow: "hidden" }}>
-                        <div style={{ width: `${r.percentage * 3}%`, height: "100%", backgroundColor: "#EF4444", borderRadius: 4 }} />
-                      </div>
-                      <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: 600, minWidth: 32 }}>{r.percentage}%</span>
-                    </div>
+              {formattedRoutes.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: "1.25rem", textAlign: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+                    No route booking data available yet.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                formattedRoutes.map((r, i) => (
+                  <tr key={r.rank} style={{ borderBottom: i < formattedRoutes.length - 1 ? "1px solid #F8FAFC" : "none" }}>
+                    <td style={{ padding: "0.75rem", fontSize: "0.8125rem", color: "#64748B", fontWeight: 600 }}>{r.rank}</td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 600 }}>
+                      {r.route.split("→")[0]} <span style={{ color: "#B91C1C" }}>→</span> {r.route.split("→")[1]}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 700 }}>
+                      {routeSort === 'revenue' ? `₹${Number(r.revenue || 0).toLocaleString('en-IN')}` : r.bookings}
+                    </td>
+                    <td style={{ padding: "0.75rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                        <div style={{ flex: 1, height: 8, backgroundColor: "#F1F5F9", borderRadius: 4, overflow: "hidden" }}>
+                          <div style={{ width: `${Math.min(100, r.percentage)}%`, height: "100%", backgroundColor: "#EF4444", borderRadius: 4 }} />
+                        </div>
+                        <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: 600, minWidth: 32 }}>{r.percentage}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         {/* Highlight Card below Top Routes */}
-        <div style={{
-          marginTop: "1.25rem", padding: "0.875rem 1.25rem", backgroundColor: "#FFF5F5",
-          borderRadius: 10, border: "1px solid #FEE2E2", display: "flex",
-          alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem"
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 24, color: "#DC2626" }}>military_tech</span>
-            <div>
-              <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#B91C1C" }}>Nagpur → Pune</div>
-              <div style={{ fontSize: "0.75rem", color: "#64748B" }}>is your most popular route with 428 bookings (28% of total).</div>
+        {formattedRoutes.length > 0 && (
+          <div style={{
+            marginTop: "1.25rem", padding: "0.875rem 1.25rem", backgroundColor: "#FFF5F5",
+            borderRadius: 10, border: "1px solid #FEE2E2", display: "flex",
+            alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 24, color: "#DC2626" }}>military_tech</span>
+              <div>
+                <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#B91C1C" }}>{formattedRoutes[0].route}</div>
+                <div style={{ fontSize: "0.75rem", color: "#64748B" }}>
+                  is your top route with {formattedRoutes[0].bookings} bookings ({formattedRoutes[0].percentage}% of top routes).
+                </div>
+              </div>
             </div>
+            <Link
+              href="/routes"
+              style={{
+                fontSize: "0.75rem", fontWeight: 700, color: "#DC2626", textDecoration: "none",
+                display: "inline-flex", alignItems: "center", gap: "0.25rem",
+                padding: "0.4rem 0.875rem", backgroundColor: "#FEE2E2", borderRadius: 6
+              }}
+            >
+              View All Routes <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
+            </Link>
           </div>
-          <Link
-            href="/routes"
-            style={{
-              fontSize: "0.75rem", fontWeight: 700, color: "#DC2626", textDecoration: "none",
-              display: "inline-flex", alignItems: "center", gap: "0.25rem",
-              padding: "0.4rem 0.875rem", backgroundColor: "#FEE2E2", borderRadius: 6
-            }}
-          >
-            View All Routes <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
-          </Link>
-        </div>
+        )}
       </div>
 
     </AdminShell>

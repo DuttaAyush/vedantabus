@@ -71,23 +71,18 @@ describe('Integration: Buses API (/api/buses)', () => {
     // Seeded Mumbai-Pune/Pune-Mumbai routes already exist, and procedural test uses isolated city pair below.
   });
 
-  it('GET /api/buses/routes alias works and auto-provisions procedural route on new city pair', async () => {
+  it('GET /api/buses/routes alias works and returns empty array for unseeded route without auto-provisioning', async () => {
     const res = await request(app)
       .get('/api/buses/routes')
       .query({ from: procOrigin, to: procDest, date: '2026-12-28' });
 
     expect(res.status).toBe(200);
     expect(Array.isArray(res.body)).toBe(true);
-    expect(res.body.length).toBe(4);
-    expect(res.body[0].depLocation).toBe(procOrigin);
-    expect(res.body[0].arrLocation).toBe(procDest);
+    expect(res.body.length).toBe(0);
 
-    const morningRes = await request(app)
-      .get('/api/buses/search')
-      .query({ from: procOrigin, to: procDest, date: '2026-12-28', timeSlots: 'morning' });
-    expect(morningRes.status).toBe(200);
-    for (const trip of morningRes.body) {
-      expect(trip.timeSlot).toBe('morning');
-    }
+    const createdRoutes = await prisma.route.findMany({
+      where: { originCity: procOrigin, destinationCity: procDest },
+    });
+    expect(createdRoutes.length).toBe(0);
   });
 });

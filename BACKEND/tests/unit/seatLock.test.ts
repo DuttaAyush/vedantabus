@@ -22,7 +22,7 @@ describe('Unit: SeatLock Engine (src/utils/seatLock.ts)', () => {
     expect(status.mode).toBe('in-memory');
     expect(status.redisConnected).toBe(false);
     expect(typeof status.inMemoryLocksCount).toBe('number');
-    expect(SEAT_HOLD_DURATION_SECONDS).toBe(600);
+    expect(SEAT_HOLD_DURATION_SECONDS).toBe(300);
   });
 
   it('holds seats atomically and lists them via getHeldSeats', async () => {

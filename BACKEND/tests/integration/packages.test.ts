@@ -126,7 +126,8 @@ describe('Integration: Tour Packages API (/api/packages)', () => {
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.booking.id).toMatch(/^PB-/);
-      expect(res.body.booking.status).toBe('Confirmed');
+      expect(res.body.booking.status).toBe('Pending');
+      expect(res.body.booking.paymentExpiresAt).toBeTruthy();
       expect(res.body.booking.packageId).toBe(packageId);
       createdPkgBookingId = res.body.booking.id;
     });

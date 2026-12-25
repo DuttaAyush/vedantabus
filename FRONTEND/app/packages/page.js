@@ -7,7 +7,7 @@ import Footer from '@/components/site/Footer';
 import Testimonials from '@/components/site/Testimonials';
 import PackageDetailModal from '@/components/site/PackageDetailModal';
 
-import { getStaticPackages, getCachedPackages, prefetchPackages } from '@/lib/packagesCache';
+import { getCachedPackages, prefetchPackages } from '@/lib/packagesCache';
 
 export default function CuratedPackagesMasterPage() {
   const [activeTab, setActiveTab] = useState('all');
@@ -15,17 +15,11 @@ export default function CuratedPackagesMasterPage() {
   const [selectedPkg, setSelectedPkg] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const initialPackages = getStaticPackages();
-  const [spiritualPackagesData, setSpiritualPackagesData] = useState(() =>
-    initialPackages.filter(p => p.category?.toLowerCase().includes('spiritual'))
-  );
-  const [internationalPackagesData, setInternationalPackagesData] = useState(() =>
-    initialPackages.filter(p => p.category?.toLowerCase().includes('international'))
-  );
-  const [domesticPackagesData, setDomesticPackagesData] = useState(() =>
-    initialPackages.filter(p => p.category?.toLowerCase().includes('domestic'))
-  );
-  const [loading, setLoading] = useState(false);
+  const [spiritualPackagesData, setSpiritualPackagesData] = useState([]);
+  const [internationalPackagesData, setInternationalPackagesData] = useState([]);
+  const [domesticPackagesData, setDomesticPackagesData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   const [scrollScale, setScrollScale] = useState(1);
   const [textY, setTextY] = useState(0);
@@ -34,17 +28,31 @@ export default function CuratedPackagesMasterPage() {
 
   useEffect(() => {
     const applyPackages = (items) => {
-      if (!Array.isArray(items) || items.length === 0) return;
+      if (!Array.isArray(items)) return;
       setSpiritualPackagesData(items.filter(p => p.category?.toLowerCase().includes('spiritual')));
       setInternationalPackagesData(items.filter(p => p.category?.toLowerCase().includes('international')));
       setDomesticPackagesData(items.filter(p => p.category?.toLowerCase().includes('domestic')));
     };
 
-    // Immediately hydrate from sessionStorage/memory prefetch cache if available
-    applyPackages(getCachedPackages());
+    const cached = getCachedPackages();
+    if (cached.length > 0) {
+      applyPackages(cached);
+      setLoading(false);
+    }
 
-    // Background refresh to keep prices/availability up to date without blocking render
-    prefetchPackages().then(applyPackages);
+    prefetchPackages(true)
+      .then((items) => {
+        applyPackages(items);
+        setLoadError('');
+      })
+      .catch(() => {
+        if (cached.length === 0) {
+          setLoadError('Unable to load tour packages from the server. Please try again.');
+        }
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   useEffect(() => {
@@ -214,6 +222,19 @@ export default function CuratedPackagesMasterPage() {
       <div className="relative z-10 bg-slate-50 rounded-t-[2.5rem] sm:rounded-t-[3.5rem] md:rounded-t-[4rem] shadow-[0_-25px_60px_rgba(15,23,42,0.35)] border-t border-slate-200/80 -mt-12 sm:-mt-16 pt-10 sm:pt-14 pb-16 overflow-hidden">
         <div className="w-full max-w-[1850px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-12 2xl:px-16 space-y-16">
         
+        {loading && (
+          <div className="p-10 bg-white rounded-3xl border border-slate-200 text-center space-y-3">
+            <div className="w-8 h-8 border-3 border-brand-scarlet border-t-transparent rounded-full animate-spin mx-auto" />
+            <p className="text-xs font-bold text-slate-600 uppercase tracking-wider">Loading live tour packages...</p>
+          </div>
+        )}
+
+        {!loading && loadError && (
+          <div className="p-8 bg-red-50 rounded-3xl border border-red-200 text-center text-red-700 font-semibold text-sm">
+            {loadError}
+          </div>
+        )}
+
         {/* SECTION 1: SPIRITUAL YATRAS */}
         {(activeTab === 'all' || activeTab === 'spiritual') && (
           <section id="spiritualSection" className="space-y-6">
@@ -295,7 +316,7 @@ export default function CuratedPackagesMasterPage() {
                             Details
                           </button>
                           <Link
-                            href={`/customize-package/${pkg.id}`}
+                            href={`/customize-package?id=${pkg.id}`}
                             className="px-3 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs transition-colors shadow-sm"
                           >
                             Customize
@@ -391,7 +412,7 @@ export default function CuratedPackagesMasterPage() {
                             Details
                           </button>
                           <Link
-                            href={`/customize-package/${pkg.id}`}
+                            href={`/customize-package?id=${pkg.id}`}
                             className="px-3 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs transition-colors shadow-sm"
                           >
                             Customize
@@ -487,7 +508,7 @@ export default function CuratedPackagesMasterPage() {
                             Details
                           </button>
                           <Link
-                            href={`/customize-package/${pkg.id}`}
+                            href={`/customize-package?id=${pkg.id}`}
                             className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-colors shadow-sm"
                           >
                             Customize

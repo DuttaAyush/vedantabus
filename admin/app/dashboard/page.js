@@ -1,101 +1,68 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
 
-// ── Mock Data ─────────────────────────────────────────────────────────────────
+// -- KPI Card Definitions (values populated dynamically from /api/admin/dashboard/stats) --
 
-const KPI_DATA = [
+const INITIAL_KPIS = [
   {
     id: "revenue",
     label: "Total Revenue",
-    value: "₹24,52,320",
-    change: "+12.5%",
-    comparison: "vs last month",
+    value: "—",
+    change: "Live",
+    comparison: "confirmed bookings",
     up: true,
     icon: "payments",
     iconBg: "#FFF7ED",
     iconColor: "#EA580C",
     sparkColor: "#B91C1C",
-    sparkData: [40, 48, 44, 58, 65, 60, 72, 80, 75, 92, 85, 105, 115],
+    sparkData: [0, 0, 0, 0],
   },
   {
     id: "bookings",
     label: "Total Bookings",
-    value: "1,846",
-    change: "+8.3%",
-    comparison: "vs last month",
+    value: "—",
+    change: "Live",
+    comparison: "bus + packages",
     up: true,
     icon: "confirmation_number",
     iconBg: "#ECFDF5",
     iconColor: "#059669",
     sparkColor: "#0D9488",
-    sparkData: [110, 125, 118, 140, 152, 145, 165, 178, 170, 190, 185, 200, 215],
+    sparkData: [0, 0, 0, 0],
   },
   {
     id: "trips",
-    label: "Active Trips Today",
-    value: "42",
-    change: "+16.7%",
-    comparison: "vs yesterday",
+    label: "Active Trips",
+    value: "—",
+    change: "Live",
+    comparison: "scheduled / on-time",
     up: true,
     icon: "directions_bus",
     iconBg: "#F0FDF4",
     iconColor: "#15803D",
     sparkColor: "#22C55E",
-    sparkData: [25, 30, 28, 34, 37, 32, 40, 43, 38, 45, 42, 48, 50],
+    sparkData: [0, 0, 0, 0],
   },
   {
     id: "users",
     label: "Registered Users",
-    value: "12,580",
-    change: "+11.2%",
-    comparison: "vs last month",
+    value: "—",
+    change: "Live",
+    comparison: "customer accounts",
     up: true,
     icon: "group",
     iconBg: "#F5F3FF",
     iconColor: "#7C3AED",
     sparkColor: "#8B5CF6",
-    sparkData: [750, 820, 800, 880, 930, 910, 980, 1060, 1030, 1110, 1090, 1140, 1180],
+    sparkData: [0, 0, 0, 0],
   },
 ];
 
-const REVENUE_DATA = [
-  { label: "16 Aug", value: 85000 },
-  { label: "20 Aug", value: 128000 },
-  { label: "24 Aug", value: 158000 },
-  { label: "28 Aug", value: 198000 },
-  { label: "1 Sep",  value: 242000 },
-  { label: "5 Sep",  value: 284320 },
-  { label: "9 Sep",  value: 258000 },
-  { label: "13 Sep", value: 318000 },
-];
-
-const BOOKING_VOLUME_DATA = [
-  { label: "16 Aug", bus: 42,  pkg: 10 },
-  { label: "20 Aug", bus: 68,  pkg: 18 },
-  { label: "24 Aug", bus: 55,  pkg: 20 },
-  { label: "28 Aug", bus: 82,  pkg: 28 },
-  { label: "1 Sep",  bus: 98,  pkg: 35 },
-  { label: "5 Sep",  bus: 125, pkg: 48 },
-  { label: "9 Sep",  bus: 108, pkg: 40 },
-  { label: "13 Sep", bus: 145, pkg: 55 },
-  { label: "17 Sep", bus: 162, pkg: 60 },
-  { label: "21 Sep", bus: 178, pkg: 65 },
-  { label: "25 Sep", bus: 155, pkg: 58 },
-];
-
-const RECENT_BOOKINGS = [
-  { id: "VB250915001", type: "Bus",     customer: "Rahul Sharma",   email: "rahul.s@email.com",  route: "Nagpur → Pune",           date: "16 Sep 2026", amount: "₹1,200",  status: "Confirmed" },
-  { id: "VB250915002", type: "Package", customer: "Priya Deshmukh", email: "priya.p@email.com",  route: "Kashmir Holiday (5D/4N)", date: "22 Sep 2026", amount: "₹24,999", status: "Pending" },
-  { id: "VB250914998", type: "Bus",     customer: "Amit Patel",     email: "amit.p@email.com",   route: "Mumbai → Ahmedabad",      date: "15 Sep 2026", amount: "₹1,050",  status: "Confirmed" },
-  { id: "VB250914997", type: "Package", customer: "Sneha Iyer",     email: "sneha.i@email.com",  route: "Bali Getaway (6D/5N)",    date: "10 Oct 2026", amount: "₹89,999", status: "Confirmed" },
-  { id: "VB250914996", type: "Bus",     customer: "Vikram Singh",   email: "vikram.s@email.com", route: "Delhi → Haridwar",        date: "18 Sep 2026", amount: "₹850",    status: "Cancelled" },
-];
-
-// ── Sparkline ─────────────────────────────────────────────────────────────────
+// -- Sparkline -----------------------------------------------------------------
 
 function Sparkline({ data, color, id }) {
   const W = 110, H = 38;
@@ -123,24 +90,35 @@ function Sparkline({ data, color, id }) {
   );
 }
 
-// ── Revenue Chart ─────────────────────────────────────────────────────────────
+// -- Revenue Chart -------------------------------------------------------------
 
 function RevenueChart({ data }) {
-  const [hoverIndex, setHoverIndex] = useState(5); // default peak 5 Sep
+  const [hoverIndex, setHoverIndex] = useState(null);
+
+  if (!Array.isArray(data) || data.length === 0) {
+    return (
+      <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+        No confirmed revenue data for this period.
+      </div>
+    );
+  }
 
   const VW = 560, VH = 220;
   const pl = 50, pr = 16, pt = 42, pb = 36;
   const cw = VW - pl - pr, ch = VH - pt - pb;
-  const MAX = 400000;
+  const maxVal = Math.max(...data.map((d) => d.value), 1000);
+  const MAX = Math.ceil(maxVal / 1000) * 1000;
 
-  const x = (i) => pl + (i / (data.length - 1)) * cw;
+  const x = (i) => (data.length === 1 ? pl + cw / 2 : pl + (i / (data.length - 1)) * cw);
   const y = (v) => pt + ch - (v / MAX) * ch;
 
   const lineD = data.map((d, i) => `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(d.value).toFixed(1)}`).join(" ");
-  const areaD = `${lineD} L${x(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${x(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
+  const areaD = data.length === 1
+    ? `${lineD} L${x(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`
+    : `${lineD} L${x(data.length - 1).toFixed(1)},${(pt + ch).toFixed(1)} L${x(0).toFixed(1)},${(pt + ch).toFixed(1)} Z`;
 
-  const yTicks = [0, 100000, 200000, 300000, 400000];
-  const activeItem = hoverIndex !== null ? data[hoverIndex] : null;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(MAX * r));
+  const activeItem = hoverIndex !== null && data[hoverIndex] ? data[hoverIndex] : null;
 
   return (
     <div style={{ position: "relative", width: "100%" }}>
@@ -243,21 +221,30 @@ function RevenueChart({ data }) {
   );
 }
 
-// ── Booking Volume Chart ───────────────────────────────────────────────────────
+// -- Booking Volume Chart -------------------------------------------------------
 
 function BookingVolumeChart({ data }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
+  if (!Array.isArray(data) || data.length === 0) {
+    return (
+      <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+        No booking volume data for this period.
+      </div>
+    );
+  }
+
   const VW = 500, VH = 210;
   const pl = 34, pr = 10, pt = 16, pb = 34;
   const cw = VW - pl - pr, ch = VH - pt - pb;
-  const MAX = 250;
+  const maxCount = Math.max(...data.flatMap((d) => [d.bus, d.pkg]), 4);
+  const MAX = Math.ceil(maxCount / 4) * 4;
   const n = data.length;
   const groupW = cw / n;
-  const barW = groupW * 0.3;
+  const barW = Math.min(18, groupW * 0.3);
 
   const yS = (v) => pt + ch - (v / MAX) * ch;
-  const yTicks = [0, 50, 100, 150, 200, 250];
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((r) => Math.round(MAX * r));
 
   return (
     <div style={{ position: "relative", width: "100%" }}>
@@ -345,7 +332,7 @@ function BookingVolumeChart({ data }) {
   );
 }
 
-// ── Status Badge ──────────────────────────────────────────────────────────────
+// -- Status Badge --------------------------------------------------------------
 
 function StatusBadge({ status }) {
   const styles = {
@@ -366,7 +353,7 @@ function StatusBadge({ status }) {
   );
 }
 
-// ── Page ──────────────────────────────────────────────────────────────────────
+// -- Page ----------------------------------------------------------------------
 
 export default function DashboardPage() {
   const now = new Date();
@@ -374,42 +361,77 @@ export default function DashboardPage() {
   const greeting = h < 12 ? "Good Morning," : h < 17 ? "Good Afternoon," : "Good Evening,";
   const dateStr = now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
-  const [kpis, setKpis] = useState(KPI_DATA);
-  const [recentBookings, setRecentBookings] = useState(RECENT_BOOKINGS);
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [kpis, setKpis] = useState(INITIAL_KPIS);
+  const [recentBookings, setRecentBookings] = useState([]);
+  const [revenueChartData, setRevenueChartData] = useState([]);
+  const [volumeChartData, setVolumeChartData] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   const loadDashboardData = async () => {
-    setIsRefreshing(true);
+    setIsLoading(true);
+    setLoadError("");
     try {
       const res = await adminFetch('/api/admin/dashboard/stats');
       const data = await res.json();
-      const stats = data.data?.stats || data.stats;
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || 'Failed to load dashboard stats.');
+      }
+
+      const payload = data.data || data;
+      const stats = payload.stats;
+      const revChartRaw = Array.isArray(payload.revenueChart) ? payload.revenueChart : [];
+
+      const formattedRevChart = revChartRaw.map((pt) => ({
+        label: new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+        value: Number(pt.amount || 0),
+      }));
+      setRevenueChartData(formattedRevChart);
+
+      const sparkVals = formattedRevChart.length >= 2
+        ? formattedRevChart.map((p) => p.value)
+        : [0, Number(stats?.totalRevenue || 0)];
+
       if (stats) {
         setKpis(prev => prev.map(k => {
-          if (k.id === 'revenue') return { ...k, value: `₹${(stats.totalRevenue || 0).toLocaleString('en-IN')}` };
-          if (k.id === 'bookings') return { ...k, value: (stats.totalBookings || 0).toLocaleString('en-IN') };
-          if (k.id === 'trips') return { ...k, value: String(stats.activeTrips || 0) };
-          if (k.id === 'users') return { ...k, value: (stats.totalUsers || 0).toLocaleString('en-IN') };
+          if (k.id === 'revenue') return { ...k, value: `₹${(stats.totalRevenue || 0).toLocaleString('en-IN')}`, sparkData: sparkVals };
+          if (k.id === 'bookings') return { ...k, value: (stats.totalBookings || 0).toLocaleString('en-IN'), sparkData: [0, stats.busBookings || 0, stats.packageBookings || 0, stats.totalBookings || 0] };
+          if (k.id === 'trips') return { ...k, value: String(stats.activeTrips || 0), sparkData: [0, stats.activeTrips || 0] };
+          if (k.id === 'users') return { ...k, value: (stats.totalUsers || 0).toLocaleString('en-IN'), sparkData: [0, stats.totalUsers || 0] };
           return k;
         }));
       }
-      const rec = data.data?.recentBookings || data.recentBookings;
-      if (Array.isArray(rec) && rec.length > 0) {
-        setRecentBookings(rec.map(b => ({
-          id: b.id,
-          type: b.type || (b.package ? "Package" : "Bus"),
-          customer: b.customer || b.user?.name || "Passenger",
-          email: b.email || b.user?.email || "customer@VedantaBus.in",
-          route: b.route || (b.trip?.route ? `${b.trip.route.originCity} → ${b.trip.route.destinationCity}` : (b.package?.title || "Intercity Route")),
-          date: b.date ? new Date(b.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (b.bookingDate ? new Date(b.bookingDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "Today"),
-          amount: typeof b.amount === 'string' && b.amount.startsWith('₹') ? b.amount : `₹${Number(b.amount || b.totalAmount || 0).toLocaleString('en-IN')}`,
-          status: b.status,
-        })));
+
+      const rec = Array.isArray(payload.recentBookings) ? payload.recentBookings : [];
+      const shapedRecent = rec.map(b => ({
+        id: b.id,
+        type: b.type || (b.package ? "Package" : "Bus"),
+        customer: b.customer || b.user?.name || "Passenger",
+        email: b.email || b.user?.email || "",
+        route: b.route || (b.trip?.route ? `${b.trip.route.originCity} → ${b.trip.route.destinationCity}` : (b.package?.title || "Intercity Route")),
+        date: b.date ? new Date(b.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : (b.bookingDate ? new Date(b.bookingDate).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : "Today"),
+        amount: typeof b.amount === 'string' && b.amount.startsWith('₹') ? b.amount : `₹${Number(b.amount || b.totalAmount || 0).toLocaleString('en-IN')}`,
+        status: b.status,
+      }));
+      setRecentBookings(shapedRecent);
+
+      // Build Booking Volume chart from recent bookings grouped by date
+      const volMap = {};
+      for (const b of rec) {
+        const raw = b.rawDate || b.date || b.bookingDate;
+        const label = raw
+          ? new Date(raw).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+          : 'Recent';
+        if (!volMap[label]) volMap[label] = { label, bus: 0, pkg: 0 };
+        if (b.type === 'Package') volMap[label].pkg += 1;
+        else volMap[label].bus += 1;
       }
+      setVolumeChartData(Object.values(volMap).reverse());
     } catch (err) {
       console.error('[Dashboard] Error fetching stats:', err);
+      setLoadError(err?.message || 'Unable to load dashboard data from server.');
     } finally {
-      setIsRefreshing(false);
+      setIsLoading(false);
     }
   };
 
@@ -419,11 +441,11 @@ export default function DashboardPage() {
 
   return (
     <AdminShell>
-      {/* ── Greeting row ── */}
+      {/* -- Greeting row -- */}
       <div className="dashboard-header-row" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "1.25rem", gap: "0.75rem" }}>
         <div className="dashboard-greeting-text">
           <p className="dashboard-greeting-sub" style={{ fontSize: "0.875rem", color: "#64748B", marginBottom: 2 }}>{greeting}</p>
-          <h1 className="dashboard-title" style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.15, margin: "0 0 0.25rem" }}>
+          <h1 className="dashboard-title" style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.15, margin: "0 0 0.25rem" }}>
             Welcome back, Admin!
           </h1>
           <p className="dashboard-subtitle" style={{ fontSize: "0.875rem", color: "#94A3B8" }}>Here&apos;s what&apos;s happening with your operations today.</p>
@@ -437,7 +459,19 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* ── KPI Cards ── */}
+      {loadError && (
+        <div style={{ padding: "0.875rem 1rem", marginBottom: "1rem", borderRadius: 10, backgroundColor: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: "0.8125rem", fontWeight: 600 }}>
+          {loadError}
+        </div>
+      )}
+
+      {isLoading && (
+        <div style={{ padding: "0.75rem 1rem", marginBottom: "1rem", borderRadius: 10, backgroundColor: "#F8FAFC", border: "1px solid #E2E8F0", color: "#475569", fontSize: "0.8125rem", fontWeight: 600 }}>
+          Loading live dashboard metrics...
+        </div>
+      )}
+
+      {/* -- KPI Cards -- */}
       <div className="dashboard-kpi-grid" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "1rem", marginBottom: "1.25rem" }}>
         {kpis.map((k) => (
           <div key={k.id} className="dashboard-kpi-card" style={{
@@ -477,7 +511,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      {/* ── Charts Row ── */}
+      {/* -- Charts Row -- */}
       <div className="dashboard-charts-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem", marginBottom: "1.25rem" }}>
         {/* Revenue Overview */}
         <div className="dashboard-chart-card" style={{ background: "#fff", borderRadius: 12, padding: "1.25rem", boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9" }}>
@@ -500,7 +534,7 @@ export default function DashboardPage() {
               <option>Last 90 Days</option>
             </select>
           </div>
-          <RevenueChart data={REVENUE_DATA} />
+          <RevenueChart data={revenueChartData} />
         </div>
 
         {/* Booking Volume */}
@@ -534,11 +568,11 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          <BookingVolumeChart data={BOOKING_VOLUME_DATA} />
+          <BookingVolumeChart data={volumeChartData} />
         </div>
       </div>
 
-      {/* ── Recent Bookings ── */}
+      {/* -- Recent Bookings -- */}
       <div style={{ background: "#fff", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9", overflow: "hidden" }}>
         {/* Header */}
         <div style={{ padding: "1rem 1.25rem", display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: "1px solid #F1F5F9" }}>
@@ -552,7 +586,7 @@ export default function DashboardPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
             <button
               onClick={loadDashboardData}
-              disabled={isRefreshing}
+              disabled={isLoading}
               style={{
                 display: "flex", alignItems: "center", gap: "0.3rem",
                 padding: "0.35rem 0.65rem", borderRadius: 6,
@@ -563,8 +597,8 @@ export default function DashboardPage() {
               onMouseEnter={e => e.currentTarget.style.backgroundColor = "#F8FAFC"}
               onMouseLeave={e => e.currentTarget.style.backgroundColor = "#fff"}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 15, animation: isRefreshing ? "spin 1s linear infinite" : "none" }}>refresh</span>
-              {isRefreshing ? "Refreshing..." : "Refresh"}
+              <span className="material-symbols-outlined" style={{ fontSize: 15, animation: isLoading ? "spin 1s linear infinite" : "none" }}>refresh</span>
+              {isLoading ? "Refreshing..." : "Refresh"}
             </button>
             <Link href="/bookings" style={{
               display: "flex", alignItems: "center", gap: "0.25rem",

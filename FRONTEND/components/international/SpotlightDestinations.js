@@ -161,7 +161,7 @@ export default function SpotlightDestinations({ rotating = true }) {
         {/* Header with Circular Navigation Controls */}
         <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 sm:mb-10 gap-3 sm:gap-4">
           <div>
-            <span className="font-serif italic text-teal-600 font-semibold text-xs tracking-wide block mb-1">Top Global Picks</span>
+            <span className="text-teal-600 font-semibold text-xs tracking-wide block mb-1">Top Global Picks</span>
             <h2 className="font-serif text-xl sm:text-3xl md:text-4xl text-slate-900 tracking-tight font-semibold">Popular International Destinations</h2>
             <p className="text-xs md:text-sm text-slate-500 mt-1 font-normal">Fly to iconic world capitals and sun-kissed archipelagos with curated ease</p>
           </div>

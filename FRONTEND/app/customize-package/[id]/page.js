@@ -1,3 +1,4 @@
+import React, { Suspense } from 'react';
 import CustomizePackageClient from './CustomizePackageClient';
 import { allPackagesData } from '@/lib/data/packagesData';
 
@@ -12,5 +13,9 @@ export function generateStaticParams() {
 
 export default async function Page({ params }) {
   const resolvedParams = await params;
-  return <CustomizePackageClient params={resolvedParams} />;
+  return (
+    <Suspense fallback={null}>
+      <CustomizePackageClient params={resolvedParams} />
+    </Suspense>
+  );
 }

@@ -79,15 +79,15 @@ export default function RootLayout({ children }) {
       className="scroll-smooth"
       style={{
         "--font-inter": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-        "--font-playfair": "'Playfair Display', Georgia, serif",
-        "--font-spiritual": "'Marcellus', 'Cinzel', serif",
+        "--font-playfair": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        "--font-spiritual": "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
       }}
     >
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
-          href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800&family=DM+Serif+Display&family=Inter:wght@400;500;600;700;800&family=Marcellus&family=Playfair+Display:ital,wght@0,400..800;1,400..800&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+          href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
           rel="stylesheet"
         />
       </head>

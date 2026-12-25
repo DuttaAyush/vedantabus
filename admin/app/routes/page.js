@@ -32,27 +32,6 @@ function Toggle({ active, onToggle }) {
   );
 }
 
-const MOCK_ROUTES = [
-  { id: "r1",  code: "RT-001", from: "Nagpur",    to: "Pune",       stops: 4, distance: 710, duration: "11h 00m", active: true, tripsCount: 6 },
-  { id: "r2",  code: "RT-002", from: "Pune",      to: "Mumbai",     stops: 2, distance: 150, duration: "3h 30m",  active: true, tripsCount: 12 },
-  { id: "r3",  code: "RT-003", from: "Nagpur",    to: "Mumbai",     stops: 5, distance: 820, duration: "14h 00m", active: true, tripsCount: 4 },
-  { id: "r4",  code: "RT-004", from: "Bhopal",    to: "Indore",     stops: 1, distance: 195, duration: "3h 45m",  active: true, tripsCount: 8 },
-  { id: "r5",  code: "RT-005", from: "Nagpur",    to: "Hyderabad",  stops: 3, distance: 500, duration: "8h 30m",  active: true, tripsCount: 5 },
-  { id: "r6",  code: "RT-006", from: "Pune",      to: "Bangalore",  stops: 6, distance: 840, duration: "13h 15m", active: true, tripsCount: 3 },
-  { id: "r7",  code: "RT-007", from: "Mumbai",    to: "Nagpur",     stops: 5, distance: 820, duration: "14h 00m", active: true, tripsCount: 4 },
-  { id: "r8",  code: "RT-008", from: "Indore",    to: "Nagpur",     stops: 4, distance: 440, duration: "7h 30m",  active: false, tripsCount: 2 },
-  { id: "r9",  code: "RT-009", from: "Nagpur",    to: "Delhi",      stops: 8, distance: 1080, duration: "18h 00m", active: true, tripsCount: 2 },
-  { id: "r10", code: "RT-010", from: "Pune",      to: "Nagpur",     stops: 4, distance: 710, duration: "11h 00m", active: false, tripsCount: 5 },
-  { id: "r11", code: "RT-011", from: "Mumbai",    to: "Goa",        stops: 3, distance: 580, duration: "10h 30m", active: true, tripsCount: 7 },
-  { id: "r12", code: "RT-012", from: "Hyderabad", to: "Bangalore",  stops: 4, distance: 570, duration: "9h 00m",  active: true, tripsCount: 8 },
-  { id: "r13", code: "RT-013", from: "Nagpur",    to: "Raipur",     stops: 2, distance: 285, duration: "5h 15m",  active: true, tripsCount: 4 },
-  { id: "r14", code: "RT-014", from: "Pune",      to: "Surat",      stops: 3, distance: 415, duration: "7h 00m",  active: true, tripsCount: 3 },
-  { id: "r15", code: "RT-015", from: "Nashik",    to: "Pune",       stops: 2, distance: 210, duration: "4h 30m",  active: false, tripsCount: 2 },
-  { id: "r16", code: "RT-016", from: "Mumbai",    to: "Ahmedabad",  stops: 5, distance: 530, duration: "8h 45m",  active: true, tripsCount: 6 },
-  { id: "r17", code: "RT-017", from: "Aurangabad", to: "Pune",     stops: 1, distance: 235, duration: "4h 45m",  active: true, tripsCount: 4 },
-  { id: "r18", code: "RT-018", from: "Nagpur",    to: "Jabalpur",   stops: 3, distance: 275, duration: "5h 30m",  active: true, tripsCount: 3 },
-];
-
 const TH = {
   padding: "0.625rem 1rem",
   textAlign: "left",
@@ -72,8 +51,8 @@ const TH = {
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function RoutesPage() {
-  const [routes, setRoutes] = useState(MOCK_ROUTES);
-  const [isLoading, setIsLoading] = useState(false);
+  const [routes, setRoutes] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [currentPage, setCurrentPage] = useState(1);
@@ -82,27 +61,32 @@ export default function RoutesPage() {
   const loadRoutes = () => {
     setIsLoading(true);
     adminFetch("/api/admin/routes")
-      .then((res) => res.json())
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || data?.success === false) {
+          throw new Error(data?.message || "Failed to fetch routes.");
+        }
+        return data;
+      })
       .then((data) => {
         const list = Array.isArray(data) ? data : data.data || [];
-        if (list.length > 0) {
-          const mapped = list.map((r, idx) => ({
-            id: r.id,
-            code: `RT-${String(idx + 1).padStart(3, "0")}`,
-            from: r.originCity,
-            to: r.destinationCity,
-            stops: Array.isArray(r.waypoints) ? r.waypoints.length : 0,
-            distance: r.distanceKm,
-            duration: `${Math.max(1, Math.round(r.distanceKm / 65))}h ${Math.round((r.distanceKm % 65) * 0.9)}m`,
-            active: true,
-            tripsCount: r._count?.trips || 0,
-          }));
-          setRoutes(mapped);
-        }
+        const mapped = list.map((r, idx) => ({
+          id: r.id,
+          code: `RT-${String(idx + 1).padStart(3, "0")}`,
+          from: r.originCity,
+          to: r.destinationCity,
+          stops: Array.isArray(r.waypoints) ? r.waypoints.length : 0,
+          distance: r.distanceKm,
+          duration: `${Math.max(1, Math.round(r.distanceKm / 65))}h ${Math.round((r.distanceKm % 65) * 0.9)}m`,
+          active: true,
+          tripsCount: r._count?.trips || 0,
+        }));
+        setRoutes(mapped);
         setIsLoading(false);
       })
       .catch((err) => {
         console.error("Failed to fetch routes:", err);
+        setRoutes([]);
         setIsLoading(false);
       });
   };
@@ -191,7 +175,7 @@ export default function RoutesPage() {
         {/* Header */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Bus Routes
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>

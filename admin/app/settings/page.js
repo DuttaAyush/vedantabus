@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -189,7 +189,7 @@ export default function SettingsPage() {
       <div style={{ marginBottom: "1.5rem", display: "flex", alignItems: "flex-start", justifyContent: "space-between", flexWrap: "wrap", gap: "1rem" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.625rem" }}>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Account & System Settings
             </h1>
             {isSuperAdmin && (
@@ -867,7 +867,7 @@ export default function SettingsPage() {
                                   <span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>
                                 </button>
                               ) : (
-                                <span style={{ fontSize: "0.75rem", color: "#94A3B8", fontStyle: "italic", padding: "0 0.5rem" }}>
+                                <span style={{ fontSize: "0.75rem", color: "#94A3B8", fontStyle: "normal", padding: "0 0.5rem" }}>
                                   Root Super Admin
                                 </span>
                               )}

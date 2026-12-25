@@ -430,7 +430,7 @@ export default function DomesticPackages() {
                 </div>
                 <div className="flex items-center gap-2">
                   <a
-                    href={`/customize-package/${selectedPkg.id}`}
+                    href={`/customize-package?id=${selectedPkg.id}`}
                     className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider shadow-sm flex items-center gap-1 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-[15px]">tune</span>

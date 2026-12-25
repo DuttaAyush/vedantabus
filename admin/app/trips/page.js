@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import TripEditModal from "@/components/modals/TripEditModal";
 import TripSeatsModal from "@/components/modals/TripSeatsModal";
 import { adminFetch } from "@/lib/api";
 
-// ── Mock Data ─────────────────────────────────────────────────────────────────
+// -- Mock Data -----------------------------------------------------------------
 
 const TRIPS = [
   { id: "TRP1001", from: "Nagpur",  to: "Pune",      via: "Wardha, Amravati",  plate: "MH 31 AB 1234", busType: "Volvo AC (Sleeper)",       date: "15 Sep 2026", day: "Mon", time: "06:00 AM", avail: 12, total: 40, status: "Ongoing",      busStyle: "silver" },
@@ -47,7 +47,7 @@ const STATUS_MAP = {
   "Cancelled":    { bg: "#FEF2F2", color: "#991B1B", dot: "#EF4444" },
 };
 
-// ── Sub-components ────────────────────────────────────────────────────────────
+// -- Sub-components ------------------------------------------------------------
 
 function SeatBar({ avail, total, disabled }) {
   const pct = total > 0 ? (avail / total) * 100 : 0;
@@ -125,7 +125,7 @@ const TH = {
   zIndex: 10,
 };
 
-// ── Page ──────────────────────────────────────────────────────────────────────
+// -- Page ----------------------------------------------------------------------
 
 export default function TripsPage() {
   const [editingTripId, setEditingTripId] = useState(null);
@@ -199,7 +199,7 @@ export default function TripsPage() {
 
   const filtered = trips.filter(t => {
     const matchStatus = statusFilter === "All Status" || t.status === statusFilter;
-    const matchRoute = routeFilter === "All Routes" || `${t.from} → ${t.to}`.toLowerCase().includes(routeFilter.toLowerCase()) || t.from.toLowerCase().includes(routeFilter.toLowerCase()) || t.to.toLowerCase().includes(routeFilter.toLowerCase());
+    const matchRoute = routeFilter === "All Routes" || `${t.from} ? ${t.to}`.toLowerCase().includes(routeFilter.toLowerCase()) || t.from.toLowerCase().includes(routeFilter.toLowerCase()) || t.to.toLowerCase().includes(routeFilter.toLowerCase());
     const matchBus = busFilter === "All Buses" || t.plate.toLowerCase().includes(busFilter.toLowerCase()) || t.busType.toLowerCase().includes(busFilter.toLowerCase());
     return matchStatus && matchRoute && matchBus;
   });
@@ -238,7 +238,7 @@ export default function TripsPage() {
         {/* Header with View Switcher */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem", flexWrap: "wrap", gap: "1rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Trips & Operations
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>
@@ -330,9 +330,9 @@ export default function TripsPage() {
             <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#94A3B8", marginBottom: "0.3rem" }}>Route</div>
             <select value={routeFilter} onChange={e => handleRouteFilterChange(e.target.value)} style={{ padding: "0.4375rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", cursor: "pointer", outline: "none" }}>
               <option>All Routes</option>
-              <option>Nagpur → Pune</option>
-              <option>Pune → Mumbai</option>
-              <option>Nagpur → Mumbai</option>
+              <option>Nagpur ? Pune</option>
+              <option>Pune ? Mumbai</option>
+              <option>Nagpur ? Mumbai</option>
             </select>
           </div>
 
@@ -415,7 +415,7 @@ export default function TripsPage() {
                       <td style={{ padding: "0.75rem 0.875rem" }}>
                         <Link href={`/routes/new`} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
                           <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>
-                            {t.from} <span style={{ color: "#B91C1C" }}>→</span> {t.to}
+                            {t.from} <span style={{ color: "#B91C1C" }}>?</span> {t.to}
                           </div>
                           <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginTop: 2 }}>Via {t.via}</div>
                         </Link>
@@ -556,7 +556,7 @@ export default function TripsPage() {
       </div>
       )}
 
-      {/* ── LIVE OPERATIONS / TIMELINE CALENDAR VIEW ── */}
+      {/* -- LIVE OPERATIONS / TIMELINE CALENDAR VIEW -- */}
       {viewMode === "operations" && (
         <div style={{ background: "#fff", borderRadius: 12, border: "1px solid #F1F5F9", boxShadow: "0 1px 4px rgba(0,0,0,0.06)", padding: "1.25rem" }}>
           
@@ -623,7 +623,7 @@ export default function TripsPage() {
 
                 <div>
                   <div style={{ fontSize: "0.9375rem", fontWeight: 700, color: "#0F172A" }}>
-                    {trip.from} <span style={{ color: "#B91C1C" }}>→</span> {trip.to}
+                    {trip.from} <span style={{ color: "#B91C1C" }}>?</span> {trip.to}
                   </div>
                   <div style={{ fontSize: "0.72rem", color: "#64748B", marginTop: 2 }}>{trip.via}</div>
                 </div>
@@ -673,7 +673,7 @@ export default function TripsPage() {
       )}
       </div>
 
-      {/* ── PRINTABLE PASSENGER MANIFEST MODAL ── */}
+      {/* -- PRINTABLE PASSENGER MANIFEST MODAL -- */}
       {manifestTrip && (
         <div style={{
           position: "fixed", inset: 0, backgroundColor: "rgba(0,0,0,0.6)",

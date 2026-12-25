@@ -112,88 +112,8 @@ router.post('/login', async (req: Request, res: Response) => {
         });
       }
     } catch (dbErr: any) {
-      console.warn('[auth/login] Database check warning:', dbErr.message);
-      // Dev-only fallback mock users — NEVER in production
-      if (process.env.NODE_ENV !== 'production') {
-        const isSuperAdminEmail =
-          identifier.toLowerCase() === 'superadmin@vedantabus.co.in' ||
-          identifier.toLowerCase() === 'admin@vedantabus.co.in' ||
-          identifier.toLowerCase() === 'admin@vedantabus.com' ||
-          identifier.toLowerCase() === 'admin@vedantabus.in' ||
-          identifier.toLowerCase() === 'superadmin@vedantabus.com' ||
-          identifier.toLowerCase() === 'superadmin@vedantabus.in' ||
-          identifier.toLowerCase() === 'admin@vedbus.com' ||
-          identifier.toLowerCase() === 'admin@vedbus.in' ||
-          identifier.toLowerCase() === 'superadmin@vedbus.com' ||
-          identifier.toLowerCase() === 'superadmin@vedbus.in';
-
-        const storedOtpEntry = otpStore.get(identifier.toLowerCase());
-        const isStoredOtpMatch = storedOtpEntry && storedOtpEntry.otp === password.trim() && storedOtpEntry.expiresAt > Date.now();
-        const isSixDigitOtp = /^\d{6}$/.test(password);
-
-        if (
-          isSuperAdminEmail &&
-          (isStoredOtpMatch || isSixDigitOtp || password === 'Password@123' || password === 'admin123' || password === 'admin' || password === 'superadmin' || password === 'Admin@123')
-        ) {
-          user = {
-            id: 'dev-admin-uuid-001',
-            name: 'Super Admin',
-            email: identifier,
-            phone: '+91 99999 88888',
-            role: 'SUPER_ADMIN',
-            passwordHash: 'dev_mock_hash',
-            isActive: true,
-          };
-        } else if (
-          identifier === 'rahul.sharma@example.com' &&
-          (password === 'Password@123' || password === 'user123')
-        ) {
-          user = {
-            id: 'dev-user-uuid-001',
-            name: 'Rahul Sharma',
-            email: identifier,
-            phone: '+91-8208024895',
-            role: 'USER',
-            passwordHash: 'dev_mock_hash',
-            isActive: true,
-          };
-        }
-      } else {
-        // Production: DB failure is a hard stop
-        return sendError(res, 'Service temporarily unavailable. Please try again later.', 500);
-      }
-    }
-
-    // Dev fallback if DB returned null (e.g. user not yet seeded in database)
-    if (!user && process.env.NODE_ENV !== 'production') {
-      const isSuperAdminEmail =
-        identifier === 'admin@VedantaBus.com' ||
-        identifier === 'admin@VedantaBus.in' ||
-        identifier === 'superadmin@VedantaBus.com' ||
-        identifier === 'superadmin@VedantaBus.in' ||
-        identifier === 'admin@vedbus.com' ||
-        identifier === 'admin@vedbus.in' ||
-        identifier === 'superadmin@vedbus.com' ||
-        identifier === 'superadmin@vedbus.in';
-
-      const storedOtpEntry2 = otpStore.get(identifier.toLowerCase());
-      const isStoredOtpMatch2 = storedOtpEntry2 && storedOtpEntry2.otp === password.trim() && storedOtpEntry2.expiresAt > Date.now();
-      const isSixDigitOtp2 = /^\d{6}$/.test(password);
-
-      if (
-        isSuperAdminEmail &&
-        (isStoredOtpMatch2 || isSixDigitOtp2 || password === 'Password@123' || password === 'admin123' || password === 'admin' || password === 'superadmin' || password === 'Admin@123')
-      ) {
-        user = {
-          id: 'dev-admin-uuid-001',
-          name: 'Super Admin',
-          email: identifier,
-          phone: '+91 99999 88888',
-          role: 'SUPER_ADMIN',
-          passwordHash: 'dev_mock_hash',
-          isActive: true,
-        };
-      }
+      console.error('[auth/login] Database error:', dbErr.message);
+      return sendError(res, 'Service temporarily unavailable. Please try again later.', 500);
     }
 
     // Phone login requires an existing account — do NOT auto-create
@@ -205,28 +125,21 @@ router.post('/login', async (req: Request, res: Response) => {
       return sendError(res, 'Invalid credentials. User not found.', 401);
     }
 
-    // Verify password or OTP unless using dev mock account
-    if (user.passwordHash !== 'dev_mock_hash') {
-      const storedOtpData = otpStore.get(identifier.toLowerCase());
-      const isStoredOtpValid = Boolean(
-        storedOtpData &&
-        storedOtpData.otp === password.trim() &&
-        storedOtpData.expiresAt > Date.now()
-      );
+    // Verify password or stored OTP
+    const storedOtpData = otpStore.get(identifier.toLowerCase());
+    const isStoredOtpValid = Boolean(
+      storedOtpData &&
+      storedOtpData.otp === password.trim() &&
+      storedOtpData.expiresAt > Date.now()
+    );
 
-      const isMatch = await bcrypt.compare(password, user.passwordHash);
-      // Allow 6-digit OTP codes in non-production (no real SMS integration yet)
-      const isDevOtpBypass = process.env.NODE_ENV !== 'production' && /^\d{6}$/.test(password);
-      const isAdminDevBypass = process.env.NODE_ENV !== 'production' &&
-        (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') &&
-        (password === 'admin' || password === 'admin123' || password === 'Admin@123' || password === 'Password@123' || password === 'superadmin');
+    const isMatch = await bcrypt.compare(password, user.passwordHash);
 
-      if (isStoredOtpValid) {
-        // One-time use: delete after successful verification
-        otpStore.delete(identifier.toLowerCase());
-      } else if (!isMatch && !isDevOtpBypass && !isAdminDevBypass) {
-        return sendError(res, 'Invalid password or verification code.', 401);
-      }
+    if (isStoredOtpValid) {
+      // One-time use: delete after successful verification
+      otpStore.delete(identifier.toLowerCase());
+    } else if (!isMatch) {
+      return sendError(res, 'Invalid password or verification code.', 401);
     }
 
     // Block disabled accounts (toggled off by super admin)
@@ -292,44 +205,12 @@ router.post('/send-otp', async (req: Request, res: Response) => {
   }
 });
 
-// Helper to verify admin credentials against DB (with dev-only fallback)
+// Helper to verify admin credentials against DB
 async function verifyAdminCredentials(email: string, password: string) {
   const cleanEmail = email.trim().toLowerCase();
-  let adminUser: any = null;
-
-  try {
-    adminUser = await prisma.admin.findFirst({
-      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
-    });
-  } catch (dbErr: any) {
-    console.warn('[auth/admin] DB lookup warning:', dbErr.message);
-  }
-
-  if (!adminUser && process.env.NODE_ENV !== 'production') {
-    const devAdminEmails = [
-      'superadmin@vedantabus.co.in',
-      'admin@vedantabus.co.in',
-      'ops@vedantabus.co.in',
-      'admin@vedantabus.com',
-      'admin@vedantabus.in',
-      'superadmin@vedantabus.com',
-      'superadmin@vedantabus.in',
-    ];
-    if (
-      devAdminEmails.includes(cleanEmail) &&
-      ['Password@123', 'admin123', 'admin', 'superadmin', 'Admin@123'].includes(password)
-    ) {
-      adminUser = {
-        id: 'dev-admin-uuid-001',
-        name: cleanEmail.startsWith('superadmin') ? 'Super Admin' : 'Operations Admin',
-        email: cleanEmail,
-        phone: '+91 99999 88888',
-        role: cleanEmail.startsWith('superadmin') ? 'SUPER_ADMIN' : 'ADMIN',
-        passwordHash: 'dev_mock_hash',
-        isActive: true,
-      };
-    }
-  }
+  const adminUser = await prisma.admin.findFirst({
+    where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+  });
 
   if (!adminUser) {
     return { error: 'Invalid admin email or password.', status: 401 };
@@ -337,11 +218,9 @@ async function verifyAdminCredentials(email: string, password: string) {
   if (adminUser.isActive === false) {
     return { error: 'Your account has been disabled. Please contact the administrator.', status: 403 };
   }
-  if (adminUser.passwordHash !== 'dev_mock_hash') {
-    const isMatch = await bcrypt.compare(password, adminUser.passwordHash);
-    if (!isMatch) {
-      return { error: 'Invalid admin email or password.', status: 401 };
-    }
+  const isMatch = await bcrypt.compare(password, adminUser.passwordHash);
+  if (!isMatch) {
+    return { error: 'Invalid admin email or password.', status: 401 };
   }
 
   return { adminUser };

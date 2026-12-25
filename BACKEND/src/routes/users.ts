@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { expireOverduePendingPayments, reconcilePaymentStatus } from './payments';
 
 const router = Router();
 
@@ -91,22 +92,47 @@ router.patch('/profile', async (req: AuthRequest, res: Response) => {
 // ── GET /api/users/my-bookings ────────────────────────────────────
 router.get('/my-bookings', async (req: AuthRequest, res: Response) => {
   try {
-    const [busBookings, packageBookings] = await Promise.all([
-      prisma.busBooking.findMany({
-        where: { userId: req.user!.id },
-        include: {
-          trip: {
-            include: { route: true, bus: true },
+    await expireOverduePendingPayments();
+    const fetchBookings = () =>
+      Promise.all([
+        prisma.busBooking.findMany({
+          where: { userId: req.user!.id },
+          include: {
+            trip: {
+              include: { route: true, bus: true },
+            },
+            payments: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true },
+            },
           },
-        },
-        orderBy: { bookingDate: 'desc' },
-      }),
-      prisma.packageBooking.findMany({
-        where: { userId: req.user!.id },
-        include: { package: true },
-        orderBy: { travelDate: 'desc' },
-      }),
-    ]);
+          orderBy: { bookingDate: 'desc' },
+        }),
+        prisma.packageBooking.findMany({
+          where: { userId: req.user!.id },
+          include: {
+            package: true,
+            payments: {
+              orderBy: { createdAt: 'desc' },
+              take: 1,
+              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true },
+            },
+          },
+          orderBy: { travelDate: 'desc' },
+        }),
+      ]);
+
+    let [busBookings, packageBookings] = await fetchBookings();
+    const pendingPayments = [
+      ...busBookings.filter((b) => b.status === 'Pending').map((b) => b.payments?.[0]),
+      ...packageBookings.filter((pb) => pb.status === 'Pending').map((pb) => pb.payments?.[0]),
+    ].filter((p): p is NonNullable<typeof p> => Boolean(p && ['CREATED', 'PENDING'].includes(p.status)));
+
+    if (pendingPayments.length > 0) {
+      await Promise.all(pendingPayments.map((p) => reconcilePaymentStatus(p).catch(() => p)));
+      [busBookings, packageBookings] = await fetchBookings();
+    }
 
     return sendSuccess(res, { busBookings, packageBookings });
   } catch (err) {

@@ -1,3 +1,4 @@
+import React, { Suspense } from 'react';
 import TrackBusClient from './TrackBusClient';
 
 export function generateStaticParams() {
@@ -9,5 +10,9 @@ export function generateStaticParams() {
 
 export default async function Page({ params }) {
   const resolvedParams = await params;
-  return <TrackBusClient params={resolvedParams} />;
+  return (
+    <Suspense fallback={null}>
+      <TrackBusClient params={resolvedParams} />
+    </Suspense>
+  );
 }

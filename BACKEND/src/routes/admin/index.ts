@@ -14,6 +14,7 @@ import supportRoutes        from './support';
 import offerRoutes          from './offers';
 import analyticsRoutes      from './analytics';
 import adminManagementRoutes from './admins';
+import paymentRoutes        from './payments';
 
 const router = Router();
 
@@ -32,6 +33,7 @@ router.use('/packages',         packageRoutes);
 router.use('/support',          supportRoutes);
 router.use('/offers',           offerRoutes);
 router.use('/analytics',        analyticsRoutes);
+router.use('/payments',         paymentRoutes);
 // Super-admin only — has its own isSuperAdmin guard inside
 router.use('/admins',           adminManagementRoutes);
 

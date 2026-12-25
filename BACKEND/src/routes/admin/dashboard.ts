@@ -1,6 +1,7 @@
 ﻿import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { getConfirmedRevenueStats } from '../../utils/revenueAnalytics';
 
 const router = Router();
 
@@ -19,8 +20,7 @@ router.get(['/', '/stats'], async (_req: Request, res: Response) => {
       revenueResult,
       recentBusBookings,
       recentPackageBookings,
-      dailyBusRevenue,
-      dailyPackageRevenue,
+      revenue30Stats,
     ] = await Promise.all([
       // Total registered users
       prisma.user.count({ where: { role: 'USER' } }),
@@ -66,49 +66,24 @@ router.get(['/', '/stats'], async (_req: Request, res: Response) => {
         },
       }),
 
-      // Last 30 days bus bookings grouped by date (for revenue chart)
-      prisma.busBooking.findMany({
-        where: {
-          bookingDate: { gte: day30 },
-          status: 'Confirmed',
-        },
-        select: { bookingDate: true, totalAmount: true },
-        orderBy: { bookingDate: 'asc' },
-      }),
-
-      // Last 30 days package bookings (for revenue chart)
-      prisma.packageBooking.findMany({
-        where: {
-          travelDate: { gte: day30 },
-          status: 'Confirmed',
-        },
-        select: { travelDate: true, totalAmount: true },
-        orderBy: { travelDate: 'asc' },
-      }),
+      // Last 30 days confirmed revenue (shared helper)
+      getConfirmedRevenueStats(day30),
     ]);
 
     const busRevenue     = Number(revenueResult[0]._sum.totalAmount || 0);
     const packageRevenue = Number(revenueResult[1]._sum.totalAmount || 0);
     const totalRevenue   = busRevenue + packageRevenue;
-    // Aggregate daily revenue for chart
-    const revenueByDay: Record<string, number> = {};
-    for (const b of dailyBusRevenue) {
-      const day = b.bookingDate.toISOString().split('T')[0];
-      revenueByDay[day] = (revenueByDay[day] || 0) + Number(b.totalAmount);
-    }
-    for (const p of dailyPackageRevenue || []) {
-      const day = p.travelDate.toISOString().split('T')[0];
-      revenueByDay[day] = (revenueByDay[day] || 0) + Number(p.totalAmount);
-    }
-    const revenueChart = Object.entries(revenueByDay).map(([date, amount]) => ({ date, amount }));
+    const revenueChart   = Object.entries(revenue30Stats.dailyMap)
+      .map(([date, values]) => ({ date, amount: values.total }))
+      .sort((a, b) => a.date.localeCompare(b.date));
 
     // Format bus bookings
     const formattedBus = (recentBusBookings || []).map((b) => ({
       id: b.id,
       type: 'Bus',
       customer: b.user?.name || 'Passenger',
-      email: b.user?.email || 'customer@VedantaBus.in',
-      phone: b.user?.phone || '+91-8208024895',
+      email: b.user?.email || '',
+      phone: b.user?.phone || '',
       route: b.trip?.route ? `${b.trip.route.originCity} → ${b.trip.route.destinationCity}` : 'Intercity Route',
       via: b.trip?.route?.waypoints && b.trip.route.waypoints.length > 0 ? b.trip.route.waypoints.join(', ') : 'Direct Express',
       date: b.trip?.departureDatetime ? b.trip.departureDatetime.toISOString() : (b.bookingDate ? b.bookingDate.toISOString() : new Date().toISOString()),
@@ -123,8 +98,8 @@ router.get(['/', '/stats'], async (_req: Request, res: Response) => {
       id: p.id,
       type: 'Package',
       customer: p.user?.name || 'Traveler',
-      email: p.user?.email || 'customer@VedantaBus.in',
-      phone: p.user?.phone || '+91-8208024895',
+      email: p.user?.email || '',
+      phone: p.user?.phone || '',
       route: p.package?.title || 'Tour Package',
       via: p.package?.category || 'Holiday',
       date: p.travelDate ? p.travelDate.toISOString() : new Date().toISOString(),
@@ -154,26 +129,8 @@ router.get(['/', '/stats'], async (_req: Request, res: Response) => {
       recentBookings: combinedRecentBookings,
     });
   } catch (err: any) {
-    console.warn('[admin/dashboard] Database query failed, using fallback dashboard stats:', err.message);
-    return sendSuccess(res, {
-      stats: {
-        totalUsers: 12580,
-        totalBookings: 1846,
-        busBookings: 1248,
-        packageBookings: 598,
-        activeTrips: 42,
-        totalRevenue: 2452320,
-        busRevenue: 1540000,
-        packageRevenue: 912320,
-      },
-      revenueChart: [
-        { date: '2026-09-01', amount: 40000 },
-        { date: '2026-09-10', amount: 65000 },
-        { date: '2026-09-20', amount: 92000 },
-        { date: '2026-09-30', amount: 115000 },
-      ],
-      recentBookings: [],
-    });
+    console.error('[admin/dashboard] Database query failed:', err.message);
+    return sendError(res, 'Failed to fetch dashboard stats.', 500);
   }
 });
 

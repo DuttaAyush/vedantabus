@@ -149,7 +149,7 @@ export default function RouteEditModal({ isOpen = true, onClose, routeId: propRo
 
       {/* Title */}
       <div style={{ marginBottom: "1.25rem" }}>
-        <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+        <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
           Create Route
         </h1>
         <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.375rem" }}>Add a new bus route with complete details.</p>

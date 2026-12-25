@@ -1,12 +1,15 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { expireOverduePendingPayments } from '../payments';
+import { reconcilePendingRefund } from './payments';
 
 const router = Router();
 
 // ── GET /api/admin/package-bookings ──────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
+    await expireOverduePendingPayments();
     const page     = Math.max(1, parseInt(String(req.query.page     || '1')));
     const limit    = Math.min(50, parseInt(String(req.query.limit    || '20')));
     const skip     = (page - 1) * limit;
@@ -26,6 +29,7 @@ router.get('/', async (req: Request, res: Response) => {
         include: {
           user:    { select: { name: true, email: true, phone: true } },
           package: { select: { title: true, category: true, durationDays: true } },
+          payments: { orderBy: { createdAt: 'desc' } },
         },
       }),
       prisma.packageBooking.count({ where }),
@@ -44,16 +48,20 @@ router.get('/', async (req: Request, res: Response) => {
 // ── GET /api/admin/package-bookings/:id ──────────────────────────
 router.get('/:id', async (req: Request, res: Response) => {
   try {
+    await expireOverduePendingPayments();
     const id = String(req.params.id);
-    const booking = await prisma.packageBooking.findUnique({
-      where: { id },
-      include: {
-        user:    { select: { id: true, name: true, email: true, phone: true } },
-        package: true,
-      },
-    });
-
+    const includeConfig = {
+      user:    { select: { id: true, name: true, email: true, phone: true } },
+      package: true,
+      payments: { include: { refunds: { orderBy: { createdAt: 'desc' as const } } }, orderBy: { createdAt: 'desc' as const } },
+    };
+    let booking = await prisma.packageBooking.findUnique({ where: { id }, include: includeConfig });
     if (!booking) return sendError(res, 'Package booking not found.', 404);
+    const pendingRefundPayment = booking.payments.find((p) => p.status === 'REFUND_PENDING');
+    if (pendingRefundPayment) {
+      await reconcilePendingRefund(pendingRefundPayment.id).catch(() => null);
+      booking = (await prisma.packageBooking.findUnique({ where: { id }, include: includeConfig })) || booking;
+    }
     return sendSuccess(res, booking);
   } catch (err) {
     console.error('[admin/package-bookings/:id GET]', err);
@@ -77,7 +85,10 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
 
     const updated = await prisma.packageBooking.update({
       where: { id },
-      data: { status },
+      data: {
+        status,
+        ...(status === 'Cancelled' || status === 'Refunded' ? { paymentExpiresAt: null } : {}),
+      },
     });
 
     return sendSuccess(res, updated, `Package booking status updated to ${status}.`);

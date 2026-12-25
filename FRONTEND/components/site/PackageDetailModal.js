@@ -163,7 +163,7 @@ export default function PackageDetailModal({ pkg, isOpen, onClose }) {
             </div>
             <div className="flex items-center gap-2">
               <a
-                href={`/customize-package/${pkg.id || 'chardham'}`}
+                href={`/customize-package?id=${pkg.id || 'chardham'}`}
                 className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs uppercase tracking-wider shadow-md flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-[16px]">tune</span>

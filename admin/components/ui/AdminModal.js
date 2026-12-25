@@ -73,7 +73,7 @@ export default function AdminModal({
           <div style={{ minWidth: 0 }}>
             <h2
               style={{
-                fontFamily: "var(--font-playfair, 'Playfair Display')",
+                fontFamily: "var(--font-inter, 'Inter', sans-serif)",
                 fontSize: "1.25rem",
                 fontWeight: 700,
                 color: "#0F172A",

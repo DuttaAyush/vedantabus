@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminModal from "@/components/ui/AdminModal";
 import AdminBoardingPassModal from "@/components/ui/AdminBoardingPassModal";
+import PaymentDetailsCard from "@/components/modals/PaymentDetailsCard";
 import { adminFetch } from "@/lib/api";
 
 export default function PackageBookingDetailModal({ isOpen = true, onClose, bookingId: propBookingId, onUpdated }) {
@@ -21,12 +22,9 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
     setTimeout(() => setToastMessage(""), 3500);
   };
 
-  useEffect(() => {
-    if (!isOpen || !bookingId || bookingId === "default") {
-      setLoading(false);
-      return;
-    }
-    adminFetch(`/api/admin/package-bookings/${bookingId}`)
+  const loadBooking = () => {
+    if (!bookingId || bookingId === "default") return Promise.resolve();
+    return adminFetch(`/api/admin/package-bookings/${bookingId}`)
       .then(res => res.json())
       .then(data => {
         const b = data.data || data;
@@ -34,7 +32,17 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
           setBooking(b);
           setStatus(b.status || "Confirmed");
         }
-      })
+      });
+  };
+
+  useEffect(() => {
+    if (!isOpen || !bookingId || bookingId === "default") {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setBooking(null);
+    loadBooking()
       .catch(err => console.error("Error loading package booking:", err))
       .finally(() => setLoading(false));
   }, [isOpen, bookingId]);
@@ -117,7 +125,7 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
     ? new Date(booking.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) + ", " + new Date(booking.createdAt).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', hour12: true })
     : (booking?.bookingDate 
         ? new Date(booking.bookingDate).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) + ", " + new Date(booking.bookingDate).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', hour12: true })
-        : "Confirmed Booking");
+        : (status === "Pending" ? "Pending" : status === "Cancelled" ? "Cancelled" : status === "Refunded" ? "Refunded" : "Confirmed Booking"));
 
   const travelersList = Array.from({ length: totalTravelers }).map((_, idx) => ({
     num: idx + 1,
@@ -130,8 +138,12 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
 
   return (
     <AdminModal isOpen={isOpen} onClose={onClose} title={`Package Booking ${displayId}`} subtitle={"View complete package booking information, traveller details, payment status and manage the booking."}>
-      
-
+      {loading ? (
+        <div style={{ padding: "3rem 1rem", textAlign: "center", color: "#64748B", fontSize: "0.875rem", fontWeight: 600 }}>
+          Loading package booking details...
+        </div>
+      ) : (
+      <>
       {/* Main Two-Column Grid */}
       <div style={{ display: "grid", gridTemplateColumns: "1fr 340px", gap: "1.25rem", alignItems: "flex-start" }}>
 
@@ -378,33 +390,23 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
           </div>
 
           {/* Payment Details Card */}
-          <div style={CARD_STYLE}>
-            {CARD_HEADER("credit_card", "Payment Details")}
-            <div style={{ padding: "1.125rem 1.25rem" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem", marginBottom: "1rem" }}>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem" }}>
-                  <div>
-                    <div style={{ color: "#0F172A", fontWeight: 600 }}>Package Price</div>
-                    <div style={{ fontSize: "0.7rem", color: "#94A3B8" }}>For {totalTravelers} traveller{totalTravelers > 1 ? "s" : ""}</div>
-                  </div>
-                  <span style={{ fontWeight: 700, color: "#0F172A" }}>{fareFormatted}</span>
-                </div>
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.8125rem" }}>
-                  <span style={{ color: "#64748B" }}>Taxes & Booking Fees</span>
-                  <span style={{ fontWeight: 600, color: "#0F172A" }}>Included</span>
-                </div>
-              </div>
-
-              {/* Total Amount */}
-              <div style={{
-                display: "flex", justifyContent: "space-between", alignItems: "center",
-                padding: "0.875rem 0 0", borderTop: "1px solid #F1F5F9"
-              }}>
-                <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#0F172A" }}>Total Amount</span>
-                <span style={{ fontSize: "1.25rem", fontWeight: 800, color: "#0F172A" }}>{fareFormatted}</span>
-              </div>
-            </div>
-          </div>
+          <PaymentDetailsCard
+            booking={booking}
+            fareFormatted={fareFormatted}
+            lineItems={[
+              {
+                label: "Package Price",
+                sublabel: `For ${totalTravelers} traveller${totalTravelers > 1 ? "s" : ""}`,
+                value: fareFormatted,
+              },
+              { label: "Taxes & Booking Fees", value: "Included" },
+            ]}
+            showToast={showToast}
+            onRefundSuccess={async () => {
+              await loadBooking();
+              onUpdated?.();
+            }}
+          />
 
           {/* Admin Actions Card */}
           <div style={CARD_STYLE}>
@@ -563,6 +565,8 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
           packageTitle: packageTitle,
         }}
       />
+      </>
+      )}
     </AdminModal>
   );
 }

@@ -201,7 +201,7 @@ export default function PackageBookingsPage() {
         {/* Header */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: "0.75rem" }}>
           <div>
-            <h1 style={{ fontFamily: "var(--font-playfair, 'Playfair Display')", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
+            <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               Package Bookings
             </h1>
             <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>
@@ -459,6 +459,11 @@ export default function PackageBookingsPage() {
                             <option key={st} value={st}>{st}</option>
                           ))}
                         </select>
+                        {b.payments?.[0]?.status === "FAILED" && (
+                          <div style={{ fontSize: "0.65rem", fontWeight: 700, color: "#DC2626", marginTop: 3 }}>
+                            Payment Failed
+                          </div>
+                        )}
                       </td>
 
                       {/* Actions */}
