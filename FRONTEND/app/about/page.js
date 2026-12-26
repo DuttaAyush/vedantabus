@@ -181,6 +181,8 @@ export default function AboutUsPage() {
             <img
               src="/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_8.jpg"
               alt="Expressway Journey Across Bharat"
+              loading="lazy"
+              decoding="async"
               className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700"
             />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-950/70 via-transparent to-transparent"></div>
@@ -220,6 +222,8 @@ export default function AboutUsPage() {
                   <img
                     src={srv.image}
                     alt={srv.title}
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-transparent"></div>
@@ -257,6 +261,8 @@ export default function AboutUsPage() {
           <img
             src="/images/yatra_dedicated_spiritual_yatra_sacred_darshan_booking_refined_2.jpg"
             alt="Philosophy Highway Travel"
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover object-center opacity-30"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950/95 via-slate-950/90 to-slate-950/95"></div>
@@ -386,6 +392,8 @@ export default function AboutUsPage() {
           <img
             src="/images/india_map_route.jpg"
             alt="India Route Network Map"
+            loading="lazy"
+            decoding="async"
             className="w-full h-80 sm:h-96 object-contain mx-auto opacity-85"
           />
           
@@ -422,8 +430,10 @@ export default function AboutUsPage() {
       <section className="relative bg-slate-950 text-white py-24 sm:py-28 px-4 sm:px-6 lg:px-8 text-center overflow-hidden">
         <div className="absolute inset-0 z-0">
           <img
-            src="/images/testimonials_bg.png"
+            src="/images/testimonials_bg.webp"
             alt="Highway Sunset Travel"
+            loading="lazy"
+            decoding="async"
             className="w-full h-full object-cover object-center opacity-35"
           />
           <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-slate-950/80 to-brand-scarlet/50 mix-blend-multiply"></div>

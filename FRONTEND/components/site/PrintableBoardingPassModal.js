@@ -341,7 +341,7 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
             ) : (
               <div className="p-5 space-y-1.5 text-xs text-slate-700">
                 <div>Reporting: Please arrive at <strong>{fromStation}</strong> ({reportingTime}). Carry a valid photo ID.</div>
-                <div>Captain: <strong>{driverName}</strong> ({driverPhone}) • Helpline: <strong>+91-8208024895</strong></div>
+                <div>Captain: <strong>{driverName}</strong> ({driverPhone}) • Helpline: <a href="tel:+918208024895" className="font-bold underline">+91-8208024895</a></div>
               </div>
             )}
 
@@ -390,7 +390,7 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
               <div>
                 Amount: <strong>₹{Number(totalFare).toLocaleString('en-IN')}</strong> ({status})
               </div>
-              <div>24x7 Support: +91-8208024895</div>
+              <div>24x7 Support: <a href="tel:+918208024895" className="font-bold underline">+91-8208024895</a></div>
             </div>
           </div>
 

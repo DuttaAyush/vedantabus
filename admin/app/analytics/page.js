@@ -144,7 +144,7 @@ function InteractiveRevenueChart({ data, filterMode }) {
           minWidth: 160
         }}>
           <div style={{ fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
-            {activeItem.date} 2026
+            {activeItem.date}
           </div>
           {(filterMode === "combined" || filterMode === "bus") && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", fontSize: "0.72rem", marginBottom: "0.2rem" }}>

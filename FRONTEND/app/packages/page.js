@@ -115,7 +115,9 @@ export default function CuratedPackagesMasterPage() {
         <div className="absolute inset-0 z-0 overflow-hidden">
           <img
             alt="Curated Travel Highway Banner"
-            src="/images/screen.png"
+            src="/images/screen.webp"
+            fetchPriority="high"
+            decoding="async"
             className="w-full h-full object-cover object-center will-change-transform transition-transform duration-100 ease-out"
             style={{ transform: `scale(${scrollScale})` }}
           />
@@ -276,6 +278,8 @@ export default function CuratedPackagesMasterPage() {
                       <img
                         src={pkg.image}
                         alt={pkg.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-transparent to-slate-950/30 pointer-events-none" />
@@ -372,6 +376,8 @@ export default function CuratedPackagesMasterPage() {
                       <img
                         src={pkg.image}
                         alt={pkg.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-transparent to-slate-950/30 pointer-events-none" />
@@ -468,6 +474,8 @@ export default function CuratedPackagesMasterPage() {
                       <img
                         src={pkg.image}
                         alt={pkg.title}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-b from-slate-950/60 via-transparent to-slate-950/30 pointer-events-none" />

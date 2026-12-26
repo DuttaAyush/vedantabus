@@ -127,6 +127,32 @@ export default function BusBookingsPage() {
   });
 
   const totalRecords = filtered.length;
+
+  const handleExportCsv = () => {
+    if (typeof window === "undefined") return;
+    const headers = ["Booking ID", "Customer", "Phone", "Route", "Travel Date", "Seats", "Amount", "Status"];
+    const escapeCell = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const rows = filtered.map((b) => [
+      b.id,
+      b.user,
+      b.phone,
+      `${b.from} -> ${b.to}`,
+      b.date,
+      Array.isArray(b.seats) ? b.seats.join(", ") : b.seats,
+      b.amount,
+      b.displayStatus || b.status,
+    ]);
+    const csv = [headers, ...rows].map((r) => r.map(escapeCell).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `vedantabus-bookings-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
   const totalPages = Math.max(1, Math.ceil(totalRecords / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
@@ -192,14 +218,21 @@ export default function BusBookingsPage() {
               View and manage all bus ticket bookings. Search, filter and take action as needed.
             </p>
           </div>
-          <button style={{
-            display: "inline-flex", alignItems: "center", gap: "0.375rem",
-            padding: "0.5rem 1rem",
-            backgroundColor: "#fff", color: "#0F172A",
-            border: "1px solid #E2E8F0", borderRadius: 8,
-            fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer",
-            boxShadow: "0 1px 2px rgba(0,0,0,0.05)"
-          }}>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filtered.length === 0}
+            style={{
+              display: "inline-flex", alignItems: "center", gap: "0.375rem",
+              padding: "0.5rem 1rem",
+              backgroundColor: "#fff", color: "#0F172A",
+              border: "1px solid #E2E8F0", borderRadius: 8,
+              fontSize: "0.8125rem", fontWeight: 600,
+              cursor: filtered.length === 0 ? "not-allowed" : "pointer",
+              opacity: filtered.length === 0 ? 0.5 : 1,
+              boxShadow: "0 1px 2px rgba(0,0,0,0.05)"
+            }}
+          >
             <span className="material-symbols-outlined" style={{ fontSize: 17 }}>download</span>
             Export
           </button>

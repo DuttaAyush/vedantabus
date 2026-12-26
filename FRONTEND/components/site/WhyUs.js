@@ -59,7 +59,7 @@ export default function WhyUs() {
       {/* BACKGROUND GRAPHIC IMAGE */}
       <div className="absolute inset-0 z-0">
         <img
-          src="/images/why_us_bg.png"
+          src="/images/why_us_bg.webp"
           alt="Why Book With Us Background"
           loading="lazy"
           decoding="async"

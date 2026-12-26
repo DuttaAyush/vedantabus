@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { invalidateCatalogCache } from '../../utils/catalogCache';
 
 const router = Router();
 
@@ -51,6 +52,7 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
+    invalidateCatalogCache('buses:');
     return sendSuccess(res, bus, 'Bus added to fleet.', 201);
   } catch (err) {
     console.error('[admin/fleet POST]', err);
@@ -121,6 +123,7 @@ router.patch('/:id', async (req: Request, res: Response) => {
       },
     });
 
+    invalidateCatalogCache('buses:');
     return sendSuccess(res, updated, 'Bus updated.');
   } catch (err) {
     console.error('[admin/fleet/:id PATCH]', err);
@@ -159,6 +162,7 @@ router.delete('/:id', async (req: Request, res: Response) => {
     }
 
     await prisma.bus.delete({ where: { id: bus.id } });
+    invalidateCatalogCache('buses:');
     return sendSuccess(res, null, 'Bus removed from fleet.');
   } catch (err) {
     console.error('[admin/fleet/:id DELETE]', err);

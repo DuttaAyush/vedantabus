@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { sendSuccess, sendError } from '../utils/response';
+import { getCatalogCache, setCatalogCache } from '../utils/catalogCache';
 import { evaluateOfferDiscount } from '../utils/offerPricing';
 
 const router = Router();
@@ -10,6 +11,13 @@ const router = Router();
 router.get('/', async (req: Request, res: Response) => {
   try {
     const bookingType = req.query.type ? String(req.query.type).toUpperCase() : null;
+    const cacheKey = `offers:list:${bookingType || 'ALL'}`;
+    const cached = getCatalogCache<any[]>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+      return sendSuccess(res, cached);
+    }
+
     const offers = await prisma.offer.findMany({
       where: {
         isActive: true,
@@ -35,6 +43,8 @@ router.get('/', async (req: Request, res: Response) => {
         maxUsage: o.maxUsage,
         usageCount: o.usageCount,
       }));
+    setCatalogCache(cacheKey, available, 30_000);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
     return sendSuccess(res, available);
   } catch (err) {
     console.error('[offers GET]', err);

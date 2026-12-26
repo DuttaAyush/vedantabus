@@ -1,11 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { adminFetch } from "@/lib/api";
-import Link from "next/link";
+import { buildPackageFormData, getPreviewImageUrl } from "@/lib/packageMedia";
+import PackageBasicMediaFields from "@/components/packages/PackageBasicMediaFields";
 import AdminModal from "@/components/ui/AdminModal";
 
 export default function PackageEditModal({ isOpen = true, onClose, packageId: propPackageId, initialPackage, onUpdated }) {
+  const fileInputRef = useRef(null);
+  const [coverFile, setCoverFile] = useState(null);
+  const [localPreviewUrl, setLocalPreviewUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const [saveSuccess, setSaveSuccess] = useState("");
   const [formData, setFormData] = useState({
     title: "Kedarnath Yatra",
     category: "Spiritual",
@@ -44,15 +51,115 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
 
   useEffect(() => {
     if (!isOpen || !initialPackage) return;
+    setCoverFile(null);
+    setSaveError("");
+    setSaveSuccess("");
+    const rawIt = initialPackage.rawItinerary && typeof initialPackage.rawItinerary === "object" ? initialPackage.rawItinerary : {};
     setFormData(prev => ({
       ...prev,
       title: initialPackage.title || prev.title,
       category: initialPackage.category || prev.category,
-      imageUrl: initialPackage.image || initialPackage.imageUrl || prev.imageUrl,
+      tagline: rawIt.subtitle || initialPackage.location || prev.tagline,
+      imageUrl: initialPackage.image || rawIt.image || prev.imageUrl,
+      days: initialPackage.durationDays ? `${initialPackage.durationDays} Days` : prev.days,
       price: String(initialPackage.priceNum || initialPackage.pricePerPerson || prev.price).replace(/[^0-9]/g, "") || prev.price,
       status: initialPackage.status || prev.status,
     }));
+    if (Array.isArray(rawIt.itinerary) && rawIt.itinerary.length > 0) {
+      setItinerary(rawIt.itinerary.map((d, idx) => ({
+        day: d.day || idx + 1,
+        title: d.title || "",
+        desc: d.desc || "",
+      })));
+    }
+    if (Array.isArray(rawIt.inclusions) && rawIt.inclusions.length > 0) {
+      setInclusions(rawIt.inclusions);
+    }
+    if (Array.isArray(rawIt.exclusions) && rawIt.exclusions.length > 0) {
+      setExclusions(rawIt.exclusions);
+    }
+    if (Array.isArray(rawIt.highlights) && rawIt.highlights.length > 0) {
+      setSelectedTags(rawIt.highlights);
+    }
   }, [isOpen, initialPackage]);
+
+  useEffect(() => {
+    if (!coverFile) {
+      setLocalPreviewUrl("");
+      return;
+    }
+    const objUrl = URL.createObjectURL(coverFile);
+    setLocalPreviewUrl(objUrl);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [coverFile]);
+
+  const activePreviewUrl = localPreviewUrl || getPreviewImageUrl(formData.imageUrl);
+
+  const handleSaveChanges = async (asDraft = false) => {
+    const targetId = initialPackage?.realId || propPackageId;
+    if (!targetId) {
+      setSaveError("Missing package ID.");
+      return;
+    }
+    setSaveError("");
+    setSaveSuccess("");
+    if (!formData.title.trim()) {
+      setSaveError("Package title is required.");
+      return;
+    }
+    const priceNum = Number(String(formData.price).replace(/[^0-9.]/g, ""));
+    if (!priceNum || priceNum <= 0) {
+      setSaveError("Please enter a valid positive price per person.");
+      return;
+    }
+    const durationDays = parseInt(formData.days, 10) || itinerary.length || 5;
+
+    setSaving(true);
+    try {
+      const fd = buildPackageFormData({
+        title: formData.title,
+        category: formData.category,
+        pricePerPerson: priceNum,
+        durationDays,
+        isActive: !asDraft && formData.status === "Active",
+        coverFile,
+        imageUrl: formData.imageUrl,
+        itinerary: {
+          ...(initialPackage?.rawItinerary || {}),
+          subtitle: formData.tagline,
+          duration: `${formData.days} / ${formData.nights}`,
+          itinerary: itinerary.map((d) => ({
+            day: typeof d.day === "number" ? `Day ${d.day}` : String(d.day),
+            title: d.title,
+            desc: d.desc,
+          })),
+          inclusions: inclusions.filter(Boolean),
+          exclusions: exclusions.filter(Boolean),
+          highlights: selectedTags,
+        },
+      });
+
+      const res = await adminFetch(`/api/admin/packages/${encodeURIComponent(targetId)}`, {
+        method: "PATCH",
+        body: fd,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        setSaveError(data?.message || "Failed to update package.");
+        return;
+      }
+
+      setSaveSuccess("Package updated & saved!");
+      if (onUpdated) onUpdated();
+      setTimeout(() => {
+        if (onClose) onClose();
+      }, 500);
+    } catch (err) {
+      setSaveError(err?.message || "Network error while updating package.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const [selectedTags, setSelectedTags] = useState([
     "Satvik Meals", "VIP Darshan Pass", "Couple Friendly", "Family Package"
@@ -150,162 +257,14 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
           </div>
         </div>
 
-        {/* Row 2: Tagline & Cover Image URL */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem", marginBottom: "1.25rem" }}>
-          <div>
-            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem" }}>
-              Tagline / Short Description <span style={{ color: "#DC2626" }}>*</span>
-            </label>
-            <input
-              type="text"
-              value={formData.tagline}
-              onChange={e => setFormData({ ...formData, tagline: e.target.value })}
-              style={{
-                width: "100%", padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
-                borderRadius: 8, fontSize: "0.8125rem", color: "#0F172A", outline: "none"
-              }}
-            />
-            {/* Visual Cover Preview Thumbnail */}
-            <div style={{
-              marginTop: "0.75rem", height: 120, borderRadius: 8,
-              background: "linear-gradient(135deg, #334155 0%, #0F172A 100%)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              position: "relative", overflow: "hidden"
-            }}>
-              <div style={{
-                position: "absolute", inset: 0, opacity: 0.2,
-                backgroundImage: "radial-gradient(#fff 1px, transparent 1px)", backgroundSize: "10px 10px"
-              }} />
-              <div style={{ textAlign: "center", color: "#fff", zIndex: 1 }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 36, color: "#F59E0B" }}>temple_hindu</span>
-                <div style={{ fontSize: "0.75rem", fontWeight: 700, marginTop: "0.2rem" }}>Kedarnath Dham Cover Preview</div>
-              </div>
-              <button style={{
-                position: "absolute", top: 8, right: 8, width: 22, height: 22,
-                borderRadius: "50%", backgroundColor: "rgba(0,0,0,0.5)",
-                border: "none", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
-                cursor: "pointer"
-              }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>close</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem" }}>
-              Cover Image URL <span style={{ color: "#DC2626" }}>*</span>
-            </label>
-            <div style={{ position: "relative" }}>
-              <input
-                type="text"
-                value={formData.imageUrl}
-                onChange={e => setFormData({ ...formData, imageUrl: e.target.value })}
-                style={{
-                  width: "100%", paddingLeft: "0.75rem", paddingRight: 36, paddingTop: "0.5625rem", paddingBottom: "0.5625rem",
-                  border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
-                  color: "#0F172A", outline: "none"
-                }}
-              />
-              <span className="material-symbols-outlined" style={{
-                position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-                fontSize: 18, color: "#94A3B8"
-              }}>image</span>
-            </div>
-
-            {/* Upload from device drag box */}
-            <div style={{
-              marginTop: "0.75rem", height: 120, borderRadius: 8,
-              border: "1.5px dashed #CBD5E1", backgroundColor: "#F8FAFC",
-              display: "flex", flexDirection: "column", alignItems: "center",
-              justifyContent: "center", cursor: "pointer"
-            }}>
-              <span className="material-symbols-outlined" style={{ fontSize: 24, color: "#64748B", marginBottom: "0.25rem" }}>cloud_upload</span>
-              <div style={{ fontSize: "0.75rem", color: "#2563EB", fontWeight: 600 }}>Or upload from device</div>
-              <div style={{ fontSize: "0.68rem", color: "#94A3B8", marginTop: "0.15rem" }}>Recommended size: 1200 × 675 (JPG, PNG)</div>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 3: Duration, Price, Status */}
-        <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: "1.25rem" }}>
-          <div>
-            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem" }}>
-              Duration <span style={{ color: "#DC2626" }}>*</span>
-            </label>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <select
-                value={formData.days}
-                onChange={e => setFormData({ ...formData, days: e.target.value })}
-                style={{
-                  flex: 1, padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
-                  borderRadius: 8, fontSize: "0.8125rem", color: "#0F172A", outline: "none", backgroundColor: "#fff"
-                }}
-              >
-                <option>4 Days</option>
-                <option>5 Days</option>
-                <option>6 Days</option>
-                <option>7 Days</option>
-                <option>8 Days</option>
-                <option>10 Days</option>
-              </select>
-              <select
-                value={formData.nights}
-                onChange={e => setFormData({ ...formData, nights: e.target.value })}
-                style={{
-                  flex: 1, padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
-                  borderRadius: 8, fontSize: "0.8125rem", color: "#0F172A", outline: "none", backgroundColor: "#fff"
-                }}
-              >
-                <option>3 Nights</option>
-                <option>4 Nights</option>
-                <option>5 Nights</option>
-                <option>6 Nights</option>
-                <option>7 Nights</option>
-                <option>9 Nights</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem" }}>
-              Price per person (₹) <span style={{ color: "#DC2626" }}>*</span>
-            </label>
-            <input
-              type="text"
-              value={formData.price}
-              onChange={e => setFormData({ ...formData, price: e.target.value })}
-              style={{
-                width: "100%", padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
-                borderRadius: 8, fontSize: "0.8125rem", color: "#0F172A", outline: "none"
-              }}
-            />
-          </div>
-
-          <div>
-            <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 600, color: "#475569", marginBottom: "0.35rem" }}>
-              Status <span style={{ color: "#DC2626" }}>*</span>
-            </label>
-            <div style={{ position: "relative" }}>
-              <span style={{
-                position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)",
-                width: 8, height: 8, borderRadius: "50%", backgroundColor: "#16A34A", pointerEvents: "none"
-              }} />
-              <select
-                value={formData.status}
-                onChange={e => setFormData({ ...formData, status: e.target.value })}
-                style={{
-                  width: "100%", paddingLeft: 28, paddingRight: 10, paddingTop: "0.5625rem", paddingBottom: "0.5625rem",
-                  border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
-                  color: "#0F172A", outline: "none", backgroundColor: "#fff", cursor: "pointer"
-                }}
-              >
-                <option>Active</option>
-                <option>Draft</option>
-                <option>Archived</option>
-              </select>
-            </div>
-          </div>
-        </div>
+        <PackageBasicMediaFields
+          formData={formData}
+          setFormData={setFormData}
+          coverFile={coverFile}
+          setCoverFile={setCoverFile}
+          activePreviewUrl={activePreviewUrl}
+          fileInputRef={fileInputRef}
+        />
       </div>
 
       {/* SECTION 2: Itinerary */}
@@ -550,38 +509,63 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
         </div>
       </div>
 
+      {saveError && (
+        <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: 8, backgroundColor: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: "0.8125rem", fontWeight: 600 }}>
+          {saveError}
+        </div>
+      )}
+      {saveSuccess && (
+        <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: 8, backgroundColor: "#DCFCE7", border: "1px solid #BBF7D0", color: "#166534", fontSize: "0.8125rem", fontWeight: 600 }}>
+          {saveSuccess}
+        </div>
+      )}
+
       {/* Bottom Sticky Action Bar */}
       <div style={{
         display: "flex", alignItems: "center", justifyContent: "space-between",
         padding: "1rem 1.5rem", backgroundColor: "#fff", borderRadius: 12,
         border: "1px solid #F1F5F9", boxShadow: "0 1px 4px rgba(0,0,0,0.05)"
       }}>
-        <button style={{
-          display: "inline-flex", alignItems: "center", gap: "0.35rem",
-          padding: "0.5625rem 1rem", border: "1px solid #E2E8F0", borderRadius: 8,
-          backgroundColor: "#fff", color: "#475569", fontSize: "0.8125rem",
-          fontWeight: 600, cursor: "pointer"
-        }}>
-          <span className="material-symbols-outlined" style={{ fontSize: 16 }}>visibility</span>
-          Preview Package
+        <button
+          type="button"
+          onClick={onClose}
+          style={{
+            display: "inline-flex", alignItems: "center", gap: "0.35rem",
+            padding: "0.5625rem 1rem", border: "1px solid #E2E8F0", borderRadius: 8,
+            backgroundColor: "#fff", color: "#475569", fontSize: "0.8125rem",
+            fontWeight: 600, cursor: "pointer"
+          }}
+        >
+          Cancel
         </button>
 
         <div style={{ display: "flex", gap: "0.75rem" }}>
-          <button style={{
-            padding: "0.5625rem 1.25rem", border: "1px solid #E2E8F0", borderRadius: 8,
-            backgroundColor: "#fff", color: "#475569", fontSize: "0.8125rem",
-            fontWeight: 600, cursor: "pointer"
-          }}>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSaveChanges(true)}
+            style={{
+              padding: "0.5625rem 1.25rem", border: "1px solid #E2E8F0", borderRadius: 8,
+              backgroundColor: "#fff", color: "#475569", fontSize: "0.8125rem",
+              fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.6 : 1
+            }}
+          >
             Save as Draft
           </button>
-          <button style={{
-            padding: "0.5625rem 1.5rem", border: "none", borderRadius: 8,
-            backgroundColor: "#B91C1C", color: "#fff", fontSize: "0.8125rem",
-            fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "0.35rem",
-            boxShadow: "0 1px 2px rgba(185,28,28,0.2)"
-          }}>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => handleSaveChanges(false)}
+            style={{
+              padding: "0.5625rem 1.5rem", border: "none", borderRadius: 8,
+              backgroundColor: "#B91C1C", color: "#fff", fontSize: "0.8125rem",
+              fontWeight: 600, cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.7 : 1,
+              display: "inline-flex", alignItems: "center", gap: "0.35rem",
+              boxShadow: "0 1px 2px rgba(185,28,28,0.2)"
+            }}
+          >
             <span className="material-symbols-outlined" style={{ fontSize: 16 }}>save</span>
-            Save Package
+            {saving ? "Compressing & Saving..." : "Save Changes"}
           </button>
         </div>
       </div>

@@ -3,6 +3,11 @@
 export const metadata = {
   title: "VedantaBus Admin Panel",
   description: "VedantaBus internal admin panel — fleet, bookings, packages & analytics.",
+  robots: {
+    index: false,
+    follow: false,
+    nocache: true,
+  },
 };
 
 export default function RootLayout({ children }) {

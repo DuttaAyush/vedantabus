@@ -437,7 +437,7 @@ function PackageCheckoutContent() {
 
   if (pkgLoading) {
     return (
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased overflow-x-hidden">
         <Header />
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="text-center space-y-3">
@@ -452,7 +452,7 @@ function PackageCheckoutContent() {
 
   if (pkgError && !customPackageData) {
     return (
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased overflow-x-hidden">
         <Header />
         <div className="flex-1 flex items-center justify-center p-8">
           <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200 shadow-lg text-center space-y-4">
@@ -474,7 +474,7 @@ function PackageCheckoutContent() {
       subtitle="Please log in or create an account to customize and confirm your holiday package booking."
       redirectTo="/packages"
     >
-      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased">
+      <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800 font-sans antialiased overflow-x-hidden">
         <Header />
 
       {/* TOP ROUTE CONTEXT BAR */}

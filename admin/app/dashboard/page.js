@@ -212,7 +212,7 @@ function RevenueChart({ data }) {
               fontSize="9"
               fill="#94A3B8"
             >
-              {activeItem.label} 2026
+              {activeItem.label}
             </text>
           </g>
         )}
@@ -323,7 +323,7 @@ function BookingVolumeChart({ data }) {
           zIndex: 10,
           boxShadow: "0 4px 6px rgba(0,0,0,0.15)"
         }}>
-          <div><strong>{data[hoverIdx].label} 2026</strong></div>
+          <div><strong>{data[hoverIdx].label}</strong></div>
           <div style={{ color: "#FCA5A5" }}>Bus: {data[hoverIdx].bus}</div>
           <div style={{ color: "#5EEAD4" }}>Packages: {data[hoverIdx].pkg}</div>
         </div>
@@ -364,9 +364,29 @@ export default function DashboardPage() {
   const [kpis, setKpis] = useState(INITIAL_KPIS);
   const [recentBookings, setRecentBookings] = useState([]);
   const [revenueChartData, setRevenueChartData] = useState([]);
+  const [revenueDays, setRevenueDays] = useState(30);
   const [volumeChartData, setVolumeChartData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+
+  const handleRevenueRangeChange = async (days) => {
+    setRevenueDays(days);
+    try {
+      const res = await adminFetch(`/api/admin/analytics/revenue?days=${days}`);
+      const data = await res.json();
+      const chartRaw = Array.isArray(data?.data?.chart) ? data.data.chart : [];
+      if (res.ok && chartRaw.length > 0) {
+        setRevenueChartData(
+          chartRaw.map((pt) => ({
+            label: new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+            value: Number(pt.total || pt.amount || 0),
+          }))
+        );
+      } else if (res.ok) {
+        setRevenueChartData([]);
+      }
+    } catch {}
+  };
 
   const loadDashboardData = async () => {
     setIsLoading(true);
@@ -523,15 +543,20 @@ export default function DashboardPage() {
               </div>
               <p className="chart-sub" style={{ fontSize: "0.75rem", color: "#94A3B8", marginTop: 2 }}>Total revenue from bus bookings and package bookings</p>
             </div>
-            <select className="chart-select" style={{
-              fontSize: "0.75rem", color: "#475569",
-              border: "1px solid #E2E8F0", borderRadius: 6,
-              padding: "0.25rem 0.5rem", background: "#fff", cursor: "pointer",
-              outline: "none",
-            }}>
-              <option>Last 30 Days</option>
-              <option>Last 7 Days</option>
-              <option>Last 90 Days</option>
+            <select
+              className="chart-select"
+              value={revenueDays}
+              onChange={(e) => handleRevenueRangeChange(Number(e.target.value))}
+              style={{
+                fontSize: "0.75rem", color: "#475569",
+                border: "1px solid #E2E8F0", borderRadius: 6,
+                padding: "0.25rem 0.5rem", background: "#fff", cursor: "pointer",
+                outline: "none",
+              }}
+            >
+              <option value={30}>Last 30 Days</option>
+              <option value={7}>Last 7 Days</option>
+              <option value={90}>Last 90 Days</option>
             </select>
           </div>
           <RevenueChart data={revenueChartData} />
@@ -667,12 +692,14 @@ export default function DashboardPage() {
                   <td style={{ padding: "0.875rem 1rem" }}><StatusBadge status={b.status} /></td>
                   <td style={{ padding: "0.875rem 1rem" }}>
                     <div style={{ display: "flex", gap: "0.25rem" }}>
-                      <button style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: "#94A3B8", borderRadius: 6, display: "flex" }}>
-                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>visibility</span>
-                      </button>
-                      <button style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: "#94A3B8", borderRadius: 6, display: "flex" }}>
-                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>more_horiz</span>
-                      </button>
+                      <Link
+                        href={b.type === "Package" ? `/package-bookings?id=${encodeURIComponent(b.id)}` : `/bookings?id=${encodeURIComponent(b.id)}`}
+                        prefetch={false}
+                        title="View booking details"
+                        style={{ padding: 4, color: "#64748B", borderRadius: 6, display: "inline-flex", textDecoration: "none" }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 17 }}>visibility</span>
+                      </Link>
                     </div>
                   </td>
                 </tr>

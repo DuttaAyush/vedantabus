@@ -1,6 +1,7 @@
 ﻿import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { sendError } from '../utils/response';
+import { getCatalogCache, setCatalogCache } from '../utils/catalogCache';
 import {
   formatIstTime,
   getIstDayBounds,
@@ -14,11 +15,20 @@ const router = Router();
 // Public — all active buses in the fleet
 router.get('/', async (_req: Request, res: Response) => {
   try {
+    const cacheKey = 'buses:active';
+    const cached = getCatalogCache<any[]>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.status(200).json(cached);
+    }
+
     const buses = await prisma.bus.findMany({
       where: { status: 'Active' },
       orderBy: { plateNumber: 'asc' },
     });
 
+    setCatalogCache(cacheKey, buses, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     return res.status(200).json(buses);
   } catch (err) {
     console.error('[buses GET]', err);
@@ -30,6 +40,13 @@ router.get('/', async (_req: Request, res: Response) => {
 // Public — aggregated photos and gallery items from active fleet
 router.get('/gallery', async (_req: Request, res: Response) => {
   try {
+    const cacheKey = 'buses:gallery';
+    const cached = getCatalogCache<any>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.status(200).json(cached);
+    }
+
     const buses = await prisma.bus.findMany({
       where: { status: 'Active' },
       select: {
@@ -67,12 +84,15 @@ router.get('/gallery', async (_req: Request, res: Response) => {
       }
     });
 
-    return res.status(200).json({
+    const galleryPayload = {
       success: true,
       totalFleetBuses: buses.length,
       count: galleryItems.length,
       items: galleryItems,
-    });
+    };
+    setCatalogCache(cacheKey, galleryPayload, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    return res.status(200).json(galleryPayload);
   } catch (err) {
     console.error('[buses/gallery GET]', err);
     return sendError(res, 'Failed to fetch fleet gallery.', 500);

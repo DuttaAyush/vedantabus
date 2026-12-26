@@ -228,7 +228,7 @@ export default function AdminPaymentsPage() {
                 <option value="REFUNDED">Refunded</option>
               </select>
 
-              <div style={{ position: "relative" }}>
+              <div style={{ position: "relative", flex: "1 1 200px", maxWidth: 260 }}>
                 <span className="material-symbols-outlined" style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", fontSize: 16, color: "#94A3B8" }}>search</span>
                 <input
                   type="text"
@@ -246,7 +246,7 @@ export default function AdminPaymentsPage() {
                     backgroundColor: "#F8FAFC",
                     color: "#0F172A",
                     outline: "none",
-                    width: 240,
+                    width: "100%",
                   }}
                 />
               </div>

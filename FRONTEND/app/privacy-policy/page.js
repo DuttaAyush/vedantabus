@@ -57,7 +57,10 @@ export default function PrivacyPolicyPage() {
             <section className="space-y-2">
               <h2 className="text-lg font-bold text-slate-900 font-serif">6. Contact Us</h2>
               <p>
-                For privacy inquiries or data requests, email our Data Protection Officer at <strong>vedantagroupofcom@gmail.com</strong>.
+                For privacy inquiries or data requests, email our Data Protection Officer at{' '}
+                <a href="mailto:vedantagroupofcom@gmail.com" className="font-bold text-brand-scarlet hover:underline">
+                  vedantagroupofcom@gmail.com
+                </a>.
               </p>
             </section>
           </div>

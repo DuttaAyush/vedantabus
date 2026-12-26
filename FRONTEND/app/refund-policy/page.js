@@ -63,7 +63,11 @@ export default function RefundPolicyPage() {
             <section className="space-y-2">
               <h2 className="text-lg font-bold text-slate-900 font-serif">6. How to Request a Refund</h2>
               <p>
-                You can initiate cancellations directly under your Customer Profile page (`/profile`), or email our refund desk at <strong>vedantagroupofcom@gmail.com</strong> with your Booking ID.
+                You can initiate cancellations directly under your Customer Profile page (`/profile`), or email our refund desk at{' '}
+                <a href="mailto:vedantagroupofcom@gmail.com" className="font-bold text-brand-scarlet hover:underline">
+                  vedantagroupofcom@gmail.com
+                </a>{' '}
+                with your Booking ID.
               </p>
             </section>
           </div>

@@ -8,37 +8,7 @@ import TripEditModal from "@/components/modals/TripEditModal";
 import TripSeatsModal from "@/components/modals/TripSeatsModal";
 import { adminFetch } from "@/lib/api";
 
-// -- Mock Data -----------------------------------------------------------------
-
-const TRIPS = [
-  { id: "TRP1001", from: "Nagpur",  to: "Pune",      via: "Wardha, Amravati",  plate: "MH 31 AB 1234", busType: "Volvo AC (Sleeper)",       date: "15 Sep 2026", day: "Mon", time: "06:00 AM", avail: 12, total: 40, status: "Ongoing",      busStyle: "silver" },
-  { id: "TRP1002", from: "Pune",    to: "Mumbai",    via: "Lonavala",          plate: "MH 40 CD 5678", busType: "Scania AC (Sleeper)",      date: "15 Sep 2026", day: "Mon", time: "08:30 AM", avail: 3,  total: 42, status: "Filling Fast",  busStyle: "red"    },
-  { id: "TRP1003", from: "Nagpur",  to: "Mumbai",    via: "Akola, Buldhana",   plate: "MH 31 EF 9012", busType: "Mercedes AC (Seater)",     date: "15 Sep 2026", day: "Mon", time: "10:00 AM", avail: 28, total: 49, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1004", from: "Bhopal",  to: "Indore",    via: "Sehore",            plate: "MH 49 GH 3456", busType: "Tata AC (Seater)",         date: "15 Sep 2026", day: "Mon", time: "01:30 PM", avail: 18, total: 52, status: "Scheduled",     busStyle: "red"    },
-  { id: "TRP1005", from: "Nagpur",  to: "Hyderabad", via: "Adilabad",          plate: "MH 12 IJ 7890", busType: "Ashok Leyland (Seater)",   date: "16 Sep 2026", day: "Tue", time: "07:00 AM", avail: 5,  total: 45, status: "Filling Fast",  busStyle: "silver" },
-  { id: "TRP1006", from: "Pune",    to: "Bangalore", via: "Hubli, Dharwad",    plate: "MH 31 KL 4321", busType: "Volvo AC (Seater)",        date: "16 Sep 2026", day: "Tue", time: "09:15 AM", avail: 20, total: 48, status: "Scheduled",     busStyle: "red"    },
-  { id: "TRP1007", from: "Mumbai",  to: "Nagpur",    via: "Nashik",            plate: "MH 14 MN 6789", busType: "BharatBenz (Seater)",      date: "16 Sep 2026", day: "Tue", time: "06:45 PM", avail: 35, total: 50, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1008", from: "Indore",  to: "Nagpur",    via: "Betul",             plate: "MH 31 OP 2468", busType: "Eicher (Seater)",          date: "17 Sep 2026", day: "Wed", time: "06:00 AM", avail: 22, total: 45, status: "Scheduled",     busStyle: "red"    },
-  { id: "TRP1009", from: "Nagpur",  to: "Delhi",     via: "Jhansi, Agra",      plate: "MH 40 QR 1357", busType: "Volvo AC (Sleeper)",       date: "17 Sep 2026", day: "Wed", time: "02:30 PM", avail: 8,  total: 40, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1010", from: "Pune",    to: "Nagpur",    via: "Aurangabad",        plate: "MH 12 ST 9753", busType: "Scania AC (Sleeper)",      date: "18 Sep 2026", day: "Thu", time: "09:40 PM", avail: 40, total: 42, status: "Cancelled",     busStyle: "red"    },
-  { id: "TRP1011", from: "Mumbai",  to: "Goa",       via: "Ratnagiri",         plate: "MH 14 AA 1122", busType: "Volvo AC (Sleeper)",       date: "18 Sep 2026", day: "Thu", time: "08:00 PM", avail: 14, total: 40, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1012", from: "Goa",     to: "Mumbai",    via: "Kolhapur",          plate: "MH 31 BB 3344", busType: "Scania AC (Sleeper)",      date: "19 Sep 2026", day: "Fri", time: "07:30 PM", avail: 6,  total: 42, status: "Filling Fast",  busStyle: "red"    },
-  { id: "TRP1013", from: "Hyderabad", to: "Bangalore", via: "Kurnool, Anantapur", plate: "MH 49 CC 5566", busType: "Mercedes AC (Seater)",  date: "19 Sep 2026", day: "Fri", time: "10:15 PM", avail: 25, total: 48, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1014", from: "Nagpur",  to: "Raipur",    via: "Bhandara, Durg",    plate: "MH 12 DD 7788", busType: "Tata AC (Seater)",         date: "20 Sep 2026", day: "Sat", time: "05:30 AM", avail: 30, total: 50, status: "Scheduled",     busStyle: "red"    },
-  { id: "TRP1015", from: "Pune",    to: "Surat",     via: "Navi Mumbai, Vapi", plate: "MH 40 EE 9900", busType: "Ashok Leyland (Seater)",   date: "20 Sep 2026", day: "Sat", time: "06:45 AM", avail: 15, total: 45, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1016", from: "Nashik",  to: "Pune",      via: "Sangamner",         plate: "MH 31 FF 2233", busType: "Volvo AC (Seater)",        date: "21 Sep 2026", day: "Sun", time: "08:00 AM", avail: 2,  total: 44, status: "Filling Fast",  busStyle: "red"    },
-  { id: "TRP1017", from: "Mumbai",  to: "Ahmedabad", via: "Surat, Vadodara",   plate: "MH 14 GG 4455", busType: "BharatBenz (Sleeper)",     date: "21 Sep 2026", day: "Sun", time: "09:30 PM", avail: 38, total: 40, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1018", from: "Nagpur",  to: "Jabalpur",  via: "Seoni",             plate: "MH 49 HH 6677", busType: "Eicher (Seater)",          date: "22 Sep 2026", day: "Mon", time: "07:00 AM", avail: 19, total: 46, status: "Scheduled",     busStyle: "red"    },
-  { id: "TRP1019", from: "Aurangabad", to: "Pune",   via: "Ahmednagar",        plate: "MH 12 II 8899", busType: "Tata Starbus (Seater)",     date: "22 Sep 2026", day: "Mon", time: "11:00 AM", avail: 22, total: 48, status: "Scheduled",     busStyle: "silver" },
-  { id: "TRP1020", from: "Nagpur",  to: "Pune",      via: "Amravati, Jalna",   plate: "MH 31 JJ 1010", busType: "Volvo AC (Sleeper)",       date: "23 Sep 2026", day: "Tue", time: "08:15 PM", avail: 31, total: 40, status: "Scheduled",     busStyle: "red"    },
-];
-
-const STATS = [
-  { label: "Total Trips",     value: "128", icon: "directions_bus", bg: "#EFF6FF", color: "#2563EB", change: "+12%", comp: "vs last month", up: true  },
-  { label: "Upcoming Trips",  value: "42",  icon: "play_circle",    bg: "#ECFDF5", color: "#059669", change: "+8%",  comp: "vs last month", up: true  },
-  { label: "Ongoing Trips",   value: "18",  icon: "check_circle",   bg: "#F0FDF4", color: "#16A34A" },
-  { label: "Completed Trips", value: "62",  icon: "history",        bg: "#FEF2F2", color: "#B91C1C", change: "+15%", comp: "vs last month", up: true  },
-];
+// -- Live API Data Only -------------------------------------------------------
 
 const STATUS_MAP = {
   "Ongoing":      { bg: "#F0FDF4", color: "#166534", dot: "#22C55E" },
@@ -130,12 +100,12 @@ const TH = {
 export default function TripsPage() {
   const [editingTripId, setEditingTripId] = useState(null);
   const [seatsTripId, setSeatsTripId] = useState(null);
-  const [trips, setTrips] = useState(TRIPS);
+  const [trips, setTrips] = useState([]);
   const [viewMode, setViewMode] = useState("table"); // 'table' | 'operations'
   const [opTimeframe, setOpTimeframe] = useState("day"); // 'day' | 'week'
   const [manifestTrip, setManifestTrip] = useState(null);
 
-  const [dateFilter,   setDateFilter]   = useState("2026-09-15");
+  const [dateFilter,   setDateFilter]   = useState("");
   const [routeFilter,  setRouteFilter]  = useState("All Routes");
   const [busFilter,    setBusFilter]    = useState("All Buses");
   const [statusFilter, setStatusFilter] = useState("All Status");
@@ -147,7 +117,7 @@ export default function TripsPage() {
       .then(res => res.json())
       .then(data => {
         const list = Array.isArray(data) ? data : data.data?.trips || data.trips;
-        if (Array.isArray(list) && list.length > 0) {
+        if (Array.isArray(list)) {
           const mapped = list.map((t, i) => ({
             id: t.id.length > 8 ? t.id.slice(0, 8).toUpperCase() : t.id,
             from: t.route?.originCity || "Origin",

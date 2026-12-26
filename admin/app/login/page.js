@@ -13,8 +13,11 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
-  const [step, setStep] = useState("credentials"); // "credentials" | "otp"
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [step, setStep] = useState("credentials"); // "credentials" | "otp" | "forgot-email" | "forgot-reset"
   const [otpSentMessage, setOtpSentMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [otpCooldown, setOtpCooldown] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -38,6 +41,7 @@ export default function LoginPage() {
 
     setLoading(true);
     setError("");
+    setSuccessMessage("");
     try {
       const res = await adminFetch("/api/auth/admin/request-otp", {
         method: "POST",
@@ -48,9 +52,40 @@ export default function LoginPage() {
       if (res.ok && data.success) {
         setStep("otp");
         setOtpCooldown(20);
-        setOtpSentMessage("OTP sent successfully (check backend logs)");
+        setOtpSentMessage("OTP sent successfully on mail.");
       } else {
         setError(data.message || "Invalid credentials. Please check your email and password.");
+      }
+    } catch {
+      setError("Could not reach the server. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const requestResetOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      setError("Please enter your admin email.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setSuccessMessage("");
+    try {
+      const res = await adminFetch("/api/auth/admin/forgot-password", {
+        method: "POST",
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const data = await res.json();
+
+      if (res.ok && data.success) {
+        setStep("forgot-reset");
+        setOtpCooldown(20);
+        setOtpSentMessage(data.message || "OTP sent successfully on mail.");
+      } else {
+        setError(data.message || "Failed to send reset OTP.");
       }
     } catch {
       setError("Could not reach the server. Please check your connection and try again.");
@@ -63,6 +98,59 @@ export default function LoginPage() {
     if (e) e.preventDefault();
     if (step === "credentials") {
       await requestAdminOtp();
+      return;
+    }
+
+    if (step === "forgot-email") {
+      await requestResetOtp();
+      return;
+    }
+
+    if (step === "forgot-reset") {
+      const cleanEmail = email.trim().toLowerCase();
+      if (!otp.trim() || otp.trim().length !== 6) {
+        setError("Please enter the 6-digit reset OTP.");
+        return;
+      }
+      if (!newPassword || newPassword.length < 8) {
+        setError("New password must be at least 8 characters.");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setError("Passwords do not match.");
+        return;
+      }
+
+      setLoading(true);
+      setError("");
+      setSuccessMessage("");
+      try {
+        const res = await adminFetch("/api/auth/admin/reset-password", {
+          method: "POST",
+          body: JSON.stringify({
+            email: cleanEmail,
+            otp: otp.trim(),
+            newPassword,
+          }),
+        });
+        const data = await res.json();
+
+        if (res.ok && data.success) {
+          setStep("credentials");
+          setPassword("");
+          setOtp("");
+          setNewPassword("");
+          setConfirmPassword("");
+          setOtpSentMessage("");
+          setSuccessMessage(data.message || "Password reset successfully. Please sign in with your new password.");
+        } else {
+          setError(data.message || "Invalid or expired reset OTP. Please try again.");
+        }
+      } catch {
+        setError("Could not reach the server. Please check your connection and try again.");
+      } finally {
+        setLoading(false);
+      }
       return;
     }
 
@@ -173,6 +261,32 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* Success Banner */}
+        {successMessage && (
+          <div
+            style={{
+              backgroundColor: "#F0FDF4",
+              border: "1px solid #86EFAC",
+              color: "#166534",
+              padding: "0.75rem 1rem",
+              borderRadius: 8,
+              fontSize: "0.8125rem",
+              marginBottom: "1.25rem",
+              display: "flex",
+              alignItems: "center",
+              gap: "0.5rem",
+            }}
+          >
+            <span
+              className="material-symbols-outlined"
+              style={{ fontSize: 18, color: "#16A34A" }}
+            >
+              check_circle
+            </span>
+            <span>{successMessage}</span>
+          </div>
+        )}
+
         {/* Error Banner */}
         {error && (
           <div
@@ -262,17 +376,40 @@ export default function LoginPage() {
 
               {/* Password */}
               <div>
-                <label
-                  style={{
-                    display: "block",
-                    fontSize: "0.8125rem",
-                    fontWeight: 600,
-                    color: "#334155",
-                    marginBottom: 6,
-                  }}
-                >
-                  Password
-                </label>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label
+                    style={{
+                      fontSize: "0.8125rem",
+                      fontWeight: 600,
+                      color: "#334155",
+                    }}
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep("forgot-email");
+                      setOtp("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setOtpSentMessage("");
+                      setError("");
+                      setSuccessMessage("");
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      color: "#B91C1C",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Forgot password?
+                  </button>
+                </div>
                 <div style={{ position: "relative" }}>
                   <span
                     className="material-symbols-outlined"
@@ -314,6 +451,304 @@ export default function LoginPage() {
                 </div>
               </div>
             </>
+          ) : step === "forgot-email" ? (
+            <div>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <label
+                  style={{
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                  }}
+                >
+                  Reset Password — Admin Email
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep("credentials");
+                    setError("");
+                    setOtpSentMessage("");
+                  }}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    fontSize: "0.75rem",
+                    fontWeight: 600,
+                    color: "#B91C1C",
+                    cursor: "pointer",
+                  }}
+                >
+                  Back to Sign In
+                </button>
+              </div>
+              <div style={{ position: "relative" }}>
+                <span
+                  className="material-symbols-outlined"
+                  style={{
+                    position: "absolute",
+                    left: 12,
+                    top: "50%",
+                    transform: "translateY(-50%)",
+                    fontSize: 18,
+                    color: "#94A3B8",
+                    pointerEvents: "none",
+                  }}
+                >
+                  mail
+                </span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Enter your admin email"
+                  required
+                  autoFocus
+                  style={{
+                    width: "100%",
+                    paddingLeft: 38,
+                    paddingRight: 12,
+                    paddingTop: 10,
+                    paddingBottom: 10,
+                    border: "1px solid #CBD5E1",
+                    borderRadius: 8,
+                    fontSize: "0.875rem",
+                    color: "#0F172A",
+                    outline: "none",
+                    boxSizing: "border-box",
+                    transition: "border-color 150ms",
+                  }}
+                  onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                  onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                />
+              </div>
+              <p style={{ color: "#64748B", fontSize: "0.75rem", marginTop: 8, lineHeight: 1.4 }}>
+                We will send a 6-digit password reset OTP to your registered admin email.
+              </p>
+            </div>
+          ) : step === "forgot-reset" ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+              <div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <label
+                    style={{
+                      fontSize: "0.8125rem",
+                      fontWeight: 600,
+                      color: "#334155",
+                    }}
+                  >
+                    Reset OTP
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep("credentials");
+                      setOtp("");
+                      setNewPassword("");
+                      setConfirmPassword("");
+                      setOtpSentMessage("");
+                      setError("");
+                    }}
+                    style={{
+                      background: "none",
+                      border: "none",
+                      padding: 0,
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                      color: "#B91C1C",
+                      cursor: "pointer",
+                    }}
+                  >
+                    Back to Sign In
+                  </button>
+                </div>
+                <div style={{ position: "relative" }}>
+                  <span
+                    className="material-symbols-outlined"
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 18,
+                      color: "#94A3B8",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    pin
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                    placeholder="Enter 6-digit OTP"
+                    required
+                    autoFocus
+                    style={{
+                      width: "100%",
+                      paddingLeft: 38,
+                      paddingRight: 12,
+                      paddingTop: 10,
+                      paddingBottom: 10,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 8,
+                      fontSize: "0.875rem",
+                      color: "#0F172A",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      letterSpacing: "0.15em",
+                      transition: "border-color 150ms",
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                    onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                  />
+                </div>
+                {otpSentMessage && (
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginTop: 8,
+                      fontSize: "0.75rem",
+                      fontWeight: 600,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, color: "#16A34A" }}>
+                      <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                        check_circle
+                      </span>
+                      <span>{otpSentMessage}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={otpCooldown > 0 || loading}
+                      onClick={requestResetOtp}
+                      style={{
+                        background: "none",
+                        border: "none",
+                        padding: 0,
+                        fontSize: "0.75rem",
+                        fontWeight: 600,
+                        color: otpCooldown > 0 ? "#94A3B8" : "#B91C1C",
+                        cursor: otpCooldown > 0 ? "not-allowed" : "pointer",
+                        textDecoration: otpCooldown > 0 ? "none" : "underline",
+                      }}
+                    >
+                      {otpCooldown > 0 ? `Resend in ${otpCooldown}s` : "Resend OTP"}
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                    marginBottom: 6,
+                  }}
+                >
+                  New Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <span
+                    className="material-symbols-outlined"
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 18,
+                      color: "#94A3B8",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    lock
+                  </span>
+                  <input
+                    type="password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="At least 8 characters"
+                    required
+                    style={{
+                      width: "100%",
+                      paddingLeft: 38,
+                      paddingRight: 12,
+                      paddingTop: 10,
+                      paddingBottom: 10,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 8,
+                      fontSize: "0.875rem",
+                      color: "#0F172A",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      transition: "border-color 150ms",
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                    onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label
+                  style={{
+                    display: "block",
+                    fontSize: "0.8125rem",
+                    fontWeight: 600,
+                    color: "#334155",
+                    marginBottom: 6,
+                  }}
+                >
+                  Confirm New Password
+                </label>
+                <div style={{ position: "relative" }}>
+                  <span
+                    className="material-symbols-outlined"
+                    style={{
+                      position: "absolute",
+                      left: 12,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      fontSize: 18,
+                      color: "#94A3B8",
+                      pointerEvents: "none",
+                    }}
+                  >
+                    lock_reset
+                  </span>
+                  <input
+                    type="password"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Re-enter new password"
+                    required
+                    style={{
+                      width: "100%",
+                      paddingLeft: 38,
+                      paddingRight: 12,
+                      paddingTop: 10,
+                      paddingBottom: 10,
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 8,
+                      fontSize: "0.875rem",
+                      color: "#0F172A",
+                      outline: "none",
+                      boxSizing: "border-box",
+                      transition: "border-color 150ms",
+                    }}
+                    onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
+                    onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
+                  />
+                </div>
+              </div>
+            </div>
           ) : (
             <div>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
@@ -467,11 +902,27 @@ export default function LoginPage() {
                 >
                   progress_activity
                 </span>
-                <span>{step === "otp" ? "Verifying OTP..." : "Verifying Credentials..."}</span>
+                <span>
+                  {step === "otp"
+                    ? "Verifying OTP..."
+                    : step === "forgot-email"
+                      ? "Sending Reset OTP..."
+                      : step === "forgot-reset"
+                        ? "Resetting Password..."
+                        : "Verifying Credentials..."}
+                </span>
               </>
             ) : (
               <>
-                <span>{step === "otp" ? "Verify OTP & Sign In" : "Send OTP"}</span>
+                <span>
+                  {step === "otp"
+                    ? "Verify OTP & Sign In"
+                    : step === "forgot-email"
+                      ? "Send Reset OTP"
+                      : step === "forgot-reset"
+                        ? "Reset Password"
+                        : "Send OTP"}
+                </span>
                 <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
                   arrow_forward
                 </span>

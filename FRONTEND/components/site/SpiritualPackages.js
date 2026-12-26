@@ -374,6 +374,8 @@ export default function SpiritualPackages() {
               <div className="relative h-28 sm:h-40 md:h-48 w-full overflow-hidden bg-slate-100">
                 <img
                   alt={pkg.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   src={pkg.image}
                 />

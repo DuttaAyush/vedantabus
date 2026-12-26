@@ -6,30 +6,7 @@ import AdminShell from "@/components/layout/AdminShell";
 import UserDetailModal from "@/components/modals/UserDetailModal";
 import { adminFetch } from "@/lib/api";
 
-// ── Mock Data ─────────────────────────────────────────────────────────────────
-
-const USERS = [
-  { id: "U10023", name: "Rahul Sharma",    email: "rahul.sharma@gmail.com",  phone: "+91-8208024895", registered: "12 Jan 2025", bookings: 14, status: "Active",  color: "#4F46E5" },
-  { id: "U10024", name: "Sneha Patel",     email: "sneha.patel@gmail.com",   phone: "+91 87654 32109", registered: "08 Jan 2025", bookings: 8,  status: "Active",  color: "#D97706" },
-  { id: "U10025", name: "Amit Verma",      email: "amit.verma@outlook.com",  phone: "+91 76543 21098", registered: "05 Jan 2025", bookings: 3,  status: "Blocked", color: "#059669" },
-  { id: "U10026", name: "Priya Deshmukh",  email: "priya.d@email.com",       phone: "+91 99887 77665", registered: "03 Jan 2025", bookings: 12, status: "Active",  color: "#7C3AED" },
-  { id: "U10027", name: "Vikram Singh",    email: "vikram.singh@gmail.com",  phone: "+91 91234 56789", registered: "28 Dec 2024", bookings: 6,  status: "Active",  color: "#B91C1C" },
-  { id: "U10028", name: "Neha Gupta",      email: "neha.gupta@icloud.com",   phone: "+91 88776 65544", registered: "22 Dec 2024", bookings: 9,  status: "Blocked", color: "#0D9488" },
-  { id: "U10029", name: "Arjun Mehta",     email: "arjun.mehta@gmail.com",   phone: "+91 77665 44332", registered: "18 Dec 2024", bookings: 2,  status: "Active",  color: "#EA580C" },
-  { id: "U10030", name: "Kavya Nair",      email: "kavya.nair@email.com",    phone: "+91 99876 55443", registered: "12 Dec 2024", bookings: 5,  status: "Active",  color: "#DB2777" },
-  { id: "U10031", name: "Rohit Kulkarni",  email: "rohit.k@outlook.com",     phone: "+91 96655 44321", registered: "07 Dec 2024", bookings: 11, status: "Active",  color: "#2563EB" },
-  { id: "U10032", name: "Ananya Reddy",    email: "ananya.reddy@gmail.com",  phone: "+91 95544 33321", registered: "01 Dec 2024", bookings: 4,  status: "Blocked", color: "#9333EA" },
-  { id: "U10033", name: "Suresh Joshi",    email: "suresh.joshi@gmail.com",  phone: "+91 94433 22110", registered: "28 Nov 2024", bookings: 7,  status: "Active",  color: "#4F46E5" },
-  { id: "U10034", name: "Pooja Hegde",     email: "pooja.hegde@yahoo.com",   phone: "+91 93322 11009", registered: "24 Nov 2024", bookings: 15, status: "Active",  color: "#D97706" },
-  { id: "U10035", name: "Manoj Tiwari",    email: "manoj.tiwari@gmail.com",  phone: "+91 92211 00998", registered: "19 Nov 2024", bookings: 1,  status: "Blocked", color: "#059669" },
-  { id: "U10036", name: "Deepika Padukone",email: "deepika.p@gmail.com",     phone: "+91 91100 99887", registered: "14 Nov 2024", bookings: 19, status: "Active",  color: "#7C3AED" },
-  { id: "U10037", name: "Kunal Kapoor",    email: "kunal.kapoor@gmail.com",  phone: "+91 90099 88776", registered: "09 Nov 2024", bookings: 5,  status: "Active",  color: "#B91C1C" },
-  { id: "U10038", name: "Ritu Saxena",     email: "ritu.saxena@outlook.com", phone: "+91 89988 77665", registered: "04 Nov 2024", bookings: 8,  status: "Active",  color: "#0D9488" },
-  { id: "U10039", name: "Aditya Roy",      email: "aditya.roy@gmail.com",    phone: "+91 88877 66554", registered: "30 Oct 2024", bookings: 2,  status: "Blocked", color: "#EA580C" },
-  { id: "U10040", name: "Shruti Haasan",   email: "shruti.h@gmail.com",      phone: "+91 87766 55443", registered: "25 Oct 2024", bookings: 10, status: "Active",  color: "#DB2777" },
-  { id: "U10041", name: "Devendra Fadnavis", email: "devendra.f@gov.in",     phone: "+91 86655 44332", registered: "20 Oct 2024", bookings: 16, status: "Active",  color: "#2563EB" },
-  { id: "U10042", name: "Tanvi Shah",      email: "tanvi.shah@gmail.com",    phone: "+91 85544 33221", registered: "15 Oct 2024", bookings: 3,  status: "Active",  color: "#9333EA" },
-];
+// ── Live API Data Only ───────────────────────────────────────────────────────
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -95,9 +72,10 @@ export default function UsersPage() {
       if (idParam) setSelectedUserId(idParam);
     }
   }, []);
-  const [users, setUsers] = useState(USERS);
+  const [users, setUsers] = useState([]);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState("latest");
   const [selected, setSelected] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -129,15 +107,16 @@ export default function UsersPage() {
       .then(res => res.json())
       .then(data => {
         const list = Array.isArray(data) ? data : data.data?.users || data.users;
-        if (Array.isArray(list) && list.length > 0) {
+        if (Array.isArray(list)) {
           const colors = ["#4F46E5", "#D97706", "#059669", "#7C3AED", "#B91C1C", "#0D9488", "#EA580C", "#DB2777"];
           const mapped = list.map((u, i) => ({
             id: u.id,
             displayId: u.id.length > 8 ? u.id.slice(0, 8).toUpperCase() : u.id,
             name: u.name || "Customer",
             email: u.email,
-            phone: u.phone || "+91-8208024895",
+            phone: u.phone || "—",
             registered: u.createdAt ? new Date(u.createdAt).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Recently",
+            createdAtMs: u.createdAt ? new Date(u.createdAt).getTime() : 0,
             bookings: (u._count?.busBookings || 0) + (u._count?.packageBookings || 0),
             status: u.isActive === false ? "Blocked" : "Active",
             color: colors[i % colors.length]
@@ -158,12 +137,19 @@ export default function UsersPage() {
     setCurrentPage(1);
   };
 
-  const filtered = users.filter((u) => {
-    const matchFilter = filter === "All" || u.status === filter;
-    const q = search.toLowerCase();
-    const matchSearch = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.phone.includes(q);
-    return matchFilter && matchSearch;
-  });
+  const filtered = users
+    .filter((u) => {
+      const matchFilter = filter === "All" || u.status === filter;
+      const q = search.toLowerCase();
+      const matchSearch = !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q) || u.phone.includes(q);
+      return matchFilter && matchSearch;
+    })
+    .sort((a, b) => {
+      if (sortBy === "oldest") return (a.createdAtMs || 0) - (b.createdAtMs || 0);
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "bookings") return (b.bookings || 0) - (a.bookings || 0);
+      return (b.createdAtMs || 0) - (a.createdAtMs || 0);
+    });
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -238,21 +224,10 @@ export default function UsersPage() {
             <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.75rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
               User Management
             </h1>
-            <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBotom: 0 }}>
+            <p style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem", marginBottom: 0 }}>
               Manage registered users, view details, and control access.
             </p>
           </div>
-          <button
-      type="button" style={{
-            display: "flex", alignItems: "center", gap: "0.375rem",
-            padding: "0.5rem 1rem",
-            backgroundColor: "#B91C1C", color: "#fff",
-            border: "none", borderRadius: 8,
-            fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer",
-          }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 17 }}>add</span>
-            Add User
-          </button>
         </div>
 
         {/* Stats Row — Static KPI Header */}
@@ -333,16 +308,23 @@ export default function UsersPage() {
 
           {/* Sort */}
           <div style={{ marginLeft: "auto" }}>
-            <select style={{
-              padding: "0.4375rem 0.75rem",
-              border: "1px solid #E2E8F0", borderRadius: 8,
-              fontSize: "0.8125rem", color: "#475569",
-              backgroundColor: "#fff", cursor: "pointer", outline: "none",
-            }}>
-              <option>Sort by: Latest</option>
-              <option>Sort by: Oldest</option>
-              <option>Sort by: Name A-Z</option>
-              <option>Sort by: Most Bookings</option>
+            <select
+              value={sortBy}
+              onChange={(e) => {
+                setSortBy(e.target.value);
+                setCurrentPage(1);
+              }}
+              style={{
+                padding: "0.4375rem 0.75rem",
+                border: "1px solid #E2E8F0", borderRadius: 8,
+                fontSize: "0.8125rem", color: "#475569",
+                backgroundColor: "#fff", cursor: "pointer", outline: "none",
+              }}
+            >
+              <option value="latest">Sort by: Latest</option>
+              <option value="oldest">Sort by: Oldest</option>
+              <option value="name">Sort by: Name A-Z</option>
+              <option value="bookings">Sort by: Most Bookings</option>
             </select>
           </div>
         </div>

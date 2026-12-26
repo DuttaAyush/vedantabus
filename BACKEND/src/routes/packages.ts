@@ -3,6 +3,8 @@ import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
 import { evaluateOfferDiscount } from '../utils/offerPricing';
+import { getCatalogCache, setCatalogCache } from '../utils/catalogCache';
+import { resolvePublicImageUrl } from '../utils/imageProcessor';
 import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
@@ -38,6 +40,13 @@ router.get('/', async (req: Request, res: Response) => {
       where.category = cat;
     }
 
+    const cacheKey = `packages:list:${where.category || 'ALL'}`;
+    const cached = getCatalogCache<any[]>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.status(200).json(cached);
+    }
+
     const packages = await prisma.tourPackage.findMany({
       where,
       orderBy: { pricePerPerson: 'asc' },
@@ -47,6 +56,7 @@ router.get('/', async (req: Request, res: Response) => {
       const it: any = typeof p.itinerary === 'object' && p.itinerary ? p.itinerary : {};
       return {
         ...it,
+        ...(it.image ? { image: resolvePublicImageUrl(req, it.image) } : {}),
         id: p.id,
         title: p.title,
         category: p.category,
@@ -57,6 +67,8 @@ router.get('/', async (req: Request, res: Response) => {
       };
     });
 
+    setCatalogCache(cacheKey, formatted, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     return res.status(200).json(formatted);
   } catch (err) {
     console.error('[packages GET]', err);
@@ -68,13 +80,22 @@ router.get('/', async (req: Request, res: Response) => {
 // Public — single package detail (supports UUID or slug)
 router.get('/:id', async (req: Request, res: Response) => {
   try {
-    const pkg = await resolveTourPackage(String(req.params.id));
+    const rawId = String(req.params.id);
+    const cacheKey = `packages:detail:${rawId}`;
+    const cached = getCatalogCache<any>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.status(200).json(cached);
+    }
+
+    const pkg = await resolveTourPackage(rawId);
 
     if (!pkg) return sendError(res, 'Package not found.', 404);
 
     const it: any = typeof pkg.itinerary === 'object' && pkg.itinerary ? pkg.itinerary : {};
     const result = {
       ...it,
+      ...(it.image ? { image: resolvePublicImageUrl(req, it.image) } : {}),
       id: pkg.id,
       title: pkg.title,
       category: pkg.category,
@@ -84,6 +105,8 @@ router.get('/:id', async (req: Request, res: Response) => {
       isActive: pkg.isActive ?? true,
     };
 
+    setCatalogCache(cacheKey, result, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
     return res.status(200).json(result);
   } catch (err) {
     console.error('[packages/:id GET]', err);

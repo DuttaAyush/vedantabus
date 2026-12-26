@@ -169,6 +169,10 @@ export default function AdminsManagementPage() {
   // Create admin submit
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
+    if (String(newAdmin.role).toUpperCase() === "SUPER_ADMIN") {
+      notifyError("Super admin cannot be created from UI.");
+      return;
+    }
     if (!newAdmin.name || !newAdmin.email || !newAdmin.phone || !newAdmin.password) {
       notifyError("Please fill in all required fields.");
       return;
@@ -215,6 +219,11 @@ export default function AdminsManagementPage() {
 
   const handleEditSubmit = async (e) => {
     e.preventDefault();
+    const targetAdmin = admins.find((a) => a.id === editAdmin.id);
+    if (String(editAdmin.role).toUpperCase() === "SUPER_ADMIN" && targetAdmin?.role !== "SUPER_ADMIN") {
+      notifyError("Super admin cannot be created from UI.");
+      return;
+    }
     setSubmitting(true);
     try {
       const payload = {

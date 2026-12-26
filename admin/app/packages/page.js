@@ -29,8 +29,7 @@ export default function PackagesPage() {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("Latest First");
 
-  useEffect(() => {
-    let active = true;
+  const loadPackages = () => {
     setLoading(true);
     setLoadError("");
     adminFetch('/api/admin/packages')
@@ -44,17 +43,22 @@ export default function PackagesPage() {
           : Array.isArray(data)
             ? data
             : data?.data?.packages || data?.packages || [];
-        if (!active) return;
         const mapped = list.map((p) => {
           const catRaw = (p.category || "Domestic").toString();
           const catFormatted = catRaw.charAt(0).toUpperCase() + catRaw.slice(1).toLowerCase();
+          const it = typeof p.itinerary === "object" && p.itinerary ? p.itinerary : {};
           return {
             id: p.id.length > 8 ? p.id.slice(0, 8).toUpperCase() : p.id,
+            realId: p.id,
             title: p.title,
-            location: p.destination || p.location || "India",
+            location: it.subtitle || it.route || p.destination || p.location || "India",
             duration: p.durationDays ? `${p.durationDays} Days` : (p.duration || ""),
+            durationDays: p.durationDays || 5,
             exCity: p.startingCity ? `Ex: ${p.startingCity}` : (p.exCity || ""),
             price: Number(p.pricePerPerson ?? p.basePrice ?? p.price ?? 0).toLocaleString('en-IN'),
+            priceNum: Number(p.pricePerPerson ?? p.basePrice ?? p.price ?? 0),
+            image: it.image || p.image || "",
+            rawItinerary: it,
             category: CATEGORY_STYLES[catFormatted] ? catFormatted : "Domestic",
             catIcon: catRaw.toUpperCase() === 'SPIRITUAL' ? 'temple_hindu' : catRaw.toUpperCase() === 'INTERNATIONAL' ? 'public' : 'landscape',
             status: p.isActive !== false ? "Active" : "Draft",
@@ -66,15 +70,16 @@ export default function PackagesPage() {
         setPackagesList(mapped);
       })
       .catch((err) => {
-        if (active) {
-          setLoadError(err?.message || "Failed to load packages from backend.");
-          setPackagesList([]);
-        }
+        setLoadError(err?.message || "Failed to load packages from backend.");
+        setPackagesList([]);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        setLoading(false);
       });
-    return () => { active = false; };
+  };
+
+  useEffect(() => {
+    loadPackages();
   }, []);
 
   const filtered = packagesList.filter(p => {
@@ -256,12 +261,35 @@ export default function PackagesPage() {
                   backgroundSize: "10px 10px"
                 }} />
 
-                {/* Big Center Icon */}
+                {/* Big Center Icon (shown when no cover image or on image error) */}
                 <span className="material-symbols-outlined" style={{
                   fontSize: 54, color: pkg.iconColor, opacity: 0.9, position: "relative", zIndex: 1
                 }}>
                   {pkg.icon}
                 </span>
+
+                {/* Package Cover Image */}
+                {pkg.image && (
+                  <img
+                    src={pkg.image}
+                    alt={pkg.title}
+                    loading="lazy"
+                    onError={(e) => { e.currentTarget.style.display = "none"; }}
+                    style={{
+                      position: "absolute", inset: 0, width: "100%", height: "100%",
+                      objectFit: "cover", zIndex: 1
+                    }}
+                  />
+                )}
+
+                {/* Subtle top scrim for badge readability */}
+                {pkg.image && (
+                  <div style={{
+                    position: "absolute", inset: 0,
+                    background: "linear-gradient(180deg, rgba(15,23,42,0.45) 0%, rgba(15,23,42,0.05) 55%, rgba(15,23,42,0.25) 100%)",
+                    zIndex: 1, pointerEvents: "none"
+                  }} />
+                )}
 
                 {/* Category Badge top-left */}
                 <span style={{
@@ -385,8 +413,9 @@ export default function PackagesPage() {
       <PackageEditModal
         isOpen={Boolean(editingPackage)}
         onClose={() => setEditingPackage(null)}
-        packageId={editingPackage?.id}
+        packageId={editingPackage?.realId || editingPackage?.id}
         initialPackage={editingPackage}
+        onUpdated={loadPackages}
       />
     </AdminShell>
   );

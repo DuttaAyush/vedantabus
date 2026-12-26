@@ -1,8 +1,51 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
+import multer from 'multer';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { invalidateCatalogCache } from '../../utils/catalogCache';
+import { resolvePackageCoverImage } from '../../utils/imageProcessor';
 
 const router = Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+function maybeMultipart(req: Request, res: Response, next: NextFunction) {
+  if (req.is('multipart/form-data')) {
+    upload.single('coverImage')(req, res, (err: any) => {
+      if (err) {
+        return sendError(res, err?.message || 'Invalid image upload.', 400);
+      }
+      return next();
+    });
+  } else {
+    next();
+  }
+}
+
+function parseJsonField(val: any) {
+  if (typeof val !== 'string') return val;
+  try {
+    return JSON.parse(val);
+  } catch {
+    return val;
+  }
+}
+
+function withResolvedImage(req: Request, pkg: any) {
+  if (!pkg || typeof pkg.itinerary !== 'object' || !pkg.itinerary) return pkg;
+  const img = pkg.itinerary.image;
+  if (typeof img === 'string' && img.startsWith('/uploads/')) {
+    const base = (process.env.BACKEND_PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    return {
+      ...pkg,
+      itinerary: { ...pkg.itinerary, image: `${base}${img}` },
+    };
+  }
+  return pkg;
+}
 
 // ── GET /api/admin/packages ───────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
@@ -17,7 +60,7 @@ router.get('/', async (req: Request, res: Response) => {
       include: { _count: { select: { bookings: true } } },
     });
 
-    return sendSuccess(res, packages);
+    return sendSuccess(res, packages.map((p) => withResolvedImage(req, p)));
   } catch (err) {
     console.error('[admin/packages GET]', err);
     return sendError(res, 'Failed to fetch packages.', 500);
@@ -25,9 +68,22 @@ router.get('/', async (req: Request, res: Response) => {
 });
 
 // ── POST /api/admin/packages ──────────────────────────────────────
-router.post('/', async (req: Request, res: Response) => {
+router.post('/', maybeMultipart, async (req: Request, res: Response) => {
   try {
-    const { title, category, pricePerPerson, durationDays, itinerary } = req.body;
+    const { title, category, pricePerPerson, durationDays } = req.body;
+    const rawItinerary = parseJsonField(req.body.itinerary);
+    const itineraryObj: Record<string, any> =
+      rawItinerary && typeof rawItinerary === 'object' && !Array.isArray(rawItinerary)
+        ? { ...rawItinerary }
+        : {};
+    const rawImageUrl = req.body.imageUrl ?? itineraryObj.image;
+    const rawIsActive = req.body.isActive;
+    const isActive =
+      typeof rawIsActive === 'boolean'
+        ? rawIsActive
+        : rawIsActive === 'false'
+        ? false
+        : true;
 
     if (!title || !category || !pricePerPerson || !durationDays) {
       return sendError(res, 'title, category, pricePerPerson, and durationDays are required.', 400);
@@ -41,18 +97,32 @@ router.post('/', async (req: Request, res: Response) => {
       return sendError(res, 'pricePerPerson must be a positive number.', 400);
     }
 
+    try {
+      const processedImage = await resolvePackageCoverImage({
+        fileBuffer: req.file?.buffer,
+        imageUrl: typeof rawImageUrl === 'string' ? rawImageUrl : undefined,
+      });
+      if (processedImage) {
+        itineraryObj.image = processedImage;
+      }
+    } catch (imgErr: any) {
+      return sendError(res, imgErr?.message || 'Failed to process cover image.', 400);
+    }
+
     const pkg = await prisma.tourPackage.create({
       data: {
-        title,
+        title: String(title).trim(),
         category,
         pricePerPerson: Number(pricePerPerson),
         durationDays:   Number(durationDays),
-        itinerary:      itinerary || {},
-        isActive:       true,
+        itinerary:      itineraryObj,
+        isActive,
       },
     });
 
-    return sendSuccess(res, pkg, 'Package created.', 201);
+    invalidateCatalogCache('packages:');
+    invalidateCatalogCache('homepage:');
+    return sendSuccess(res, withResolvedImage(req, pkg), 'Package created.', 201);
   } catch (err) {
     console.error('[admin/packages POST]', err);
     return sendError(res, 'Failed to create package.', 500);
@@ -76,7 +146,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     });
 
     if (!pkg) return sendError(res, 'Package not found.', 404);
-    return sendSuccess(res, pkg);
+    return sendSuccess(res, withResolvedImage(req, pkg));
   } catch (err) {
     console.error('[admin/packages/:id GET]', err);
     return sendError(res, 'Failed to fetch package.', 500);
@@ -84,27 +154,65 @@ router.get('/:id', async (req: Request, res: Response) => {
 });
 
 // ── PATCH /api/admin/packages/:id ────────────────────────────────
-router.patch('/:id', async (req: Request, res: Response) => {
+router.patch('/:id', maybeMultipart, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { title, category, pricePerPerson, durationDays, itinerary, isActive } = req.body;
+    const { title, category, pricePerPerson, durationDays } = req.body;
+    const rawItinerary = req.body.itinerary !== undefined ? parseJsonField(req.body.itinerary) : undefined;
+    const rawIsActive = req.body.isActive;
+    const isActive =
+      typeof rawIsActive === 'boolean'
+        ? rawIsActive
+        : rawIsActive === 'true'
+        ? true
+        : rawIsActive === 'false'
+        ? false
+        : undefined;
 
     const pkg = await prisma.tourPackage.findUnique({ where: { id } });
     if (!pkg) return sendError(res, 'Package not found.', 404);
 
+    const existingIt =
+      pkg.itinerary && typeof pkg.itinerary === 'object' && !Array.isArray(pkg.itinerary)
+        ? { ...(pkg.itinerary as Record<string, any>) }
+        : {};
+    const mergedItinerary =
+      rawItinerary && typeof rawItinerary === 'object' && !Array.isArray(rawItinerary)
+        ? { ...existingIt, ...rawItinerary }
+        : { ...existingIt };
+
+    const rawImageUrl = req.body.imageUrl ?? rawItinerary?.image;
+    const hasImageInput = Boolean(req.file?.buffer) || rawImageUrl !== undefined;
+
+    if (hasImageInput) {
+      try {
+        const processedImage = await resolvePackageCoverImage({
+          fileBuffer: req.file?.buffer,
+          imageUrl: typeof rawImageUrl === 'string' ? rawImageUrl : undefined,
+        });
+        if (processedImage) {
+          mergedItinerary.image = processedImage;
+        }
+      } catch (imgErr: any) {
+        return sendError(res, imgErr?.message || 'Failed to process cover image.', 400);
+      }
+    }
+
     const updated = await prisma.tourPackage.update({
       where: { id },
       data: {
-        ...(title          && { title }),
+        ...(title          && { title: String(title).trim() }),
         ...(category       && { category }),
         ...(pricePerPerson && { pricePerPerson: Number(pricePerPerson) }),
         ...(durationDays   && { durationDays:   Number(durationDays) }),
-        ...(itinerary      && { itinerary }),
+        ...((rawItinerary !== undefined || hasImageInput) && { itinerary: mergedItinerary }),
         ...(typeof isActive === 'boolean' && { isActive }),
       },
     });
 
-    return sendSuccess(res, updated, 'Package updated.');
+    invalidateCatalogCache('packages:');
+    invalidateCatalogCache('homepage:');
+    return sendSuccess(res, withResolvedImage(req, updated), 'Package updated.');
   } catch (err) {
     console.error('[admin/packages/:id PATCH]', err);
     return sendError(res, 'Failed to update package.', 500);
@@ -125,10 +233,14 @@ router.delete('/:id', async (req: Request, res: Response) => {
     if (pkg._count.bookings > 0) {
       // Soft deactivate instead of hard delete to preserve booking records
       await prisma.tourPackage.update({ where: { id }, data: { isActive: false } });
+      invalidateCatalogCache('packages:');
+      invalidateCatalogCache('homepage:');
       return sendSuccess(res, null, `Package deactivated (has ${pkg._count.bookings} booking(s) — cannot hard delete).`);
     }
 
     await prisma.tourPackage.delete({ where: { id } });
+    invalidateCatalogCache('packages:');
+    invalidateCatalogCache('homepage:');
     return sendSuccess(res, null, 'Package deleted.');
   } catch (err) {
     console.error('[admin/packages/:id DELETE]', err);

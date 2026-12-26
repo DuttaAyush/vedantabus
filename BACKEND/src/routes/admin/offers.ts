@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { sendSuccess, sendError } from '../../utils/response';
+import { invalidateCatalogCache } from '../../utils/catalogCache';
 
 const router = Router();
 
@@ -119,6 +120,8 @@ router.post('/', async (req: Request, res: Response) => {
       },
     });
 
+    invalidateCatalogCache('offers:');
+    invalidateCatalogCache('homepage:');
     return sendSuccess(res, offer, 'Offer created.', 201);
   } catch (err) {
     console.error('[admin/offers POST]', err);
@@ -240,6 +243,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
       },
     });
 
+    invalidateCatalogCache('offers:');
+    invalidateCatalogCache('homepage:');
     return sendSuccess(res, updated, 'Offer updated.');
   } catch (err) {
     console.error('[admin/offers/:id PATCH]', err);
@@ -255,6 +260,8 @@ router.delete('/:id', async (req: Request, res: Response) => {
     if (!offer) return sendError(res, 'Offer not found.', 404);
 
     await prisma.offer.delete({ where: { id } });
+    invalidateCatalogCache('offers:');
+    invalidateCatalogCache('homepage:');
     return sendSuccess(res, null, 'Offer deleted.');
   } catch (err) {
     console.error('[admin/offers/:id DELETE]', err);

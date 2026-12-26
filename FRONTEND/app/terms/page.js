@@ -57,7 +57,14 @@ export default function TermsPage() {
             <section className="space-y-2">
               <h2 className="text-lg font-bold text-slate-900 font-serif">6. Contact Information</h2>
               <p>
-                For questions regarding these Terms &amp; Conditions, please contact us at <strong>vedantagroupofcom@gmail.com</strong> or via toll-free helpline at <strong>+91-8208024895</strong>.
+                For questions regarding these Terms &amp; Conditions, please contact us at{' '}
+                <a href="mailto:vedantagroupofcom@gmail.com" className="font-bold text-brand-scarlet hover:underline">
+                  vedantagroupofcom@gmail.com
+                </a>{' '}
+                or via toll-free helpline at{' '}
+                <a href="tel:+918208024895" className="font-bold text-brand-scarlet hover:underline">
+                  +91-8208024895
+                </a>.
               </p>
             </section>
           </div>

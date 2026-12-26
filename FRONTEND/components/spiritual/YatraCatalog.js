@@ -142,6 +142,8 @@ export default function YatraCatalog() {
               <div className="relative h-52 w-full overflow-hidden">
                 <img
                   alt={pkg.title}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   src={pkg.image}
                 />

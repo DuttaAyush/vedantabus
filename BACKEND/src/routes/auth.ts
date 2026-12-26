@@ -329,6 +329,104 @@ router.post('/admin/verify-otp', async (req: Request, res: Response) => {
   }
 });
 
+// ── POST /api/auth/admin/forgot-password ──────────────────────────
+// Sends a 6-digit password reset OTP to an active admin's email
+router.post('/admin/forgot-password', async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body;
+    if (!email || !String(email).trim()) {
+      return sendError(res, 'Admin email is required.', 400);
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const storeKey = `admin-reset:${cleanEmail}`;
+    const existing = otpStore.get(storeKey);
+    const now = Date.now();
+    if (existing?.lastSentAt && now - existing.lastSentAt < 20000) {
+      const waitSeconds = Math.ceil((20000 - (now - existing.lastSentAt)) / 1000);
+      return sendError(res, `Please wait ${waitSeconds}s before requesting a new OTP.`, 429);
+    }
+
+    const adminUser = await prisma.admin.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+      select: { id: true, email: true, isActive: true },
+    });
+
+    if (adminUser && adminUser.isActive !== false) {
+      const generatedOtp = crypto.randomInt(100000, 1000000).toString();
+      otpStore.set(storeKey, {
+        otp: generatedOtp,
+        expiresAt: now + 10 * 60 * 1000, // 10 minutes
+        lastSentAt: now,
+      });
+
+      await sendOtpEmail(cleanEmail, generatedOtp);
+      console.log(`[ADMIN FORGOT PASSWORD OTP] Email: ${cleanEmail} | OTP: ${generatedOtp} (expires in 10m)`);
+    }
+
+    return sendSuccess(
+      res,
+      { otpSent: true },
+      'If an active admin account with that email exists, a password reset OTP has been sent on mail.'
+    );
+  } catch (err) {
+    console.error('[auth/admin/forgot-password]', err);
+    return sendError(res, 'Failed to process password reset request.', 500);
+  }
+});
+
+// ── POST /api/auth/admin/reset-password ───────────────────────────
+// Verifies the 6-digit reset OTP and updates the admin's password
+router.post('/admin/reset-password', async (req: Request, res: Response) => {
+  try {
+    const { email, otp, newPassword } = req.body;
+    if (!email || !otp || !newPassword) {
+      return sendError(res, 'Admin email, 6-digit OTP, and new password are required.', 400);
+    }
+
+    const cleanEmail = String(email).trim().toLowerCase();
+    const cleanOtp = String(otp).trim();
+    if (!/^\d{6}$/.test(cleanOtp)) {
+      return sendError(res, 'Please enter a valid 6-digit OTP.', 400);
+    }
+    if (String(newPassword).length < 8) {
+      return sendError(res, 'New password must be at least 8 characters.', 400);
+    }
+
+    const storeKey = `admin-reset:${cleanEmail}`;
+    const stored = otpStore.get(storeKey);
+    if (!stored || stored.otp !== cleanOtp || stored.expiresAt <= Date.now()) {
+      return sendError(res, 'Invalid or expired reset OTP. Please request a new one.', 400);
+    }
+
+    const adminUser = await prisma.admin.findFirst({
+      where: { email: { equals: cleanEmail, mode: 'insensitive' } },
+      select: { id: true, isActive: true },
+    });
+
+    if (!adminUser || adminUser.isActive === false) {
+      return sendError(res, 'Invalid or expired reset OTP. Please request a new one.', 400);
+    }
+
+    const passwordHash = await bcrypt.hash(String(newPassword), 10);
+    await prisma.admin.update({
+      where: { id: adminUser.id },
+      data: { passwordHash },
+    });
+
+    otpStore.delete(storeKey);
+
+    return sendSuccess(
+      res,
+      null,
+      'Password reset successfully. Please sign in with your new password.'
+    );
+  } catch (err) {
+    console.error('[auth/admin/reset-password]', err);
+    return sendError(res, 'Failed to reset admin password.', 500);
+  }
+});
+
 // ── POST /api/auth/logout ─────────────────────────────────────────
 router.post('/logout', (req: Request, res: Response) => {
   res.clearCookie('yatra_access', CLEAR_COOKIE_OPTIONS);

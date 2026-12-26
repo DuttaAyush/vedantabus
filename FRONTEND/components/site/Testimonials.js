@@ -66,7 +66,7 @@ export default function Testimonials() {
       {/* BACKGROUND GRAPHIC IMAGE */}
       <div className="absolute inset-0 z-0">
         <img
-          src="/images/testimonials_bg.png"
+          src="/images/testimonials_bg.webp"
           alt="Testimonials Section Background"
           loading="lazy"
           decoding="async"

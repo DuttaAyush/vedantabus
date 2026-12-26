@@ -42,6 +42,9 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     if (!name || !email || !phone || !password) {
       return sendError(res, 'name, email, phone, and password are all required.', 400);
     }
+    if (String(role).toUpperCase() === 'SUPER_ADMIN') {
+      return sendError(res, 'Super admin cannot be created from UI.', 403);
+    }
     if (password.length < 8) {
       return sendError(res, 'Password must be at least 8 characters.', 400);
     }
@@ -64,7 +67,7 @@ router.post('/', async (req: AuthRequest, res: Response) => {
     const passwordHash = await bcrypt.hash(password, 12);
 
     const admin = await prisma.admin.create({
-      data: { name: String(name).trim(), email: cleanEmail, phone: cleanPhone, passwordHash, role: (role === 'SUPER_ADMIN' ? 'SUPER_ADMIN' : 'ADMIN'), isActive: true },
+      data: { name: String(name).trim(), email: cleanEmail, phone: cleanPhone, passwordHash, role: 'ADMIN', isActive: true },
       select: { id: true, name: true, email: true, phone: true, role: true, isActive: true, createdAt: true },
     });
 
@@ -89,6 +92,9 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
 
     if (target.role === 'SUPER_ADMIN' && req.user?.id !== target.id) {
       return sendError(res, 'Super Admin accounts cannot be edited through this panel.', 403);
+    }
+    if (role && String(role).toUpperCase() === 'SUPER_ADMIN' && target.role !== 'SUPER_ADMIN') {
+      return sendError(res, 'Super admin cannot be created from UI.', 403);
     }
 
     const updateData: any = {};

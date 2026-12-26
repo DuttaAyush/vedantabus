@@ -17,8 +17,9 @@ export const API_BASE_URL = resolveApiBaseUrl();
 
 export async function adminFetch(endpoint, options = {}) {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };

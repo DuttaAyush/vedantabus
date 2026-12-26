@@ -18,9 +18,21 @@ export default function Footer() {
             <p className="text-xs text-slate-400 leading-relaxed mb-4">
               India&apos;s dedicated bus reservation and curated tour booking network. Fast, reliable, and verified comfort.
             </p>
-            <div className="text-xs font-bold text-white flex items-center gap-1.5">
+            <a
+              href="tel:+918208024895"
+              className="text-xs font-bold text-white hover:text-amber-300 inline-flex items-center gap-1.5 transition-colors mb-2"
+            >
               <span className="material-symbols-outlined text-brand-scarlet text-[18px]">support_agent</span>
-              24/7 Helpline: +91-8208024895
+              <span>24/7 Helpline: +91-8208024895</span>
+            </a>
+            <div>
+              <a
+                href="mailto:vedantagroupofcom@gmail.com"
+                className="text-xs text-slate-300 hover:text-white inline-flex items-center gap-1.5 transition-colors"
+              >
+                <span className="material-symbols-outlined text-brand-scarlet text-[16px]">mail</span>
+                <span>vedantagroupofcom@gmail.com</span>
+              </a>
             </div>
           </div>
           <div>
@@ -54,7 +66,7 @@ export default function Footer() {
         </div>
         <div className="flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-4">
           <div className="flex flex-wrap items-center gap-4">
-            <span>© 2025 Vedanta Group Of Companies. All rights reserved.</span>
+            <span>© {new Date().getFullYear()} Vedanta Group Of Companies. All rights reserved.</span>
             <span className="hidden sm:inline">•</span>
             <Link className="hover:text-slate-300 transition-colors" href="/terms">Terms</Link>
             <Link className="hover:text-slate-300 transition-colors" href="/privacy-policy">Privacy</Link>

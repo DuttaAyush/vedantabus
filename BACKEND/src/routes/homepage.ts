@@ -1,13 +1,22 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { sendError } from '../utils/response';
+import { getCatalogCache, setCatalogCache } from '../utils/catalogCache';
+import { resolvePublicImageUrl } from '../utils/imageProcessor';
 
 const router = Router();
 
 // ── GET /api/homepage & /api/homepage/data ────────────────────────
 // Public — aggregated live database data for the landing page
-router.get(['/', '/data'], async (_req: Request, res: Response) => {
+router.get(['/', '/data'], async (req: Request, res: Response) => {
   try {
+    const cacheKey = 'homepage:data';
+    const cached = getCatalogCache<any>(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+      return res.status(200).json(cached);
+    }
+
     const [offers, popularRoutes, featuredPackages] = await Promise.all([
       prisma.offer.findMany({
         where: { isActive: true, isHidden: false, validUntil: { gte: new Date() } },
@@ -38,6 +47,7 @@ router.get(['/', '/data'], async (_req: Request, res: Response) => {
       const it: any = typeof p.itinerary === 'object' && p.itinerary ? p.itinerary : {};
       return {
         ...it,
+        ...(it.image ? { image: resolvePublicImageUrl(req, it.image) } : {}),
         id: p.id,
         title: p.title,
         category: p.category,
@@ -53,11 +63,14 @@ router.get(['/', '/data'], async (_req: Request, res: Response) => {
       featuredPackages: shapedPackages,
     };
 
-    return res.status(200).json({
+    const payload = {
       success: true,
       data: responseData,
       ...responseData,
-    });
+    };
+    setCatalogCache(cacheKey, payload, 60_000);
+    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    return res.status(200).json(payload);
   } catch (err) {
     console.error('[homepage GET]', err);
     return sendError(res, 'Failed to fetch homepage data.', 500);

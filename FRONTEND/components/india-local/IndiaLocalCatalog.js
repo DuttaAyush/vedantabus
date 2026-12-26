@@ -136,7 +136,7 @@ export default function IndiaLocalCatalog() {
             >
               <div>
                 <div className="relative h-48 overflow-hidden">
-                  <img alt={pkg.title} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src={pkg.image} />
+                  <img alt={pkg.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" src={pkg.image} />
                   <span className="absolute top-3 left-3 bg-slate-900/80 backdrop-blur-sm text-white text-[10px] font-bold px-2.5 py-1 rounded-md">
                     {pkg.duration}
                   </span>

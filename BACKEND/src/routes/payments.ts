@@ -259,7 +259,11 @@ export async function reconcilePaymentStatus(payment: any) {
   return await withPaymentDetails(current);
 }
 
-export async function expireOverduePendingPayments() {
+let lastSweepAtMs = 0;
+let inFlightSweepPromise: Promise<void> | null = null;
+const SWEEP_COOLDOWN_MS = 15_000;
+
+async function runExpireOverduePendingPayments() {
   const sweepCutoff = new Date(Date.now() - SWEEP_GRACE_MS);
   const overduePayments = await prisma.payment.findMany({
     where: {
@@ -269,32 +273,70 @@ export async function expireOverduePendingPayments() {
     orderBy: { expiresAt: 'asc' },
     take: 50,
   });
-  for (const payment of overduePayments) {
-    if (payment.status === 'PENDING' && payment.providerOrderId && process.env.HDFC_API_KEY) {
-      try {
-        const gatewayOrder = await getHdfcOrderStatus(payment.providerOrderId);
-        const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
-        if (reconciled !== 'PENDING') {
-          await applyGatewayOutcome(payment, reconciled, gatewayOrder);
-          continue;
+
+  // Process overdue gateway checks in bounded batches to eliminate serial N+1 latency
+  for (let i = 0; i < overduePayments.length; i += 5) {
+    const batch = overduePayments.slice(i, i + 5);
+    await Promise.allSettled(
+      batch.map(async (payment) => {
+        if (payment.status === 'PENDING' && payment.providerOrderId && process.env.HDFC_API_KEY) {
+          try {
+            const gatewayOrder = await getHdfcOrderStatus(payment.providerOrderId);
+            const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
+            if (reconciled !== 'PENDING') {
+              await applyGatewayOutcome(payment, reconciled, gatewayOrder);
+              return;
+            }
+          } catch {
+            // Fall through to expirePayment if gateway status lookup fails
+          }
         }
-      } catch {
-        // Fall through to expirePayment if gateway status lookup fails
-      }
-    }
-    await expirePayment(payment).catch(() => null);
+        await expirePayment(payment).catch(() => null);
+      })
+    );
   }
 
   const overdueBusBookings = await prisma.busBooking.findMany({
     where: { status: 'Pending', paymentExpiresAt: { lte: sweepCutoff } },
-    select: { id: true },
+    select: { id: true, tripId: true, seatNumbers: true },
     orderBy: { paymentExpiresAt: 'asc' },
     take: 50,
   });
-  for (const booking of overdueBusBookings) {
-    const seatsToRelease = await prisma.$transaction((tx) => releaseExpiredBusSeats(tx, booking.id)).catch(() => null);
-    if (seatsToRelease) {
-      await forceReleaseSeats(seatsToRelease.tripId, seatsToRelease.seatNumbers).catch(() => null);
+
+  if (overdueBusBookings.length > 0) {
+    // Group overdue bookings by tripId so each affected Trip row is updated once instead of N+1 transactions
+    const byTrip = new Map<string, { bookingIds: string[]; seatNumbers: string[] }>();
+    for (const b of overdueBusBookings) {
+      if (!b.tripId) continue;
+      const entry = byTrip.get(b.tripId) || { bookingIds: [], seatNumbers: [] };
+      entry.bookingIds.push(b.id);
+      if (Array.isArray(b.seatNumbers)) entry.seatNumbers.push(...b.seatNumbers);
+      byTrip.set(b.tripId, entry);
+    }
+
+    for (const [tripId, group] of byTrip.entries()) {
+      const released = await prisma
+        .$transaction(async (tx) => {
+          const updated = await tx.busBooking.updateMany({
+            where: { id: { in: group.bookingIds }, status: 'Pending' },
+            data: { status: 'Cancelled', paymentExpiresAt: null },
+          });
+          if (updated.count === 0) return false;
+          if (group.seatNumbers.length > 0) {
+            const trip = await tx.trip.findUnique({ where: { id: tripId }, select: { seatStatuses: true } });
+            if (trip?.seatStatuses) {
+              const currentStatuses = toSeatStatusMap(trip.seatStatuses);
+              if (clearSeatGenderMarkers(currentStatuses, group.seatNumbers)) {
+                await tx.trip.update({ where: { id: tripId }, data: { seatStatuses: currentStatuses } });
+              }
+            }
+          }
+          return true;
+        })
+        .catch(() => false);
+      if (released && group.seatNumbers.length > 0) {
+        await forceReleaseSeats(tripId, Array.from(new Set(group.seatNumbers))).catch(() => null);
+      }
     }
   }
 
@@ -302,6 +344,28 @@ export async function expireOverduePendingPayments() {
     where: { status: 'Pending', paymentExpiresAt: { lte: sweepCutoff } },
     data: { status: 'Cancelled', paymentExpiresAt: null },
   }).catch(() => null);
+}
+
+export async function expireOverduePendingPayments() {
+  if (process.env.NODE_ENV === 'test') {
+    await runExpireOverduePendingPayments();
+    return;
+  }
+  if (inFlightSweepPromise) {
+    await inFlightSweepPromise;
+    return;
+  }
+  if (Date.now() - lastSweepAtMs < SWEEP_COOLDOWN_MS) {
+    return;
+  }
+  inFlightSweepPromise = runExpireOverduePendingPayments()
+    .then(() => {
+      lastSweepAtMs = Date.now();
+    })
+    .finally(() => {
+      inFlightSweepPromise = null;
+    });
+  await inFlightSweepPromise;
 }
 
 router.post('/sessions', authenticateJWT, async (req: AuthRequest, res: Response) => {

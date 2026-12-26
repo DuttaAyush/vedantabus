@@ -74,6 +74,8 @@ model Route {
   distanceKm     Int
 
   trips          Trip[]
+
+  @@index([originCity, destinationCity])
 }
 
 enum TripStatus {
@@ -98,6 +100,9 @@ model Trip {
   bus               Bus        @relation(fields: [busId], references: [id])
   route             Route      @relation(fields: [routeId], references: [id])
   bookings          BusBooking[]
+
+  @@index([status, departureDatetime])
+  @@index([routeId, busId, departureDatetime])
 }
 
 enum BookingStatus {
@@ -151,6 +156,10 @@ model BusBooking {
   user         User          @relation(fields: [userId], references: [id])
   trip         Trip          @relation(fields: [tripId], references: [id])
   payments     Payment[]
+
+  @@index([tripId, status])
+  @@index([userId, bookingDate])
+  @@index([status, paymentExpiresAt])
 }
 
 enum PackageCategory {
@@ -169,6 +178,8 @@ model TourPackage {
   isActive       Boolean         @default(true)
 
   bookings       PackageBooking[]
+
+  @@index([category, isActive])
 }
 
 model PackageBooking {
@@ -188,6 +199,10 @@ model PackageBooking {
   user           User          @relation(fields: [userId], references: [id])
   package        TourPackage   @relation(fields: [packageId], references: [id])
   payments       Payment[]
+
+  @@index([userId, travelDate])
+  @@index([packageId, status])
+  @@index([status, paymentExpiresAt])
 }
 
 model Payment {
@@ -289,6 +304,8 @@ model SupportTicket {
   createdAt DateTime     @default(now())
 
   user      User         @relation(fields: [userId], references: [id])
+
+  @@index([userId, status])
 }
 
 model ContactInquiry {

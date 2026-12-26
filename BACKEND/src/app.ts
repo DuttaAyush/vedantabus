@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
+import path from 'path';
 import helmet from 'helmet';
 import cors from 'cors';
 import morgan from 'morgan';
@@ -27,7 +28,14 @@ export const app = express();
 app.set('trust proxy', 1);
 
 // ── Security headers ──────────────────────────────────────────────
-app.use(helmet());
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
+
+// Serve compressed uploaded images statically
+app.use('/uploads', express.static(path.resolve(__dirname, '../uploads'), { maxAge: '7d' }));
 
 // ── CORS — dynamic & flexible origin handling ─────────────────────
 const configuredOrigins = [

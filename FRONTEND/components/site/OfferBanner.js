@@ -11,6 +11,8 @@ export default function OfferBanner() {
           <img
             src="/images/international.jpg"
             alt="Breathtaking Santorini sunset view"
+            loading="lazy"
+            decoding="async"
             className="absolute inset-0 w-full h-full object-cover object-right group-hover:scale-105 transition-transform duration-700"
           />
 

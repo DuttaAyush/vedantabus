@@ -134,6 +134,8 @@ export default function SpotlightDomesticDestinations() {
             <div className="relative h-72 overflow-hidden">
               <img
                 alt="Scenic coastal Goa beach resort with turquoise Arabian sea"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 src={domesticSpotlightData[0].image}
               />
@@ -181,6 +183,8 @@ export default function SpotlightDomesticDestinations() {
             <div className="relative h-80 overflow-hidden">
               <img
                 alt="Idyllic Kerala backwaters in Alleppey with luxury traditional wooden houseboat"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 src={domesticSpotlightData[1].image}
               />
@@ -230,6 +234,8 @@ export default function SpotlightDomesticDestinations() {
             <div className="relative h-72 overflow-hidden">
               <img
                 alt="Majestic snow-capped Himalayan valley in Himachal Manali"
+                loading="lazy"
+                decoding="async"
                 className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 src={domesticSpotlightData[2].image}
               />
