@@ -2,10 +2,16 @@
  * Shared helpers for admin package cover image preview & FormData submission.
  */
 
+const FRONTEND_BASE_URL = (process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
+
 export function getPreviewImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return "";
   const trimmed = rawUrl.trim();
   if (!trimmed) return "";
+
+  if (trimmed.startsWith("/images/")) {
+    return `${FRONTEND_BASE_URL}${trimmed}`;
+  }
 
   try {
     const u = new URL(trimmed);

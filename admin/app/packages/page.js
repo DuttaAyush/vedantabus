@@ -5,6 +5,7 @@ import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import PackageEditModal from "@/components/modals/PackageEditModal";
 import { adminFetch } from "@/lib/api";
+import { getPreviewImageUrl } from "@/lib/packageMedia";
 
 const CATEGORY_STYLES = {
   "Spiritual":     { bg: "rgba(254, 243, 199, 0.95)", color: "#B45309", icon: "temple_hindu" },
@@ -271,7 +272,7 @@ export default function PackagesPage() {
                 {/* Package Cover Image */}
                 {pkg.image && (
                   <img
-                    src={pkg.image}
+                    src={getPreviewImageUrl(pkg.image)}
                     alt={pkg.title}
                     loading="lazy"
                     onError={(e) => { e.currentTarget.style.display = "none"; }}
