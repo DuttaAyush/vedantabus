@@ -274,7 +274,7 @@ export default function CuratedPackagesMasterPage() {
                     key={pkg.id}
                     className="bg-white rounded-3xl border border-amber-200/80 shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col group"
                   >
-                    <div className="relative h-52 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
+                    <div className="relative h-40 sm:h-44 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
                       <img
                         src={pkg.image}
                         alt={pkg.title}
@@ -291,7 +291,7 @@ export default function CuratedPackagesMasterPage() {
                       </div>
                     </div>
 
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-2.5">
                       <div>
                         <h3 className="font-serif font-bold text-slate-900 text-base group-hover:text-amber-700 transition-colors line-clamp-2">
                           {pkg.title}
@@ -304,7 +304,7 @@ export default function CuratedPackagesMasterPage() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between">
                         <div>
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Starting From</span>
                           <span className="text-lg font-extrabold text-amber-700">{pkg.price}</span>
@@ -372,7 +372,7 @@ export default function CuratedPackagesMasterPage() {
                     key={pkg.id}
                     className="bg-white rounded-3xl border border-teal-200/80 shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col group"
                   >
-                    <div className="relative h-52 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
+                    <div className="relative h-40 sm:h-44 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
                       <img
                         src={pkg.image}
                         alt={pkg.title}
@@ -389,7 +389,7 @@ export default function CuratedPackagesMasterPage() {
                       </div>
                     </div>
 
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-2.5">
                       <div>
                         <h3 className="font-serif font-bold text-slate-900 text-base group-hover:text-teal-700 transition-colors line-clamp-2">
                           {pkg.title}
@@ -402,7 +402,7 @@ export default function CuratedPackagesMasterPage() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between">
                         <div>
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Starting From</span>
                           <span className="text-lg font-extrabold text-teal-700">{pkg.price}</span>
@@ -470,7 +470,7 @@ export default function CuratedPackagesMasterPage() {
                     key={pkg.id}
                     className="bg-white rounded-3xl border border-emerald-200/80 shadow-md hover:shadow-xl transition-all duration-300 overflow-hidden flex flex-col group"
                   >
-                    <div className="relative h-52 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
+                    <div className="relative h-40 sm:h-44 overflow-hidden cursor-pointer" onClick={() => handleOpenDetails(pkg)}>
                       <img
                         src={pkg.image}
                         alt={pkg.title}
@@ -487,7 +487,7 @@ export default function CuratedPackagesMasterPage() {
                       </div>
                     </div>
 
-                    <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
+                    <div className="p-4 flex-1 flex flex-col justify-between space-y-2.5">
                       <div>
                         <h3 className="font-serif font-bold text-slate-900 text-base group-hover:text-emerald-700 transition-colors line-clamp-2">
                           {pkg.title}
@@ -500,7 +500,7 @@ export default function CuratedPackagesMasterPage() {
                         </p>
                       </div>
 
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                      <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between">
                         <div>
                           <span className="block text-[10px] uppercase font-bold text-slate-400">Starting From</span>
                           <span className="text-lg font-extrabold text-emerald-700">{pkg.price}</span>
@@ -532,7 +532,9 @@ export default function CuratedPackagesMasterPage() {
         )}
         </div>
 
-        <Testimonials />
+        <div className="pt-12 sm:pt-16">
+          <Testimonials />
+        </div>
       </div>
     </main>
 

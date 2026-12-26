@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
-import { buildPackageFormData, getPreviewImageUrl } from "@/lib/packageMedia";
+import { buildPackageFormData, getDefaultCategoryImage, getPreviewImageUrl } from "@/lib/packageMedia";
 import PackageBasicMediaFields from "@/components/packages/PackageBasicMediaFields";
 
 export default function CreatePackagePage() {
@@ -17,44 +17,25 @@ export default function CreatePackagePage() {
   const [saveError, setSaveError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
   const [formData, setFormData] = useState({
-    title: "Kedarnath Yatra",
+    title: "",
     category: "Spiritual",
-    tagline: "A divine journey to the land of Lord Shiva",
-    imageUrl: "https://images.unsplash.com/photo-1605640840605-14ac1855827d",
+    tagline: "",
+    imageUrl: "",
     days: "6 Days",
     nights: "5 Nights",
-    price: "28500",
+    price: "",
     status: "Active"
   });
 
   const [itinerary, setItinerary] = useState([
-    { day: 1, title: "Haridwar – Arrival", desc: "Arrive at Haridwar, meet our representative and transfer to hotel. Evening Ganga Aarti at Har Ki Pauri." },
-    { day: 2, title: "Haridwar – Guptkashi", desc: "Drive to Guptkashi via Devprayag. En route enjoy the scenic beauty of the Himalayas." },
-    { day: 3, title: "Guptkashi – Kedarnath", desc: "Early morning drive to Sonprayag and trek/pony to Kedarnath. Darshan and overnight stay." },
-    { day: 4, title: "Kedarnath – Guptkashi", desc: "Morning darshan, explore surrounding areas and return to Guptkashi." },
-    { day: 5, title: "Guptkashi – Rishikesh", desc: "Drive to Rishikesh. Visit local temples and enjoy leisure time." },
-    { day: 6, title: "Rishikesh – Departure", desc: "After breakfast, transfer to Haridwar for your onward journey." },
+    { day: 1, title: "", desc: "" },
   ]);
 
-  const [inclusions, setInclusions] = useState([
-    "Accommodation in well-rated hotels",
-    "Daily breakfast and dinner",
-    "All transfers by AC vehicle",
-    "Toll, parking and driver allowance",
-    "Experienced tour manager"
-  ]);
+  const [inclusions, setInclusions] = useState([""]);
 
-  const [exclusions, setExclusions] = useState([
-    "Air/Train fare to Haridwar",
-    "Personal expenses (laundry, shopping, etc.)",
-    "Pony/Helicopter charges for Kedarnath",
-    "Travel insurance",
-    "Any additional sightseeing not mentioned"
-  ]);
+  const [exclusions, setExclusions] = useState([""]);
 
-  const [selectedTags, setSelectedTags] = useState([
-    "Satvik Meals", "VIP Darshan Pass", "Couple Friendly", "Family Package"
-  ]);
+  const [selectedTags, setSelectedTags] = useState([]);
 
   useEffect(() => {
     if (!coverFile) {
@@ -66,7 +47,10 @@ export default function CreatePackagePage() {
     return () => URL.revokeObjectURL(objUrl);
   }, [coverFile]);
 
-  const activePreviewUrl = localPreviewUrl || getPreviewImageUrl(formData.imageUrl);
+  const activePreviewUrl =
+    localPreviewUrl ||
+    getPreviewImageUrl(formData.imageUrl) ||
+    getPreviewImageUrl(getDefaultCategoryImage(formData.category));
 
   const handleSavePackage = async (asDraft = false) => {
     setSaveError("");
@@ -91,15 +75,17 @@ export default function CreatePackagePage() {
         durationDays,
         isActive: !asDraft && formData.status === "Active",
         coverFile,
-        imageUrl: formData.imageUrl,
+        imageUrl: formData.imageUrl.trim() || getDefaultCategoryImage(formData.category),
         itinerary: {
           subtitle: formData.tagline,
           duration: `${formData.days} / ${formData.nights}`,
-          itinerary: itinerary.map((d) => ({
-            day: typeof d.day === "number" ? `Day ${d.day}` : String(d.day),
-            title: d.title,
-            desc: d.desc,
-          })),
+          itinerary: itinerary
+            .filter((d) => d.title.trim() || d.desc.trim())
+            .map((d) => ({
+              day: typeof d.day === "number" ? `Day ${d.day}` : String(d.day),
+              title: d.title,
+              desc: d.desc,
+            })),
           inclusions: inclusions.filter(Boolean),
           exclusions: exclusions.filter(Boolean),
           highlights: selectedTags,
@@ -216,6 +202,7 @@ export default function CreatePackagePage() {
             <input
               type="text"
               value={formData.title}
+              placeholder="e.g., Kedarnath Yatra"
               onChange={e => setFormData({ ...formData, title: e.target.value })}
               style={{
                 width: "100%", padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
@@ -294,6 +281,7 @@ export default function CreatePackagePage() {
                 <input
                   type="text"
                   value={item.title}
+                  placeholder="e.g., Haridwar – Arrival"
                   onChange={e => {
                     const next = [...itinerary];
                     next[idx].title = e.target.value;
@@ -314,6 +302,7 @@ export default function CreatePackagePage() {
                 <textarea
                   rows={2}
                   value={item.desc}
+                  placeholder="e.g., Arrive at Haridwar, meet our representative and transfer to hotel..."
                   onChange={e => {
                     const next = [...itinerary];
                     next[idx].desc = e.target.value;
@@ -382,6 +371,7 @@ export default function CreatePackagePage() {
                   <input
                     type="text"
                     value={inc}
+                    placeholder="e.g., Accommodation in well-rated hotels"
                     onChange={e => {
                       const next = [...inclusions];
                       next[i] = e.target.value;
@@ -424,6 +414,7 @@ export default function CreatePackagePage() {
                   <input
                     type="text"
                     value={exc}
+                    placeholder="e.g., Air/Train fare to Haridwar"
                     onChange={e => {
                       const next = [...exclusions];
                       next[i] = e.target.value;

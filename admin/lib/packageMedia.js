@@ -4,6 +4,16 @@
 
 const FRONTEND_BASE_URL = (process.env.NEXT_PUBLIC_FRONTEND_URL || "http://localhost:3000").replace(/\/+$/, "");
 
+export const DEFAULT_CATEGORY_IMAGES = {
+  Spiritual: "/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_10.jpg",
+  Domestic: "/images/yatra_india_local_holiday_travel_packages_1.jpg",
+  International: "/images/yatra_international_holiday_travel_packages_1.jpg",
+};
+
+export function getDefaultCategoryImage(category) {
+  return DEFAULT_CATEGORY_IMAGES[category] || DEFAULT_CATEGORY_IMAGES.Domestic;
+}
+
 export function getPreviewImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return "";
   const trimmed = rawUrl.trim();

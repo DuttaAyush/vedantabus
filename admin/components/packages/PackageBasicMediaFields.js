@@ -1,5 +1,7 @@
 "use client";
 
+import { getDefaultCategoryImage, getPreviewImageUrl } from "@/lib/packageMedia";
+
 export default function PackageBasicMediaFields({
   formData,
   setFormData,
@@ -8,6 +10,9 @@ export default function PackageBasicMediaFields({
   activePreviewUrl,
   fileInputRef,
 }) {
+  const isCustomMedia = Boolean(coverFile || (formData.imageUrl && formData.imageUrl.trim()));
+  const resolvedPreviewUrl =
+    activePreviewUrl || getPreviewImageUrl(getDefaultCategoryImage(formData.category));
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1.25rem", alignItems: "stretch" }}>
       {/* Left Column: Tagline, Duration, Price, Status stacked vertically */}
@@ -19,6 +24,7 @@ export default function PackageBasicMediaFields({
           <textarea
             rows={2}
             value={formData.tagline}
+            placeholder="e.g., A divine journey to the land of Lord Shiva"
             onChange={(e) => setFormData({ ...formData, tagline: e.target.value })}
             style={{
               width: "100%", padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
@@ -73,6 +79,7 @@ export default function PackageBasicMediaFields({
           <input
             type="text"
             value={formData.price}
+            placeholder="e.g., 28500"
             onChange={(e) => setFormData({ ...formData, price: e.target.value })}
             style={{
               width: "100%", padding: "0.5625rem 0.75rem", border: "1px solid #E2E8F0",
@@ -121,6 +128,7 @@ export default function PackageBasicMediaFields({
             placeholder="Paste image URL or Google Drive share link..."
             onChange={(e) => {
               setCoverFile(null);
+              if (fileInputRef.current) fileInputRef.current.value = "";
               setFormData({ ...formData, imageUrl: e.target.value });
             }}
             style={{
@@ -166,8 +174,8 @@ export default function PackageBasicMediaFields({
             flex: 1,
             minHeight: 265,
             borderRadius: 10,
-            border: activePreviewUrl ? "1.5px solid #CBD5E1" : "1.5px dashed #CBD5E1",
-            backgroundColor: activePreviewUrl ? "#0F172A" : "#F8FAFC",
+            border: resolvedPreviewUrl ? "1.5px solid #CBD5E1" : "1.5px dashed #CBD5E1",
+            backgroundColor: resolvedPreviewUrl ? "#0F172A" : "#F8FAFC",
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
@@ -176,13 +184,14 @@ export default function PackageBasicMediaFields({
             position: "relative",
             overflow: "hidden",
             textAlign: "center",
-            padding: activePreviewUrl ? 0 : "1rem",
+            padding: resolvedPreviewUrl ? 0 : "1rem",
           }}
         >
-          {activePreviewUrl ? (
+          {resolvedPreviewUrl ? (
             <>
               <img
-                src={activePreviewUrl}
+                key={resolvedPreviewUrl}
+                src={resolvedPreviewUrl}
                 alt={formData.title || "Cover preview"}
                 onError={(e) => { e.currentTarget.style.display = "none"; }}
                 style={{
@@ -198,29 +207,37 @@ export default function PackageBasicMediaFields({
                 fontSize: "0.72rem", fontWeight: 600
               }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>edit</span>
-                  {coverFile ? `Selected: ${coverFile.name} (click to change)` : "Click image to replace"}
+                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>
+                    {coverFile ? "upload_file" : isCustomMedia ? "edit" : "cloud_upload"}
+                  </span>
+                  {coverFile
+                    ? `Uploaded: ${coverFile.name} (click to replace)`
+                    : isCustomMedia
+                      ? "Previewing URL (click or drag to upload)"
+                      : `Default ${formData.category} cover (click or drag to upload)`}
                 </span>
               </div>
-              <button
-                type="button"
-                title="Clear image"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setCoverFile(null);
-                  setFormData((prev) => ({ ...prev, imageUrl: "" }));
-                  if (fileInputRef.current) fileInputRef.current.value = "";
-                }}
-                style={{
-                  position: "absolute", top: 10, right: 10, width: 26, height: 26,
-                  borderRadius: "50%", backgroundColor: "rgba(15,23,42,0.72)", zIndex: 3,
-                  border: "1px solid rgba(255,255,255,0.25)", color: "#fff",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  cursor: "pointer"
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>close</span>
-              </button>
+              {isCustomMedia && (
+                <button
+                  type="button"
+                  title="Clear custom image and revert to category default"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCoverFile(null);
+                    setFormData((prev) => ({ ...prev, imageUrl: "" }));
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  style={{
+                    position: "absolute", top: 10, right: 10, width: 26, height: 26,
+                    borderRadius: "50%", backgroundColor: "rgba(15,23,42,0.72)", zIndex: 3,
+                    border: "1px solid rgba(255,255,255,0.25)", color: "#fff",
+                    display: "flex", alignItems: "center", justifyContent: "center",
+                    cursor: "pointer"
+                  }}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>close</span>
+                </button>
+              )}
             </>
           ) : (
             <>

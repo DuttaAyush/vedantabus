@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { adminFetch } from "@/lib/api";
-import { buildPackageFormData, getPreviewImageUrl } from "@/lib/packageMedia";
+import { buildPackageFormData, getDefaultCategoryImage, getPreviewImageUrl } from "@/lib/packageMedia";
 import PackageBasicMediaFields from "@/components/packages/PackageBasicMediaFields";
 import AdminModal from "@/components/ui/AdminModal";
 
@@ -93,7 +93,10 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
     return () => URL.revokeObjectURL(objUrl);
   }, [coverFile]);
 
-  const activePreviewUrl = localPreviewUrl || getPreviewImageUrl(formData.imageUrl);
+  const activePreviewUrl =
+    localPreviewUrl ||
+    getPreviewImageUrl(formData.imageUrl) ||
+    getPreviewImageUrl(getDefaultCategoryImage(formData.category));
 
   const handleSaveChanges = async (asDraft = false) => {
     const targetId = initialPackage?.realId || propPackageId;
@@ -123,7 +126,7 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
         durationDays,
         isActive: !asDraft && formData.status === "Active",
         coverFile,
-        imageUrl: formData.imageUrl,
+        imageUrl: formData.imageUrl.trim() || getDefaultCategoryImage(formData.category),
         itinerary: {
           ...(initialPackage?.rawItinerary || {}),
           subtitle: formData.tagline,
