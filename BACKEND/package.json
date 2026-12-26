@@ -9,6 +9,8 @@
     "start": "node dist/server.js",
     "seed": "ts-node src/seed.ts",
     "seed:packages": "ts-node src/seedPackages.ts",
+    "seed:future-trips": "ts-node src/scripts/ensureFutureTrips.ts",
+    "postinstall": "prisma generate",
     "test": "jest --runInBand --detectOpenHandles",
     "test:ci": "jest --runInBand --forceExit --ci",
     "test:coverage": "jest --coverage --runInBand --forceExit",

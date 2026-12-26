@@ -29,15 +29,15 @@ export default function IndiaLocalFixedDepartures() {
               <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full border border-teal-100">Goa Coastal Special</span>
               <span className="text-[11px] font-extrabold text-red-600 bg-red-50 px-2.5 py-0.5 rounded-full">4 Seats Left</span>
             </div>
-            <h3 className="font-serif text-lg font-bold text-slate-900">Nov 29 – Dec 03, 2024</h3>
+            <h3 className="font-serif text-lg font-bold text-slate-900">Jan 03 – Jan 07, 2027</h3>
             <p className="text-xs text-slate-500 mt-1">Mumbai &amp; Pune Volvo pickup. Hindi/English tour escort, 4★ beachfront stay, and heritage latin quarter walk.</p>
             <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Batch Fare</span>
-                <span className="text-lg font-black text-slate-900">₹51,499</span>
+                <span className="text-lg font-black text-slate-900">₹51,999</span>
                 <span className="text-xs text-slate-500"> / person</span>
               </div>
-              <a href="/packages/checkout?package=goa" className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
+              <a href="/packages/checkout?package=goa-coastal" className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
                 <span>Lock Seat</span>
                 <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
               </a>
@@ -50,15 +50,15 @@ export default function IndiaLocalFixedDepartures() {
               <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full border border-teal-100">Kerala Backwaters &amp; Hill</span>
               <span className="text-[11px] font-extrabold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full">Fast Filling</span>
             </div>
-            <h3 className="font-serif text-lg font-bold text-slate-900">Dec 06 – Dec 11, 2024</h3>
+            <h3 className="font-serif text-lg font-bold text-slate-900">Jan 06 – Jan 11, 2027</h3>
             <p className="text-xs text-slate-500 mt-1">Direct departures from Bengaluru &amp; Mumbai. Dedicated Jain chef on tour with private premium houseboat cruise.</p>
             <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
               <div>
                 <span className="text-[10px] text-slate-400 uppercase font-bold block">Batch Fare</span>
-                <span className="text-lg font-black text-slate-900">₹58,999</span>
+                <span className="text-lg font-black text-slate-900">₹58,500</span>
                 <span className="text-xs text-slate-500"> / person</span>
               </div>
-              <a href="/packages/checkout?package=goa" className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
+              <a href="/packages/checkout?package=kerala-backwaters" className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
                 <span>Lock Seat</span>
                 <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
               </a>
@@ -71,7 +71,7 @@ export default function IndiaLocalFixedDepartures() {
               <span className="bg-teal-50 text-teal-800 text-xs font-bold px-3 py-1 rounded-full border border-teal-100">Himachal Christmas Snow</span>
               <span className="text-[11px] font-extrabold text-teal-800 bg-teal-50 px-2.5 py-0.5 rounded-full">Guaranteed Batch</span>
             </div>
-            <h3 className="font-serif text-lg font-bold text-slate-900">Dec 14 – Dec 20, 2024</h3>
+            <h3 className="font-serif text-lg font-bold text-slate-900">Jan 10 – Jan 16, 2027</h3>
             <p className="text-xs text-slate-500 mt-1">Delhi Kashmiri Gate AC BharatBenz pickup. Manali snow sports, Rohtang excursion, and river cottage stay.</p>
             <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between">
               <div>
@@ -79,7 +79,7 @@ export default function IndiaLocalFixedDepartures() {
                 <span className="text-lg font-black text-slate-900">₹54,999</span>
                 <span className="text-xs text-slate-500"> / person</span>
               </div>
-              <a href="/packages/checkout?package=himachal" className="px-4 py-2 bg-slate-900 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
+              <a href="/packages/checkout?package=himachal-manali" className="px-4 py-2 bg-slate-900 hover:bg-teal-700 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1 cursor-pointer">
                 <span>Lock Seat</span>
                 <span className="material-symbols-outlined text-[14px]">arrow_forward</span>
               </a>

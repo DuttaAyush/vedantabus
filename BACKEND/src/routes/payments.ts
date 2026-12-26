@@ -18,6 +18,28 @@ const PAYMENT_WINDOW_MS = (Number(process.env.PAYMENT_WINDOW_MINUTES) || 5) * 60
 const SWEEP_GRACE_MS = 60 * 1000;
 const TERMINAL_SUCCESS_STATUSES = new Set(['SUCCESS', 'REFUND_PENDING', 'REFUNDED']);
 
+const paymentInclude = {
+  busBooking: {
+    include: {
+      trip: { include: { route: true, bus: true } },
+      user: { select: { name: true, email: true, phone: true } },
+    },
+  },
+  packageBooking: {
+    include: {
+      package: true,
+      user: { select: { name: true, email: true, phone: true } },
+    },
+  },
+  refunds: true,
+};
+
+async function withPaymentDetails(payment: any) {
+  if (!payment) return payment;
+  if (payment.busBooking || payment.packageBooking) return payment;
+  return (await prisma.payment.findUnique({ where: { id: payment.id }, include: paymentInclude })) || payment;
+}
+
 const merchantOrderId = (bookingType: 'BUS' | 'PACKAGE', bookingId: string) =>
   `VB${bookingType === 'BUS' ? 'B' : 'P'}${bookingId.replace(/[^A-Za-z0-9]/g, '').slice(-9)}${Date.now().toString().slice(-8)}`;
 
@@ -222,14 +244,15 @@ export async function reconcilePaymentStatus(payment: any) {
       const gatewayOrder = await getHdfcOrderStatus(current.providerOrderId || current.merchantOrderId);
       const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
       if (reconciled !== 'PENDING') {
-        return await applyGatewayOutcome(current, reconciled, gatewayOrder);
+        const updated = await applyGatewayOutcome(current, reconciled, gatewayOrder);
+        return await withPaymentDetails(updated);
       }
     } catch {
       // Fall through to expiry check if HDFC lookup fails
     }
   }
   current = await expirePayment(current);
-  return current;
+  return await withPaymentDetails(current);
 }
 
 export async function expireOverduePendingPayments() {
@@ -373,22 +396,6 @@ router.post('/sessions', authenticateJWT, async (req: AuthRequest, res: Response
   }
 });
 
-const paymentInclude = {
-  busBooking: {
-    include: {
-      trip: { include: { route: true, bus: true } },
-      user: { select: { name: true, email: true, phone: true } },
-    },
-  },
-  packageBooking: {
-    include: {
-      package: true,
-      user: { select: { name: true, email: true, phone: true } },
-    },
-  },
-  refunds: true,
-};
-
 router.all('/hdfc-return', (req: Request, res: Response) => {
   const baseReturnUrl =
     process.env.HDFC_FRONTEND_RETURN_URL ||
@@ -439,6 +446,74 @@ router.get('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
   }
 });
 
+router.post('/:id/cancel', authenticateJWT, async (req: AuthRequest, res: Response) => {
+  try {
+    const payment: any = await prisma.payment.findUnique({
+      where: { id: String(req.params.id) },
+      include: paymentInclude,
+    });
+    if (!payment) return sendError(res, 'Payment not found.', 404);
+    const ownerId = payment.busBooking?.userId || payment.packageBooking?.userId;
+    if (ownerId !== req.user!.id && !['ADMIN', 'SUPER_ADMIN'].includes(req.user!.role)) {
+      return sendError(res, 'Access denied.', 403);
+    }
+
+    // Reconcile with HDFC first so a payment that just succeeded is never cancelled
+    const reconciled = await reconcilePaymentStatus(payment);
+    if (!['CREATED', 'PENDING'].includes(reconciled.status)) {
+      return res.json({ success: true, payment: reconciled });
+    }
+
+    const cancelReason =
+      typeof req.body?.reason === 'string' && req.body.reason.trim()
+        ? req.body.reason.trim().slice(0, 200)
+        : 'Payment cancelled or not completed on HDFC gateway.';
+
+    let seatsToRelease: { tripId: string; seatNumbers: string[] } | null = null;
+    const cancelled = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
+      const current = await tx.payment.findUnique({ where: { id: payment.id } });
+      if (!current || !['CREATED', 'PENDING'].includes(current.status)) {
+        return current;
+      }
+
+      if (current.busBookingId) {
+        seatsToRelease = await releaseExpiredBusSeats(tx, current.busBookingId);
+      }
+      if (current.packageBookingId) {
+        await cancelPendingPackageBooking(tx, current.packageBookingId);
+      }
+
+      await tx.paymentEvent.create({
+        data: {
+          paymentId: current.id,
+          eventType: 'client_return_cancelled',
+          verified: false,
+          payload: { reason: cancelReason },
+        },
+      });
+
+      return tx.payment.update({
+        where: { id: current.id },
+        data: {
+          status: 'CANCELLED',
+          providerErrorMessage: cancelReason,
+        },
+      });
+    });
+
+    if (seatsToRelease) {
+      await forceReleaseSeats((seatsToRelease as any).tripId, (seatsToRelease as any).seatNumbers);
+    }
+
+    const hydrated = await withPaymentDetails(cancelled);
+    return res.json({ success: true, payment: hydrated });
+  } catch (err) {
+    console.error('[payments/:id/cancel]', err);
+    return sendError(res, 'Failed to cancel unverified payment.', 500);
+  }
+});
+
 export async function processHdfcWebhook(rawBody: Buffer, headers: Request['headers']) {
   const signature = String(
     headers['x-hdfc-signature'] || headers['x-juspay-signature'] || headers['x-signature'] || headers['signature'] || ''
@@ -456,7 +531,13 @@ export async function processHdfcWebhook(rawBody: Buffer, headers: Request['head
   } catch {
     return { accepted: false, status: 400, message: 'Malformed webhook payload.' };
   }
-  const orderId = String(payload.order_id || payload.orderId || payload?.content?.order_id || '');
+  const orderId = String(
+    payload.order_id ||
+      payload.orderId ||
+      payload?.content?.order_id ||
+      payload?.content?.order?.order_id ||
+      ''
+  );
   if (!orderId) return { accepted: false, status: 400, message: 'Missing order identifier.' };
   const payment = await prisma.payment.findFirst({ where: { OR: [{ merchantOrderId: orderId }, { providerOrderId: orderId }] } });
   if (!payment) return { accepted: false, status: 404, message: 'Unknown payment order.' };
@@ -469,7 +550,13 @@ export async function processHdfcWebhook(rawBody: Buffer, headers: Request['head
     throw err;
   }
 
-  const status = hdfcPaymentStatus(payload.status || payload.order_status || payload?.content?.status);
+  const status = hdfcPaymentStatus(
+    payload.status ||
+      payload.order_status ||
+      payload?.content?.status ||
+      payload?.content?.order?.status ||
+      payload.event_name
+  );
   await applyGatewayOutcome(payment, status, payload);
   return { accepted: true, status: 200, message: 'Webhook processed.' };
 }

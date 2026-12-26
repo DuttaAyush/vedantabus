@@ -586,8 +586,8 @@ async function main() {
       }
     });
 
-    // Create trips for today and tomorrow
-    for (let dayOffset = 0; dayOffset <= 1; dayOffset++) {
+    // Create trips for at least two weeks ahead (today + 15 days)
+    for (let dayOffset = 0; dayOffset <= 15; dayOffset++) {
       const targetDate = new Date(today);
       targetDate.setDate(targetDate.getDate() + dayOffset);
 

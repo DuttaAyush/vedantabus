@@ -226,15 +226,35 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
   describe('GET /api/payments/:id', () => {
     it('enforces owner/admin authorization and expires overdue pending payments after checking HDFC', async () => {
       const past = new Date(Date.now() - 60_000);
-      jest.spyOn(prisma.payment, 'findUnique').mockResolvedValue({
-        id: 'pay_exp',
-        status: 'PENDING',
-        merchantOrderId: 'VBBEXP',
-        busBookingId: 'YB-EXP',
-        expiresAt: past,
-        busBooking: { userId: 'user_1' },
-        refunds: [],
-      } as any);
+      jest
+        .spyOn(prisma.payment, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'pay_exp',
+          status: 'PENDING',
+          merchantOrderId: 'VBBEXP',
+          busBookingId: 'YB-EXP',
+          expiresAt: past,
+          busBooking: { userId: 'user_1' },
+          refunds: [],
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'pay_exp',
+          status: 'PENDING',
+          merchantOrderId: 'VBBEXP',
+          busBookingId: 'YB-EXP',
+          expiresAt: past,
+          busBooking: { userId: 'user_1' },
+          refunds: [],
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'pay_exp',
+          status: 'EXPIRED',
+          merchantOrderId: 'VBBEXP',
+          busBookingId: 'YB-EXP',
+          expiresAt: past,
+          busBooking: { id: 'YB-EXP', userId: 'user_1', status: 'Cancelled' },
+          refunds: [],
+        } as any);
 
       const forbidden = await request(app)
         .get('/api/payments/pay_exp')
@@ -352,8 +372,165 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.payment.status).toBe('SUCCESS');
+      expect(res.body.payment.busBooking.id).toBe('YB-LATE');
       expect(txMock.busBooking.update).toHaveBeenCalledWith({
         where: { id: 'YB-LATE' },
+        data: { status: 'Confirmed', paymentExpiresAt: null },
+      });
+    });
+  });
+
+  describe('POST /api/payments/:id/cancel', () => {
+    it('cancels an unverified pending payment after checking HDFC and frees seats', async () => {
+      const future = new Date(Date.now() + 4 * 60 * 1000);
+      jest
+        .spyOn(prisma.payment, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'pay_abort',
+          status: 'PENDING',
+          merchantOrderId: 'VBBABORT',
+          busBookingId: 'YB-ABORT',
+          packageBookingId: null,
+          expiresAt: future,
+          busBooking: { userId: 'user_1' },
+          refunds: [],
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'pay_abort',
+          status: 'CANCELLED',
+          merchantOrderId: 'VBBABORT',
+          busBookingId: 'YB-ABORT',
+          busBooking: { id: 'YB-ABORT', userId: 'user_1', status: 'Cancelled' },
+          refunds: [],
+        } as any);
+
+      jest.spyOn(hdfc, 'getHdfcOrderStatus').mockResolvedValue({
+        status: 'NEW',
+        raw: { status: 'NEW' },
+      } as any);
+      const forceReleaseSpy = jest.spyOn(seatLock, 'forceReleaseSeats').mockResolvedValue(undefined);
+
+      const txMock = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        payment: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'pay_abort',
+            status: 'PENDING',
+            busBookingId: 'YB-ABORT',
+            packageBookingId: null,
+          }),
+          update: jest.fn().mockResolvedValue({ id: 'pay_abort', status: 'CANCELLED' }),
+        },
+        busBooking: {
+          findUnique: jest.fn().mockResolvedValue({
+            status: 'Pending',
+            tripId: 'trip_1',
+            seatNumbers: ['L5'],
+          }),
+          update: jest.fn().mockResolvedValue({
+            id: 'YB-ABORT',
+            tripId: 'trip_1',
+            seatNumbers: ['L5'],
+            status: 'Cancelled',
+          }),
+        },
+        trip: {
+          findUnique: jest.fn().mockResolvedValue({ seatStatuses: { L5: 'male', L6: 'ladies' } }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        paymentEvent: { create: jest.fn().mockResolvedValue({ id: 'pe_abort' }) },
+      };
+      jest.spyOn(prisma, '$transaction').mockImplementationOnce((fn: any) => fn(txMock));
+
+      const res = await request(app)
+        .post('/api/payments/pay_abort/cancel')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ reason: 'User cancelled on HDFC payment page.' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.payment.status).toBe('CANCELLED');
+      expect(txMock.busBooking.update).toHaveBeenCalledWith({
+        where: { id: 'YB-ABORT' },
+        data: { status: 'Cancelled', paymentExpiresAt: null },
+      });
+      expect(txMock.trip.update).toHaveBeenCalledWith({
+        where: { id: 'trip_1' },
+        data: { seatStatuses: { L6: 'ladies' } },
+      });
+      expect(forceReleaseSpy).toHaveBeenCalledWith('trip_1', ['L5']);
+    });
+
+    it('confirms instead of cancelling if HDFC already reports CHARGED', async () => {
+      const future = new Date(Date.now() + 4 * 60 * 1000);
+      jest
+        .spyOn(prisma.payment, 'findUnique')
+        .mockResolvedValueOnce({
+          id: 'pay_paid_cancel',
+          status: 'PENDING',
+          merchantOrderId: 'VBBPAID',
+          busBookingId: 'YB-PAID',
+          packageBookingId: null,
+          expiresAt: future,
+          busBooking: { userId: 'user_1' },
+          refunds: [],
+        } as any)
+        .mockResolvedValueOnce({
+          id: 'pay_paid_cancel',
+          status: 'SUCCESS',
+          merchantOrderId: 'VBBPAID',
+          busBookingId: 'YB-PAID',
+          busBooking: { id: 'YB-PAID', userId: 'user_1', status: 'Confirmed' },
+          refunds: [],
+        } as any);
+
+      jest.spyOn(hdfc, 'getHdfcOrderStatus').mockResolvedValue({
+        status: 'CHARGED',
+        transaction_id: 'txn_paid_1',
+        amount: '1250.00',
+        currency: 'INR',
+      } as any);
+
+      const txMock = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        payment: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'pay_paid_cancel',
+            status: 'PENDING',
+            busBookingId: 'YB-PAID',
+            packageBookingId: null,
+            paidAt: null,
+            amount: '1250.00',
+            currency: 'INR',
+          }),
+          update: jest.fn().mockResolvedValue({ id: 'pay_paid_cancel', status: 'SUCCESS' }),
+        },
+        busBooking: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'YB-PAID',
+            tripId: 'trip_1',
+            seatNumbers: ['L1'],
+            status: 'Pending',
+            offerCode: null,
+            discountAmount: null,
+          }),
+          findFirst: jest.fn().mockResolvedValue(null),
+          update: jest.fn().mockResolvedValue({ id: 'YB-PAID', status: 'Confirmed' }),
+        },
+        packageBooking: { findUnique: jest.fn(), update: jest.fn() },
+      };
+      jest.spyOn(prisma, '$transaction').mockImplementationOnce((fn: any) => fn(txMock));
+
+      const res = await request(app)
+        .post('/api/payments/pay_paid_cancel/cancel')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({});
+
+      expect(res.status).toBe(200);
+      expect(res.body.payment.status).toBe('SUCCESS');
+      expect(res.body.payment.busBooking.id).toBe('YB-PAID');
+      expect(txMock.busBooking.update).toHaveBeenCalledWith({
+        where: { id: 'YB-PAID' },
         data: { status: 'Confirmed', paymentExpiresAt: null },
       });
     });

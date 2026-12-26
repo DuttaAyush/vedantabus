@@ -131,7 +131,7 @@ export function verifyHdfcWebhook(rawBody: Buffer, signature: string | undefined
 
 export function hdfcPaymentStatus(value: unknown): 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING' {
   const status = String(value || '').toUpperCase();
-  if (['CHARGED', 'SUCCESS', 'CAPTURED', 'COMPLETED'].includes(status)) return 'SUCCESS';
+  if (['CHARGED', 'SUCCESS', 'CAPTURED', 'COMPLETED', 'ORDER_SUCCEEDED'].includes(status)) return 'SUCCESS';
   if ([
     'FAILED',
     'FAILURE',
@@ -140,8 +140,21 @@ export function hdfcPaymentStatus(value: unknown): 'SUCCESS' | 'FAILED' | 'CANCE
     'DECLINED',
     'JUSPAY_DECLINED',
     'REJECTED',
+    'EXPIRED',
+    'TIMED_OUT',
+    'TIMEOUT',
+    'ORDER_FAILED',
   ].includes(status)) return 'FAILED';
-  if (['CANCELLED', 'CANCELED', 'VOIDED'].includes(status)) return 'CANCELLED';
+  if ([
+    'CANCELLED',
+    'CANCELED',
+    'VOIDED',
+    'ABORTED',
+    'USER_DROPPED',
+    'CUSTOMER_CANCELLED',
+    'BANK_CANCELLED',
+    'ORDER_CANCELLED',
+  ].includes(status)) return 'CANCELLED';
   return 'PENDING';
 }
 

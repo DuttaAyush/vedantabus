@@ -28,7 +28,7 @@ export default function UpcomingBatches() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-amber-800 mb-1">
                 <span className="material-symbols-outlined text-[16px] text-brand-scarlet">calendar_month</span>
-                <span>Tuesday, 26 November 2025</span>
+                <span>Saturday, 03 January 2027</span>
               </div>
               <h3 className="text-lg font-extrabold text-slate-900 mb-1.5">Shirdi Kakad Aarti & Shani Shingnapur Express</h3>
               <p className="text-xs text-slate-500 mb-4 font-medium">Pune Swargate (21:30 PM) ➔ Shirdi Gate 2 Direct</p>
@@ -46,7 +46,7 @@ export default function UpcomingBatches() {
                 <span className="text-[10px] text-slate-500"> /devotee</span>
               </div>
               <a
-                href="/select-seats?busId=shirdi-batch-26nov&operator=Kakad%20Aarti%20Express&from=Pune%20Swargate&to=Shirdi%20Gate%202&price=49999&busPlate=MH-14-BT-3321&busType=BharatBenz%20AC%20Sleeper&depTime=21:30&arrTime=04:00&date=Tuesday,%2026%20November"
+                href="/packages/checkout?package=shirdi-express"
                 className="px-4 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs shadow-md transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Reserve Seat</span>
@@ -63,7 +63,7 @@ export default function UpcomingBatches() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-amber-800 mb-1">
                 <span className="material-symbols-outlined text-[16px] text-brand-scarlet">calendar_month</span>
-                <span>Monday, 02 December 2025</span>
+                <span>Wednesday, 06 January 2027</span>
               </div>
               <h3 className="text-lg font-extrabold text-slate-900 mb-1.5">Maharashtra 5 Jyotirlinga Darshan Tour</h3>
               <p className="text-xs text-slate-500 mb-4 font-medium">Mumbai Dadar (05:45 AM) & Pune Boarding ➔ 7 Days</p>
@@ -81,7 +81,7 @@ export default function UpcomingBatches() {
                 <span className="text-[10px] text-slate-500"> /devotee</span>
               </div>
               <a
-                href="/select-seats?busId=jyotirlinga-batch-2dec&operator=Flagship%205%20Jyotirlinga%20Circuit&from=Mumbai%20Dadar&to=Trimbak%20Circuit&price=64999&busPlate=MH-12-RN-9908&busType=Volvo%20Multi-Axle%20Sleeper&depTime=05:45&arrTime=18:00&date=Monday,%2002%20December"
+                href="/packages/checkout?package=maharashtra-5jyotirlinga"
                 className="px-4 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs shadow-md transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Reserve Seat</span>
@@ -98,7 +98,7 @@ export default function UpcomingBatches() {
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-amber-800 mb-1">
                 <span className="material-symbols-outlined text-[16px] text-brand-scarlet">calendar_month</span>
-                <span>Wednesday, 10 December 2025</span>
+                <span>Saturday, 09 January 2027</span>
               </div>
               <h3 className="text-lg font-extrabold text-slate-900 mb-1.5">Kashi Vishwanath & Ayodhya Ram Mandir</h3>
               <p className="text-xs text-slate-500 mb-4 font-medium">Varanasi Cantt (07:00 AM) ➔ 4 Days Corridor Special</p>
@@ -116,7 +116,7 @@ export default function UpcomingBatches() {
                 <span className="text-[10px] text-slate-500"> /devotee</span>
               </div>
               <a
-                href="/select-seats?busId=kashi-batch-10dec&operator=Ram%20Mandir%20Corridor%20Special&from=Varanasi%20Cantt&to=Ayodhya%20Dham&price=54999&busPlate=UP-65-AX-7714&busType=BharatBenz%20AC%20Coach&depTime=07:00&arrTime=17:00&date=Wednesday,%2010%20December"
+                href="/packages/checkout?package=kashi-ayodhya"
                 className="px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-brand-scarlet text-white font-bold text-xs shadow-md transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Reserve Seat</span>

@@ -48,6 +48,9 @@ describe('Unit: HDFC SmartGateway Adapter (src/services/hdfcSmartGateway.ts)', (
     expect(hdfcPaymentStatus('CANCELLED')).toBe('CANCELLED');
     expect(hdfcPaymentStatus('CANCELED')).toBe('CANCELLED');
     expect(hdfcPaymentStatus('VOIDED')).toBe('CANCELLED');
+    expect(hdfcPaymentStatus('ABORTED')).toBe('CANCELLED');
+    expect(hdfcPaymentStatus('USER_DROPPED')).toBe('CANCELLED');
+    expect(hdfcPaymentStatus('EXPIRED')).toBe('FAILED');
     expect(hdfcPaymentStatus('PENDING_VBV')).toBe('PENDING');
     expect(hdfcPaymentStatus(undefined)).toBe('PENDING');
   });

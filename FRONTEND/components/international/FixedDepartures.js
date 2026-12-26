@@ -32,17 +32,17 @@ export default function FixedDepartures() {
               <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">Dubai Winter Special</span>
               <span className="text-xs font-extrabold text-red-600">4 Seats Left</span>
             </div>
-            <h4 className="text-base font-extrabold text-slate-900 mb-1">Nov 28 - Dec 03, 2024</h4>
+            <h4 className="text-base font-extrabold text-slate-900 mb-1">Jan 04 - Jan 09, 2027</h4>
             <p className="text-xs text-slate-600 mb-3">
               Mumbai &amp; Delhi departures. Hindi/English tour escort, 5★ Marriott stay, and desert camp celebration.
             </p>
             <div className="flex items-center justify-between pt-3 border-t border-slate-200">
               <div className="text-xs">
                 <span className="text-slate-400 block text-[10px]">BATCH FARE</span>
-                <span className="font-extrabold text-slate-900 text-sm">₹1,58,999 / person</span>
+                <span className="font-extrabold text-slate-900 text-sm">₹1,44,999 / person</span>
               </div>
               <a
-                href="/packages/checkout?package=dubai"
+                href="/packages/checkout?package=dubai-dunes"
                 className="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Lock Seat</span>
@@ -56,17 +56,17 @@ export default function FixedDepartures() {
               <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">Bali Year-End Gala</span>
               <span className="text-xs font-extrabold text-amber-700">Fast Filling</span>
             </div>
-            <h4 className="text-base font-extrabold text-slate-900 mb-1">Dec 05 - Dec 11, 2024</h4>
+            <h4 className="text-base font-extrabold text-slate-900 mb-1">Jan 07 - Jan 13, 2027</h4>
             <p className="text-xs text-slate-600 mb-3">
               Direct flights from Bengaluru &amp; Mumbai. Dedicated Jain chef on tour with private pool villa stay.
             </p>
             <div className="flex items-center justify-between pt-3 border-t border-slate-200">
               <div className="text-xs">
                 <span className="text-slate-400 block text-[10px]">BATCH FARE</span>
-                <span className="font-extrabold text-slate-900 text-sm">₹1,44,999 / person</span>
+                <span className="font-extrabold text-slate-900 text-sm">₹1,39,999 / person</span>
               </div>
               <a
-                href="/packages/checkout?package=dubai"
+                href="/packages/checkout?package=bali-escape"
                 className="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Lock Seat</span>
@@ -80,17 +80,17 @@ export default function FixedDepartures() {
               <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">Christmas in Europe</span>
               <span className="text-xs font-extrabold text-teal-700">Guaranteed Batch</span>
             </div>
-            <h4 className="text-base font-extrabold text-slate-900 mb-1">Dec 12 - Dec 20, 2024</h4>
+            <h4 className="text-base font-extrabold text-slate-900 mb-1">Jan 12 - Jan 20, 2027</h4>
             <p className="text-xs text-slate-600 mb-3">
-              Swiss Alps &amp; Paris Christmas lights. Experienced multilingual group manager &amp; Schengen visa assist.
+              Swiss Alps &amp; Paris winter highlights. Experienced multilingual group manager &amp; Schengen visa assist.
             </p>
             <div className="flex items-center justify-between pt-3 border-t border-slate-200">
               <div className="text-xs">
                 <span className="text-slate-400 block text-[10px]">BATCH FARE</span>
-                <span className="font-extrabold text-slate-900 text-sm">₹2,49,999 / person</span>
+                <span className="font-extrabold text-slate-900 text-sm">₹2,24,999 / person</span>
               </div>
               <a
-                href="/packages/checkout?package=europe"
+                href="/packages/checkout?package=europe-wonders"
                 className="px-4 py-1.5 rounded-xl bg-slate-900 hover:bg-teal-700 text-white font-bold text-xs shadow-sm active:scale-95 transition-all flex items-center gap-1 cursor-pointer"
               >
                 <span>Lock Seat</span>

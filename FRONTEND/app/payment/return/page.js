@@ -79,7 +79,7 @@ function PaymentReturnContent() {
     type: queryPaymentId ? 'id' : queryOrderId ? 'order' : '',
     value: queryPaymentId || queryOrderId || '',
   });
-  const [state, setState] = useState({ loading: true, payment: null, error: '' });
+  const [state, setState] = useState({ loading: true, payment: null, error: '', verificationTimedOut: false });
 
   useEffect(() => {
     if (queryPaymentId) {
@@ -97,19 +97,79 @@ function PaymentReturnContent() {
         return;
       }
     }
-    setState({ loading: false, payment: null, error: 'Payment reference is missing.' });
+    setState({ loading: false, payment: null, error: 'Payment reference is missing.', verificationTimedOut: true });
   }, [queryPaymentId, queryOrderId]);
 
   useEffect(() => {
     if (!lookup.value) return;
     let active = true;
     let timerId = null;
-    let attempts = 0;
+    let retries = 0;
+    const MAX_VERIFY_RETRIES = 3; // ~7.5 seconds across 4 total checks (0s, 2.5s, 5s, 7.5s)
+    const POLL_INTERVAL_MS = 2500;
 
     const endpoint =
       lookup.type === 'order'
         ? `/api/payments/by-order/${encodeURIComponent(lookup.value)}`
         : `/api/payments/${encodeURIComponent(lookup.value)}`;
+
+    const syncUrlParams = (payment) => {
+      if (typeof window === 'undefined' || !payment?.id) return;
+      const params = new URLSearchParams(window.location.search);
+      let changed = false;
+      if (params.get('payment_id') !== payment.id) {
+        params.set('payment_id', payment.id);
+        changed = true;
+      }
+      if (payment.merchantOrderId && params.get('order_id') !== payment.merchantOrderId) {
+        params.set('order_id', payment.merchantOrderId);
+        changed = true;
+      }
+      if (changed) {
+        window.history.replaceState(null, '', `${window.location.pathname}?${params.toString()}`);
+      }
+    };
+
+    const clearTerminalStorage = (finalStatus) => {
+      if (typeof window === 'undefined') return;
+      if (['SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'].includes(finalStatus)) {
+        localStorage.removeItem('hdfc_last_payment_id');
+        if (finalStatus === 'SUCCESS') {
+          localStorage.removeItem('pending_booking');
+          localStorage.removeItem('pending_package');
+        }
+      }
+    };
+
+    const cancelUnverifiedPayment = async (payment) => {
+      try {
+        const cancelRes = await apiFetch(`/api/payments/${encodeURIComponent(payment.id)}/cancel`, {
+          method: 'POST',
+          body: JSON.stringify({
+            reason: 'Payment cancelled or not completed on HDFC gateway.',
+          }),
+        });
+        const cancelData = await cancelRes.json().catch(() => ({}));
+        if (!active) return;
+        const resolved = cancelData?.payment || { ...payment, status: 'CANCELLED' };
+        clearTerminalStorage(resolved.status);
+        setState({
+          loading: false,
+          payment: resolved,
+          error: resolved.status === 'CANCELLED' ? 'Payment was cancelled before completion.' : '',
+          verificationTimedOut: true,
+        });
+      } catch {
+        if (!active) return;
+        clearTerminalStorage('CANCELLED');
+        setState({
+          loading: false,
+          payment: { ...payment, status: 'CANCELLED' },
+          error: 'Payment was cancelled or could not be verified.',
+          verificationTimedOut: true,
+        });
+      }
+    };
 
     const load = async () => {
       try {
@@ -118,26 +178,31 @@ function PaymentReturnContent() {
         if (!active) return;
 
         if (!response.ok || !data.success) {
-          setState({ loading: false, payment: null, error: data.message || 'Unable to verify payment status.' });
+          setState({ loading: false, payment: null, error: data.message || 'Unable to verify payment status.', verificationTimedOut: true });
           return;
         }
 
-        const status = data.payment?.status;
-        if (['SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'].includes(status) && typeof window !== 'undefined') {
-          localStorage.removeItem('hdfc_last_payment_id');
-          if (status === 'SUCCESS') {
-            localStorage.removeItem('pending_booking');
-            localStorage.removeItem('pending_package');
-          }
-        }
-        setState({ loading: false, payment: data.payment, error: '' });
+        const p = data.payment;
+        syncUrlParams(p);
 
-        if (['CREATED', 'PENDING', 'REFUND_PENDING'].includes(status) && attempts++ < 15) {
-          timerId = window.setTimeout(load, 2000);
+        const status = p?.status;
+        if (['CREATED', 'PENDING'].includes(status)) {
+          if (retries < MAX_VERIFY_RETRIES) {
+            retries += 1;
+            setState({ loading: false, payment: p, error: '', verificationTimedOut: false });
+            timerId = window.setTimeout(load, POLL_INTERVAL_MS);
+            return;
+          }
+          setState({ loading: false, payment: p, error: '', verificationTimedOut: false });
+          await cancelUnverifiedPayment(p);
+          return;
         }
+
+        clearTerminalStorage(status);
+        setState({ loading: false, payment: p, error: '', verificationTimedOut: false });
       } catch {
         if (!active) return;
-        setState({ loading: false, payment: null, error: 'Unable to verify payment status.' });
+        setState({ loading: false, payment: null, error: 'Unable to verify payment status.', verificationTimedOut: true });
       }
     };
 
@@ -149,7 +214,7 @@ function PaymentReturnContent() {
   }, [lookup.type, lookup.value]);
 
   const status = state.payment?.status;
-  const isProcessing = state.loading || ['CREATED', 'PENDING', 'REFUND_PENDING'].includes(status);
+  const isProcessing = !state.verificationTimedOut && (state.loading || ['CREATED', 'PENDING'].includes(status));
 
   if (isProcessing) {
     return (
