@@ -56,8 +56,24 @@ const getStatusBadgeMeta = (trip) => {
   };
 };
 
+const FAILED_DISPLAY_STATUSES = new Set([
+  'Payment Failed',
+  'Payment Expired',
+  'Payment Cancelled',
+  'Cancelled',
+]);
+
+const getTripDisplayLabel = (trip) =>
+  trip?.displayStatus || (trip?.status === 'Pending' ? 'Payment Pending' : trip?.status || 'Confirmed');
+
+const isSuccessfulTrip = (trip) => getTripDisplayLabel(trip) === 'Confirmed';
+
+const isFailedTrip = (trip) => FAILED_DISPLAY_STATUSES.has(getTripDisplayLabel(trip));
+
 export default function CustomerProfilePage() {
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'past' | 'wallet' | 'passengers'
+  const [upcomingFilter, setUpcomingFilter] = useState('successful'); // 'all' | 'successful' | 'failed'
+  const [upcomingTypeFilter, setUpcomingTypeFilter] = useState('all'); // 'all' | 'package' | 'bus'
   const [selectedTrackBus, setSelectedTrackBus] = useState(null);
   const [isGpsModalOpen, setIsGpsModalOpen] = useState(false);
   const [upcomingTrips, setUpcomingTrips] = useState([]);
@@ -557,10 +573,26 @@ export default function CustomerProfilePage() {
     setIsPassengerModalOpen(false);
   };
 
-  const openGpsTracker = (trip) => {
-    setSelectedTrackBus(trip);
-    setIsGpsModalOpen(true);
+  const openGpsTracker = () => {
+    setShareToast('Track Bus is coming soon!');
+    setTimeout(() => setShareToast(''), 3000);
   };
+
+  const filteredUpcomingTrips = upcomingTrips.filter((trip) => {
+    const matchesStatus =
+      upcomingFilter === 'successful'
+        ? isSuccessfulTrip(trip)
+        : upcomingFilter === 'failed'
+        ? isFailedTrip(trip)
+        : true;
+    const matchesType =
+      upcomingTypeFilter === 'package'
+        ? Boolean(trip.isPackage)
+        : upcomingTypeFilter === 'bus'
+        ? !trip.isPackage
+        : true;
+    return matchesStatus && matchesType;
+  });
 
   return (
     <AuthGuard
@@ -741,9 +773,68 @@ export default function CustomerProfilePage() {
         {/* TAB 1: UPCOMING TRIPS WITH ASSIGNED BUS PLATE & LIVE GPS TRACKING */}
         {activeTab === 'upcoming' && (
           <div className="space-y-6">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl font-serif font-bold text-slate-900">All Upcoming Bookings</h2>
-              <span className="text-xs text-slate-500 font-medium">Assigned Bus Plates Locked</span>
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <h2 className="text-xl font-serif font-bold text-slate-900">All Upcoming Bookings</h2>
+                <span className="text-xs text-slate-500 font-medium">Assigned Bus Plates Locked</span>
+              </div>
+
+              {/* Sub-filters for Upcoming Trips transactions + booking type dropdown */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                  {[
+                    {
+                      key: 'all',
+                      label: 'All Transactions',
+                      activeClass: 'bg-slate-900 text-white border-slate-900 shadow-sm',
+                      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:border-slate-400 hover:text-slate-900',
+                      icon: 'receipt_long',
+                    },
+                    {
+                      key: 'successful',
+                      label: 'Successful Transactions',
+                      activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
+                      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:text-emerald-700',
+                      icon: 'check_circle',
+                    },
+                    {
+                      key: 'failed',
+                      label: 'Failed Transactions',
+                      activeClass: 'bg-red-600 text-white border-red-600 shadow-sm',
+                      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:border-red-300 hover:text-red-700',
+                      icon: 'cancel',
+                    },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setUpcomingFilter(opt.key)}
+                      className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+                        upcomingFilter === opt.key ? opt.activeClass : opt.inactiveClass
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-[15px]">{opt.icon}</span>
+                      <span>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative shrink-0 self-start sm:self-auto">
+                  <select
+                    aria-label="Filter upcoming bookings by type"
+                    value={upcomingTypeFilter}
+                    onChange={(e) => setUpcomingTypeFilter(e.target.value)}
+                    className="appearance-none bg-white border border-slate-200 hover:border-slate-400 focus:border-brand-scarlet rounded-full pl-3.5 pr-8 py-1.5 text-xs font-bold text-slate-700 outline-none shadow-xs cursor-pointer transition-colors"
+                  >
+                    <option value="all">All</option>
+                    <option value="package">Package</option>
+                    <option value="bus">Bus</option>
+                  </select>
+                  <span className="material-symbols-outlined text-[16px] text-slate-500 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
+                    expand_more
+                  </span>
+                </div>
+              </div>
             </div>
 
             {upcomingTrips.length === 0 ? (
@@ -774,9 +865,49 @@ export default function CustomerProfilePage() {
                   </Link>
                 </div>
               </div>
+            ) : filteredUpcomingTrips.length === 0 ? (
+              <div className="bg-white rounded-3xl p-10 sm:p-12 border border-slate-200/90 shadow-sm text-center flex flex-col items-center justify-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-500 flex items-center justify-center">
+                  <span className="material-symbols-outlined text-[24px]">
+                    {upcomingFilter === 'successful'
+                      ? 'check_circle'
+                      : upcomingFilter === 'failed'
+                      ? 'cancel'
+                      : 'filter_alt_off'}
+                  </span>
+                </div>
+                <h3 className="text-base font-serif font-bold text-slate-900">
+                  No Matching Bookings Found
+                </h3>
+                <p className="text-xs text-slate-500 max-w-sm">
+                  {`No upcoming ${
+                    upcomingTypeFilter === 'package'
+                      ? 'package '
+                      : upcomingTypeFilter === 'bus'
+                      ? 'bus '
+                      : ''
+                  }${
+                    upcomingFilter === 'successful'
+                      ? 'successful transactions'
+                      : upcomingFilter === 'failed'
+                      ? 'failed transactions'
+                      : 'bookings'
+                  } match your selected filters.`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUpcomingFilter('all');
+                    setUpcomingTypeFilter('all');
+                  }}
+                  className="mt-1 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                >
+                  <span>Reset Filters</span>
+                </button>
+              </div>
             ) : (
               <div className="grid grid-cols-1 gap-6">
-              {upcomingTrips.map((trip) => {
+              {filteredUpcomingTrips.map((trip) => {
                 if (trip.isPackage) {
                   const isSpiritual = trip.category?.toLowerCase().includes('spiritual') || trip.category?.toLowerCase().includes('pilgrimage');
                   return (
@@ -905,21 +1036,21 @@ export default function CustomerProfilePage() {
                           <span>Instant Confirmation • All-Inclusive Guide &amp; Permits</span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                           {(() => {
                             const badge = getStatusBadgeMeta(trip);
                             if (badge.tone === 'red' || badge.tone === 'purple') {
                               return (
                                 <>
-                                  <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5 whitespace-nowrap">
-                                    <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
-                                    <span>{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
+                                  <span className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-[11px] sm:text-xs border border-red-200 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+                                    <span className="material-symbols-outlined text-[15px] shrink-0">{badge.icon}</span>
+                                    <span className="truncate">{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
                                   </span>
                                   <Link
                                     href="/packages"
-                                    className="px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm whitespace-nowrap"
+                                    className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm whitespace-nowrap"
                                   >
-                                    <span className="material-symbols-outlined text-[15px]">refresh</span>
+                                    <span className="material-symbols-outlined text-[15px] shrink-0">refresh</span>
                                     <span>Book Again</span>
                                   </Link>
                                 </>
@@ -930,17 +1061,17 @@ export default function CustomerProfilePage() {
                                 <button
                                   type="button"
                                   onClick={() => openCancelModal(trip)}
-                                  className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                  className="justify-center px-2.5 sm:px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
                                 >
-                                  <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
+                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-red-500 shrink-0">cancel</span>
                                   <span>Cancel Package</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openBoardingPassModal(trip)}
-                                  className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                  className="justify-center px-2.5 sm:px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
                                 >
-                                  <span className="material-symbols-outlined text-[16px] text-brand-scarlet">visibility</span>
+                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-brand-scarlet shrink-0">visibility</span>
                                   <span>View Booking</span>
                                 </button>
                               </>
@@ -1174,86 +1305,91 @@ export default function CustomerProfilePage() {
                       </div>
 
                       {/* Action Buttons */}
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                         {(() => {
                           const badge = getStatusBadgeMeta(trip);
                           if (badge.tone === 'red' || badge.tone === 'purple') {
                             return (
                               <>
-                                <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5">
-                                  <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
-                                  <span>{badge.label === 'Cancelled' ? 'Ticket Cancelled' : badge.label}</span>
+                                <span className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-[11px] sm:text-xs border border-red-200 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+                                  <span className="material-symbols-outlined text-[15px] shrink-0">{badge.icon}</span>
+                                  <span className="truncate">{badge.label === 'Cancelled' ? 'Ticket Cancelled' : badge.label}</span>
                                 </span>
                                 <Link
                                   href={`/search?from=${encodeURIComponent(trip.from || 'Nagpur')}&to=${encodeURIComponent(trip.to || 'Pune')}`}
-                                  className="px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                                  className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm whitespace-nowrap"
                                 >
-                                  <span className="material-symbols-outlined text-[15px]">refresh</span>
+                                  <span className="material-symbols-outlined text-[15px] shrink-0">refresh</span>
                                   <span>Book Again</span>
                                 </Link>
                               </>
                             );
                           }
+                          const isConfirmed = (trip.displayStatus || trip.status) === 'Confirmed';
                           return (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => openCancelModal(trip)}
-                                className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                              >
-                                <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
-                                <span>Cancel Ticket</span>
-                              </button>
-                              {badge.tone === 'emerald' && (
-                                <Link
-                                  href={`/track-bus?id=${trip.id}`}
-                                  className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                                >
-                                  <span className="material-symbols-outlined text-[16px] text-emerald-400">my_location</span>
-                                  <span>Live GPS Bus Tracking</span>
-                                </Link>
-                              )}
                               {badge.tone === 'emerald' && (
                                 <button
                                   type="button"
                                   onClick={() => openBoardingPassModal(trip)}
-                                  className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                                  className="justify-center px-2 sm:px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
                                 >
-                                  <span className="material-symbols-outlined text-[16px] text-brand-scarlet">print</span>
-                                  <span>Boarding Pass / PDF</span>
+                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-brand-scarlet shrink-0">print</span>
+                                  <span className="truncate">Boarding Pass / PDF</span>
                                 </button>
                               )}
+                              {isConfirmed && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const shareText = `🎟️ Confirmed Ticket #${trip.id}\nRoute: ${trip.from} ➔ ${trip.to}\nDate: ${trip.depDate}\nSeats: ${trip.seats.join(', ')}\nBus Plate: ${trip.busPlate}`;
+                                    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/track-bus?id=${trip.id}` : '';
+                                    if (typeof navigator !== 'undefined' && navigator.share) {
+                                      navigator.share({
+                                        title: `Confirmed Ticket #${trip.id}`,
+                                        text: shareText,
+                                        url: shareUrl,
+                                      }).catch(() => {});
+                                    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                      navigator.clipboard.writeText(`${shareText}\nTrack: ${shareUrl}`);
+                                      setShareToast('Ticket details copied to clipboard!');
+                                      setTimeout(() => setShareToast(''), 3000);
+                                    } else {
+                                      setShareToast('Ticket details copied to clipboard!');
+                                      setTimeout(() => setShareToast(''), 3000);
+                                    }
+                                  }}
+                                  className="justify-center px-2 sm:px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                >
+                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-slate-600 shrink-0">share</span>
+                                  <span>Share</span>
+                                </button>
+                              )}
+                              {badge.tone === 'emerald' && (
+                                <Link
+                                  href={`/track-bus?id=${trip.id}`}
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    openGpsTracker();
+                                  }}
+                                  className="justify-center px-2 sm:px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                >
+                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-emerald-400 shrink-0">my_location</span>
+                                  <span className="sm:hidden truncate">Track Bus</span>
+                                  <span className="hidden sm:inline">Live Bus Tracking</span>
+                                </Link>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(trip)}
+                                className="justify-center px-2 sm:px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                              >
+                                <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-red-500 shrink-0">cancel</span>
+                                <span>Cancel Ticket</span>
+                              </button>
                             </>
                           );
                         })()}
-
-                        {(trip.displayStatus || trip.status) === 'Confirmed' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const shareText = `🎟️ Confirmed Ticket #${trip.id}\nRoute: ${trip.from} ➔ ${trip.to}\nDate: ${trip.depDate}\nSeats: ${trip.seats.join(', ')}\nBus Plate: ${trip.busPlate}`;
-                            const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/track-bus?id=${trip.id}` : '';
-                            if (typeof navigator !== 'undefined' && navigator.share) {
-                              navigator.share({
-                                title: `Confirmed Ticket #${trip.id}`,
-                                text: shareText,
-                                url: shareUrl,
-                              }).catch(() => {});
-                            } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                              navigator.clipboard.writeText(`${shareText}\nTrack: ${shareUrl}`);
-                              setShareToast('Ticket details copied to clipboard!');
-                              setTimeout(() => setShareToast(''), 3000);
-                            } else {
-                              setShareToast('Ticket details copied to clipboard!');
-                              setTimeout(() => setShareToast(''), 3000);
-                            }
-                          }}
-                          className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                        >
-                          <span className="material-symbols-outlined text-[16px] text-slate-600">share</span>
-                          <span>Share</span>
-                        </button>
-                        )}
                       </div>
                     </div>
                   </div>
@@ -1976,7 +2112,13 @@ export default function CustomerProfilePage() {
       {/* TOAST NOTIFICATION */}
       {shareToast && (
         <div className="fixed bottom-6 right-6 z-50 bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 animate-fadeIn">
-          <span className="material-symbols-outlined text-emerald-400 text-[20px]">check_circle</span>
+          <span
+            className={`material-symbols-outlined text-[20px] ${
+              shareToast.toLowerCase().includes('coming soon') ? 'text-amber-400' : 'text-emerald-400'
+            }`}
+          >
+            {shareToast.toLowerCase().includes('coming soon') ? 'schedule' : 'check_circle'}
+          </span>
           <span className="text-xs font-bold">{shareToast}</span>
         </div>
       )}
