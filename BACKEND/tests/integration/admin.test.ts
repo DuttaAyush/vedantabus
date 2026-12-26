@@ -428,12 +428,34 @@ describe('Integration: Admin API & RBAC (/api/admin)', () => {
       expect(create.status).toBe(201);
       createdOfferId = create.body.data.id;
 
+      const badPatch = await request(app)
+        .patch(`/api/admin/offers/${createdOfferId}`)
+        .set(getAuthHeader(adminActorId, 'ADMIN'))
+        .send({ discountPercentage: 150 });
+      expect(badPatch.status).toBe(400);
+
+      const editedCode = `${code}ED`;
       const patch = await request(app)
         .patch(`/api/admin/offers/${createdOfferId}`)
         .set(getAuthHeader(adminActorId, 'ADMIN'))
-        .send({ isActive: false });
+        .send({
+          code: editedCode.toLowerCase(),
+          discountPercentage: 25,
+          maxDiscountAmount: 750,
+          applicableOn: 'BUS',
+          maxUsage: 200,
+          validUntil: '2031-06-30',
+          isActive: false,
+          isHidden: true,
+        });
       expect(patch.status).toBe(200);
+      expect(patch.body.data.code).toBe(editedCode);
+      expect(patch.body.data.discountPercentage).toBe(25);
+      expect(Number(patch.body.data.maxDiscountAmount)).toBe(750);
+      expect(patch.body.data.applicableOn).toBe('BUS');
+      expect(patch.body.data.maxUsage).toBe(200);
       expect(patch.body.data.isActive).toBe(false);
+      expect(patch.body.data.isHidden).toBe(true);
 
       const del = await request(app)
         .delete(`/api/admin/offers/${createdOfferId}`)

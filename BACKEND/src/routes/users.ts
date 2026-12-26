@@ -104,7 +104,7 @@ router.get('/my-bookings', async (req: AuthRequest, res: Response) => {
             payments: {
               orderBy: { createdAt: 'desc' },
               take: 1,
-              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true },
+              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true, createdAt: true },
             },
           },
           orderBy: { bookingDate: 'desc' },
@@ -116,7 +116,7 @@ router.get('/my-bookings', async (req: AuthRequest, res: Response) => {
             payments: {
               orderBy: { createdAt: 'desc' },
               take: 1,
-              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true },
+              select: { id: true, status: true, merchantOrderId: true, providerOrderId: true, providerErrorMessage: true, expiresAt: true, busBookingId: true, packageBookingId: true, providerTransactionId: true, paymentMethod: true, paidAt: true, createdAt: true },
             },
           },
           orderBy: { travelDate: 'desc' },
@@ -138,6 +138,101 @@ router.get('/my-bookings', async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('[users/my-bookings]', err);
     return sendError(res, 'Failed to fetch bookings.', 500);
+  }
+});
+
+// ── GET /api/users/my-payments ────────────────────────────────────
+router.get('/my-payments', async (req: AuthRequest, res: Response) => {
+  try {
+    await expireOverduePendingPayments();
+    const userId = req.user!.id;
+    const fetchPayments = () =>
+      prisma.payment.findMany({
+        where: {
+          OR: [
+            { busBooking: { is: { userId } } },
+            { packageBooking: { is: { userId } } },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          bookingType: true,
+          busBookingId: true,
+          packageBookingId: true,
+          merchantOrderId: true,
+          providerOrderId: true,
+          providerTransactionId: true,
+          amount: true,
+          currency: true,
+          status: true,
+          paymentMethod: true,
+          providerErrorCode: true,
+          providerErrorMessage: true,
+          paidAt: true,
+          expiresAt: true,
+          createdAt: true,
+          updatedAt: true,
+          busBooking: {
+            select: {
+              id: true,
+              status: true,
+              seatNumbers: true,
+              passengerDetails: true,
+              fareBreakdown: true,
+              totalAmount: true,
+              bookingDate: true,
+              trip: {
+                select: {
+                  departureDatetime: true,
+                  arrivalDatetime: true,
+                  route: { select: { originCity: true, destinationCity: true } },
+                  bus: { select: { type: true, plateNumber: true, busStyle: true } },
+                },
+              },
+            },
+          },
+          packageBooking: {
+            select: {
+              id: true,
+              status: true,
+              travelersCount: true,
+              travelDate: true,
+              passengerDetails: true,
+              fareBreakdown: true,
+              totalAmount: true,
+              package: {
+                select: { id: true, title: true, category: true, durationDays: true, itinerary: true },
+              },
+            },
+          },
+          refunds: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              merchantRefundId: true,
+              providerRefundId: true,
+              amount: true,
+              status: true,
+              reason: true,
+              createdAt: true,
+              completedAt: true,
+            },
+          },
+        },
+      });
+
+    let payments = await fetchPayments();
+    const openPayments = payments.filter((p) => ['CREATED', 'PENDING'].includes(p.status));
+    if (openPayments.length > 0) {
+      await Promise.all(openPayments.map((p) => reconcilePaymentStatus(p).catch(() => p)));
+      payments = await fetchPayments();
+    }
+
+    return sendSuccess(res, { payments });
+  } catch (err) {
+    console.error('[users/my-payments]', err);
+    return sendError(res, 'Failed to fetch payments.', 500);
   }
 });
 

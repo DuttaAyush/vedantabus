@@ -19,6 +19,7 @@ router.get('/', async (_req: Request, res: Response) => {
       return {
         ...o,
         maxDiscountAmount: Number(o.maxDiscountAmount),
+        minBookingAmount: Number((o as any).minBookingAmount || 0),
         totalDiscountGiven: Number(o.totalDiscountGiven),
         derivedStatus,
       };
@@ -46,13 +47,46 @@ router.get('/', async (_req: Request, res: Response) => {
 // ── POST /api/admin/offers ────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { code, discountPercentage, maxDiscountAmount, validUntil, applicableOn, maxUsage } = req.body;
+    const {
+      code,
+      description,
+      discountPercentage,
+      maxDiscountAmount,
+      minBookingAmount,
+      validUntil,
+      applicableOn,
+      maxUsage,
+      isHidden,
+    } = req.body;
 
-    if (!code || !discountPercentage || !maxDiscountAmount || !validUntil) {
-      return sendError(res, 'code, discountPercentage, maxDiscountAmount, and validUntil are required.', 400);
+    if (!code || !validUntil) {
+      return sendError(res, 'code and validUntil are required.', 400);
     }
-    if (discountPercentage < 1 || discountPercentage > 100) {
-      return sendError(res, 'discountPercentage must be between 1 and 100.', 400);
+
+    const rawPct = discountPercentage === undefined || discountPercentage === null || String(discountPercentage).trim() === ''
+      ? 0
+      : Number(discountPercentage);
+    if (!Number.isFinite(rawPct) || rawPct < 0 || rawPct > 100) {
+      return sendError(res, 'discountPercentage must be between 0 and 100.', 400);
+    }
+
+    const maxAmt = maxDiscountAmount === undefined || maxDiscountAmount === null || String(maxDiscountAmount).trim() === ''
+      ? 0
+      : Number(maxDiscountAmount);
+    if (!Number.isFinite(maxAmt) || maxAmt < 0) {
+      return sendError(res, 'maxDiscountAmount must be 0 or greater.', 400);
+    }
+
+    if (Math.round(rawPct) <= 0 && maxAmt <= 0) {
+      return sendError(res, 'Please enter at least a discount percentage or a maximum discount amount.', 400);
+    }
+
+    const minBookingAmt =
+      minBookingAmount === undefined || minBookingAmount === null || String(minBookingAmount).trim() === ''
+        ? 0
+        : Number(minBookingAmount);
+    if (!Number.isFinite(minBookingAmt) || minBookingAmt < 0) {
+      return sendError(res, 'minBookingAmount must be 0 or greater.', 400);
     }
 
     const expiry = new Date(validUntil);
@@ -66,14 +100,20 @@ router.post('/', async (req: Request, res: Response) => {
     const normalizedScope = ['ALL', 'BUS', 'PACKAGE'].includes(String(applicableOn || '').toUpperCase())
       ? String(applicableOn).toUpperCase()
       : 'ALL';
+    const cleanDescription = description !== undefined && description !== null && String(description).trim()
+      ? String(description).trim()
+      : null;
 
     const offer = await prisma.offer.create({
       data: {
         code:               code.trim().toUpperCase(),
-        discountPercentage: Number(discountPercentage),
-        maxDiscountAmount:  Number(maxDiscountAmount),
+        description:        cleanDescription,
+        discountPercentage: Math.round(rawPct),
+        maxDiscountAmount:  maxAmt,
+        minBookingAmount:   minBookingAmt,
         validUntil:         expiry,
         isActive:           true,
+        isHidden:           Boolean(isHidden),
         applicableOn:       normalizedScope,
         maxUsage:           Math.max(1, Number(maxUsage) || 500),
       },
@@ -90,18 +130,113 @@ router.post('/', async (req: Request, res: Response) => {
 router.patch('/:id', async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { discountPercentage, maxDiscountAmount, validUntil, isActive } = req.body;
+    const {
+      code,
+      description,
+      discountPercentage,
+      maxDiscountAmount,
+      minBookingAmount,
+      validUntil,
+      applicableOn,
+      maxUsage,
+      isActive,
+      isHidden,
+    } = req.body;
 
     const offer = await prisma.offer.findUnique({ where: { id } });
     if (!offer) return sendError(res, 'Offer not found.', 404);
 
+    let normalizedCode: string | undefined;
+    if (code !== undefined) {
+      normalizedCode = String(code).trim().toUpperCase();
+      if (!normalizedCode) {
+        return sendError(res, 'Offer code cannot be empty.', 400);
+      }
+      if (normalizedCode !== offer.code) {
+        const duplicate = await prisma.offer.findUnique({ where: { code: normalizedCode } });
+        if (duplicate) {
+          return sendError(res, 'An offer with this code already exists.', 409);
+        }
+      }
+    }
+
+    let nextDiscountPct: number | undefined;
+    if (discountPercentage !== undefined) {
+      const pct = discountPercentage === null || String(discountPercentage).trim() === '' ? 0 : Number(discountPercentage);
+      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+        return sendError(res, 'discountPercentage must be between 0 and 100.', 400);
+      }
+      nextDiscountPct = Math.round(pct);
+    }
+
+    let nextMaxAmt: number | undefined;
+    if (maxDiscountAmount !== undefined) {
+      const maxAmt = maxDiscountAmount === null || String(maxDiscountAmount).trim() === '' ? 0 : Number(maxDiscountAmount);
+      if (!Number.isFinite(maxAmt) || maxAmt < 0) {
+        return sendError(res, 'maxDiscountAmount must be 0 or greater.', 400);
+      }
+      nextMaxAmt = maxAmt;
+    }
+
+    const effectivePct = nextDiscountPct !== undefined ? nextDiscountPct : offer.discountPercentage;
+    const effectiveMax = nextMaxAmt !== undefined ? nextMaxAmt : Number(offer.maxDiscountAmount || 0);
+    if (effectivePct <= 0 && effectiveMax <= 0) {
+      return sendError(res, 'Please enter at least a discount percentage or a maximum discount amount.', 400);
+    }
+
+    let nextMinBooking: number | undefined;
+    if (minBookingAmount !== undefined) {
+      const minAmt = minBookingAmount === null || String(minBookingAmount).trim() === '' ? 0 : Number(minBookingAmount);
+      if (!Number.isFinite(minAmt) || minAmt < 0) {
+        return sendError(res, 'minBookingAmount must be 0 or greater.', 400);
+      }
+      nextMinBooking = minAmt;
+    }
+
+    let parsedValidUntil: Date | undefined;
+    if (validUntil !== undefined) {
+      parsedValidUntil = new Date(validUntil);
+      if (isNaN(parsedValidUntil.getTime())) {
+        return sendError(res, 'validUntil must be a valid date.', 400);
+      }
+    }
+
+    let normalizedScope: string | undefined;
+    if (applicableOn !== undefined) {
+      const upper = String(applicableOn).trim().toUpperCase();
+      if (!['ALL', 'BUS', 'PACKAGE'].includes(upper)) {
+        return sendError(res, 'applicableOn must be ALL, BUS, or PACKAGE.', 400);
+      }
+      normalizedScope = upper;
+    }
+
+    if (maxUsage !== undefined) {
+      const limit = Number(maxUsage);
+      if (!Number.isInteger(limit) || limit < 1) {
+        return sendError(res, 'maxUsage must be a positive integer.', 400);
+      }
+    }
+
+    const cleanDescription =
+      description === undefined
+        ? undefined
+        : description !== null && String(description).trim()
+        ? String(description).trim()
+        : null;
+
     const updated = await prisma.offer.update({
       where: { id },
       data: {
-        ...(discountPercentage && { discountPercentage: Number(discountPercentage) }),
-        ...(maxDiscountAmount  && { maxDiscountAmount:  Number(maxDiscountAmount) }),
-        ...(validUntil         && { validUntil:         new Date(validUntil) }),
+        ...(normalizedCode !== undefined && { code: normalizedCode }),
+        ...(cleanDescription !== undefined && { description: cleanDescription }),
+        ...(nextDiscountPct !== undefined && { discountPercentage: nextDiscountPct }),
+        ...(nextMaxAmt !== undefined && { maxDiscountAmount: nextMaxAmt }),
+        ...(nextMinBooking !== undefined && { minBookingAmount: nextMinBooking }),
+        ...(parsedValidUntil !== undefined && { validUntil: parsedValidUntil }),
+        ...(normalizedScope !== undefined && { applicableOn: normalizedScope }),
+        ...(maxUsage !== undefined && { maxUsage: Number(maxUsage) }),
         ...(typeof isActive === 'boolean' && { isActive }),
+        ...(typeof isHidden === 'boolean' && { isHidden }),
       },
     });
 

@@ -56,7 +56,8 @@ function getStatusPresentation(payment, fallbackError) {
       icon: '×',
       heading: 'Payment cancelled',
       detail: 'You cancelled the payment on HDFC. No booking was confirmed.',
-      ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
+      ctaHref:'/profile',
+      // ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
       ctaLabel: 'Return to bookings',
     };
   }
@@ -66,7 +67,8 @@ function getStatusPresentation(payment, fallbackError) {
       icon: '⏱',
       heading: 'Payment session expired',
       detail: 'The 5-minute payment window expired and your hold was released. Please start a new booking.',
-      ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
+      ctaHref: '/profile',
+      // ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
       ctaLabel: 'Start a new booking',
     };
   }
@@ -77,6 +79,7 @@ function getStatusPresentation(payment, fallbackError) {
       heading: 'Unable to verify payment right now',
       detail: fallbackError || 'Please check My Bookings to confirm your ticket status.',
       ctaHref: '/profile',
+      // ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
       ctaLabel: 'Check my bookings',
     };
   }
@@ -88,7 +91,7 @@ function getStatusPresentation(payment, fallbackError) {
       payment?.providerErrorMessage ||
       fallbackError ||
       'No booking was confirmed. You can return to checkout and try again.',
-    ctaHref: payment?.bookingType === 'PACKAGE' ? '/packages' : '/search',
+    ctaHref: '/profile',
     ctaLabel: 'Return to bookings',
   };
 }

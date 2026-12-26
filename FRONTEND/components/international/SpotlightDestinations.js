@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import PackageDetailModal from '@/components/site/PackageDetailModal';
 
 const destinationsData = [
@@ -185,10 +186,10 @@ export default function SpotlightDestinations({ rotating = true }) {
                 <span className="material-symbols-outlined text-[18px] sm:text-[20px]">chevron_right</span>
               </button>
             </div>
-            <a className="text-teal-600 hover:text-teal-700 font-bold text-xs flex items-center gap-1 ml-auto md:ml-6 transition-colors" href="#packages">
+            <Link className="text-teal-600 hover:text-teal-700 font-bold text-xs flex items-center gap-1 ml-auto md:ml-6 transition-colors" href="/international#packages">
               <span>View All</span>
               <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-            </a>
+            </Link>
           </div>
         </div>
 

@@ -57,11 +57,11 @@ export default function CheckoutPage() {
 
         setBookingData(parsed);
         setPassengers(
-          parsed.selectedSeats.map((s, idx) => ({
+          parsed.selectedSeats.map((s) => ({
             seat: s.name || s.id,
-            name: idx === 0 ? (u?.name || 'Primary Passenger') : '',
-            age: idx === 0 ? '34' : '28',
-            gender: parsed.genderPreference === 'female' ? 'female' : (idx === 0 ? 'male' : 'female'),
+            name: '',
+            age: '',
+            gender: parsed.genderPreference === 'female' ? 'female' : '',
           }))
         );
 
@@ -146,10 +146,19 @@ export default function CheckoutPage() {
   const mealCost = includeSatvikMeal ? 149 * passengers.length : 0;
   const subtotal = baseFare + insuranceCost + cabCost + mealCost;
   
-  // Calculate coupon discount
-  const discountAmount = appliedCoupon 
-    ? Math.min(Math.round((subtotal * appliedCoupon.discountPercentage) / 100), appliedCoupon.maxDiscountAmount || 99999) 
-    : 0;
+  // Calculate coupon discount (supports percentage or flat rupee discount when discountPercentage === 0, never negative)
+  const computeCouponDiscount = (coupon, amount) => {
+    if (!coupon) return 0;
+    const minReq = Number(coupon.minBookingAmount || 0);
+    if (minReq > 0 && amount < minReq) return 0;
+    const pct = Number(coupon.discountPercentage || 0);
+    const maxCap = Number(coupon.maxDiscountAmount || 0);
+    const raw = pct > 0
+      ? (maxCap > 0 ? Math.min(Math.round((amount * pct) / 100), maxCap) : Math.round((amount * pct) / 100))
+      : maxCap;
+    return Math.min(Math.max(0, raw), amount);
+  };
+  const discountAmount = computeCouponDiscount(appliedCoupon, subtotal);
   const discountedSubtotal = Math.max(0, subtotal - discountAmount);
   const taxes = Math.round(discountedSubtotal * 0.05);
   const grandTotal = discountedSubtotal + taxes;
@@ -169,14 +178,12 @@ export default function CheckoutPage() {
     try {
       const res = await apiFetch('/api/offers/validate', {
         method: 'POST',
-        body: JSON.stringify({ code, bookingType: 'BUS' }),
+        body: JSON.stringify({ code, bookingType: 'BUS', subtotal }),
       });
       const data = await res.json();
 
       if (res.ok && data.success && data.data) {
-        const pct = data.data.discountPercentage || 0;
-        const maxCap = data.data.maxDiscountAmount || 99999;
-        const saved = Math.min(Math.round((subtotal * pct) / 100), maxCap);
+        const saved = computeCouponDiscount(data.data, subtotal);
         setAppliedCoupon({ ...data.data, discountAmount: saved });
         setCouponSuccess(`🎉 Coupon "${data.data.code}" applied! You saved ₹${saved}.`);
         setCouponError('');
@@ -213,10 +220,18 @@ export default function CheckoutPage() {
       updated[index][field] = value;
     }
     setPassengers(updated);
+    setFieldErrors((prev) => {
+      const key = `p_${index}_${field}`;
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
   const [isProcessing, setIsProcessing] = useState(false);
   const [bookingError, setBookingError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [validationPopup, setValidationPopup] = useState({ isOpen: false, message: '' });
 
   const handlePayNow = async (e) => {
@@ -225,33 +240,61 @@ export default function CheckoutPage() {
     setBookingError('');
 
     const missingDetails = [];
+    const nextFieldErrors = {};
+    let firstErrorId = '';
+
     if (!String(contactEmail || '').trim()) {
       missingDetails.push('Contact email address');
+      nextFieldErrors.contactEmail = true;
+      if (!firstErrorId) firstErrorId = 'bus-contact-email';
     }
     const phoneDigits = String(contactPhone || '').replace(/\D/g, '');
     if (phoneDigits.length < 10) {
       missingDetails.push('Valid 10-digit mobile number');
+      nextFieldErrors.contactPhone = true;
+      if (!firstErrorId) firstErrorId = 'bus-contact-phone';
     }
     passengers.forEach((p, idx) => {
       const seatLabel = p.seat ? `Seat ${p.seat}` : `Passenger ${idx + 1}`;
       const missingFields = [];
-      if (!String(p.name || '').trim()) missingFields.push('full name');
+      if (!String(p.name || '').trim()) {
+        missingFields.push('full name');
+        nextFieldErrors[`p_${idx}_name`] = true;
+        if (!firstErrorId) firstErrorId = `bus-passenger-${idx}-name`;
+      }
       const ageNum = Number(p.age);
-      if (!p.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) missingFields.push('age');
-      if (!['male', 'female'].includes(String(p.gender || '').toLowerCase())) missingFields.push('gender');
+      if (!p.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
+        missingFields.push('age');
+        nextFieldErrors[`p_${idx}_age`] = true;
+        if (!firstErrorId) firstErrorId = `bus-passenger-${idx}-age`;
+      }
+      if (!['male', 'female', 'other'].includes(String(p.gender || '').toLowerCase())) {
+        missingFields.push('gender');
+        nextFieldErrors[`p_${idx}_gender`] = true;
+        if (!firstErrorId) firstErrorId = `bus-passenger-${idx}-gender`;
+      }
       if (missingFields.length > 0) {
         missingDetails.push(`Passenger ${idx + 1} (${seatLabel}): ${missingFields.join(', ')}`);
       }
     });
 
     if (passengers.length === 0 || missingDetails.length > 0) {
-      const msg = passengers.length === 0
-        ? 'Please select at least one seat and enter passenger details.'
-        : `Please enter all the details before proceeding to payment:\n• ${missingDetails.join('\n• ')}`;
-      setBookingError('Please enter all passenger and contact details.');
-      setValidationPopup({ isOpen: true, message: msg });
+      setFieldErrors(nextFieldErrors);
+      setBookingError(
+        passengers.length === 0
+          ? 'Please select at least one seat and enter passenger details.'
+          : `Please complete highlighted fields: ${missingDetails.join(' • ')}`
+      );
+      if (typeof document !== 'undefined' && firstErrorId) {
+        const target = document.getElementById(firstErrorId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          window.setTimeout(() => target.focus?.({ preventScroll: true }), 250);
+        }
+      }
       return;
     }
+    setFieldErrors({});
 
     isSubmittingRef.current = true;
     setIsProcessing(true);
@@ -663,27 +706,43 @@ export default function CheckoutPage() {
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Email Address</label>
                 <input
+                  id="bus-contact-email"
                   type="email"
                   value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full bg-slate-50 text-slate-900 rounded-xl px-3.5 py-2.5 border border-slate-200 text-xs font-bold focus:border-brand-scarlet outline-none"
+                  onChange={(e) => {
+                    setContactEmail(e.target.value);
+                    if (fieldErrors.contactEmail) setFieldErrors((prev) => ({ ...prev, contactEmail: false }));
+                  }}
+                  className={`w-full text-slate-900 rounded-xl px-3.5 py-2.5 border text-xs font-bold focus:border-brand-scarlet outline-none transition-all ${
+                    fieldErrors.contactEmail
+                      ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
                   placeholder="your.name@gmail.com"
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold uppercase tracking-wider text-slate-500">Mobile Number (WhatsApp)</label>
-                <div className="flex items-center rounded-xl bg-slate-50 border border-slate-200 focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all">
+                <div
+                  className={`flex items-center rounded-xl border focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all ${
+                    fieldErrors.contactPhone
+                      ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
                   <span className="px-3.5 py-2.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-600 select-none">
                     +91
                   </span>
                   <input
+                    id="bus-contact-phone"
                     type="tel"
                     maxLength={10}
                     value={contactPhone.replace(/^\+91/, '').trim()}
                     onChange={(e) => {
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
                       setContactPhone(digits);
+                      if (fieldErrors.contactPhone) setFieldErrors((prev) => ({ ...prev, contactPhone: false }));
                     }}
                     className="w-full bg-transparent text-slate-900 px-3.5 py-2.5 text-xs font-bold outline-none"
                     placeholder="98765 43210"
@@ -740,6 +799,13 @@ export default function CheckoutPage() {
                             updated[idx].age = String(selectedProfile.age);
                             updated[idx].gender = selectedProfile.gender?.toLowerCase() || 'male';
                             setPassengers(updated);
+                            setFieldErrors((prev) => {
+                              const next = { ...prev };
+                              delete next[`p_${idx}_name`];
+                              delete next[`p_${idx}_age`];
+                              delete next[`p_${idx}_gender`];
+                              return next;
+                            });
                           }
                         }}
                         defaultValue=""
@@ -759,17 +825,23 @@ export default function CheckoutPage() {
                     <div className="col-span-12 sm:col-span-6 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Full Name</label>
                       <input
+                        id={`bus-passenger-${idx}-name`}
                         type="text"
                         value={p.name}
                         onChange={(e) => updatePassenger(idx, 'name', e.target.value)}
-                        placeholder="e.g. Ramesh Patel"
-                        className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold outline-none focus:border-brand-scarlet"
+                        placeholder="Enter full name"
+                        className={`w-full text-slate-900 rounded-xl px-3 py-2 border text-xs font-bold outline-none focus:border-brand-scarlet transition-all ${
+                          fieldErrors[`p_${idx}_name`]
+                            ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                            : 'bg-white border-slate-200'
+                        }`}
                       />
                     </div>
 
                     <div className="col-span-6 sm:col-span-3 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Age</label>
                       <input
+                        id={`bus-passenger-${idx}-age`}
                         type="number"
                         min="1"
                         max="110"
@@ -778,18 +850,28 @@ export default function CheckoutPage() {
                         onKeyDown={(e) => {
                           if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
                         }}
-                        placeholder="35"
-                        className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold outline-none focus:border-brand-scarlet"
+                        placeholder="Age"
+                        className={`w-full text-slate-900 rounded-xl px-3 py-2 border text-xs font-bold outline-none focus:border-brand-scarlet transition-all ${
+                          fieldErrors[`p_${idx}_age`]
+                            ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                            : 'bg-white border-slate-200'
+                        }`}
                       />
                     </div>
 
                     <div className="col-span-6 sm:col-span-3 space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Gender</label>
                       <select
+                        id={`bus-passenger-${idx}-gender`}
                         value={p.gender}
                         onChange={(e) => updatePassenger(idx, 'gender', e.target.value)}
-                        className="w-full bg-white text-slate-900 rounded-xl px-3 py-2 border border-slate-200 text-xs font-bold outline-none focus:border-brand-scarlet"
+                        className={`w-full text-slate-900 rounded-xl px-3 py-2 border text-xs font-bold outline-none focus:border-brand-scarlet transition-all ${
+                          fieldErrors[`p_${idx}_gender`]
+                            ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                            : 'bg-white border-slate-200'
+                        }`}
                       >
+                        <option value="" disabled>Select</option>
                         <option value="male">Male</option>
                         <option value="female">Female</option>
                         <option value="other">Other</option>
@@ -912,7 +994,9 @@ export default function CheckoutPage() {
                   <div>
                     <span className="text-xs font-mono font-extrabold text-emerald-900">{appliedCoupon.code}</span>
                     <p className="text-[11px] text-emerald-700 font-semibold">
-                      {appliedCoupon.discountPercentage}% OFF (Saved ₹{discountAmount})
+                      {appliedCoupon.discountPercentage > 0
+                        ? `${appliedCoupon.discountPercentage}% OFF (Saved ₹${discountAmount})`
+                        : `Flat ₹${Number(appliedCoupon.maxDiscountAmount).toLocaleString('en-IN')} OFF (Saved ₹${discountAmount})`}
                     </p>
                   </div>
                 </div>
@@ -989,7 +1073,16 @@ export default function CheckoutPage() {
                             <span className="text-[10px] font-bold text-brand-scarlet uppercase">Apply</span>
                           </div>
                           <p className="text-[10px] text-slate-700 leading-snug mt-0.5">
-                            Special offer {offer.discountPercentage}% off up to ₹{Number(offer.maxDiscountAmount).toLocaleString('en-IN')}
+                            {offer.description
+                              ? offer.description
+                              : offer.discountPercentage > 0
+                              ? Number(offer.maxDiscountAmount || 0) > 0
+                                ? `Special offer ${offer.discountPercentage}% off up to ₹${Number(offer.maxDiscountAmount).toLocaleString('en-IN')}`
+                                : `Special offer ${offer.discountPercentage}% off`
+                              : `Flat ₹${Number(offer.maxDiscountAmount).toLocaleString('en-IN')} off`}
+                            {Number(offer.minBookingAmount || 0) > 0
+                              ? ` • Min ₹${Number(offer.minBookingAmount).toLocaleString('en-IN')}`
+                              : ''}
                           </p>
                           <p className="text-[10px] text-slate-500 leading-snug">
                             Applicable on {offer.applicableOn === 'BUS' ? 'bus bookings' : offer.applicableOn === 'PACKAGE' ? 'package bookings' : 'all bookings'}

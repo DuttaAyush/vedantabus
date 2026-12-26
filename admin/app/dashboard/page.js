@@ -600,12 +600,20 @@ export default function DashboardPage() {
               <span className="material-symbols-outlined" style={{ fontSize: 15, animation: isLoading ? "spin 1s linear infinite" : "none" }}>refresh</span>
               {isLoading ? "Refreshing..." : "Refresh"}
             </button>
+            <Link href="/payments" style={{
+              display: "flex", alignItems: "center", gap: "0.25rem",
+              fontSize: "0.8125rem", fontWeight: 600, color: "#0F766E",
+              textDecoration: "none",
+            }}>
+              All Payments
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>payments</span>
+            </Link>
             <Link href="/bookings" style={{
               display: "flex", alignItems: "center", gap: "0.25rem",
               fontSize: "0.8125rem", fontWeight: 600, color: "#B91C1C",
               textDecoration: "none",
             }}>
-              View All Bookings
+              View Bus Bookings
               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_forward</span>
             </Link>
           </div>
@@ -630,7 +638,11 @@ export default function DashboardPage() {
               {recentBookings.map((b, idx) => (
                 <tr key={`${b.id}-${idx}`} style={{ borderBottom: idx < recentBookings.length - 1 ? "1px solid #F8FAFC" : "none" }}>
                   <td style={{ padding: "0.875rem 1rem" }}>
-                    <Link href={b.type === "Package" ? "/package-bookings" : `/bookings`} prefetch={false} style={{ color: "#B91C1C", fontWeight: 600, fontSize: "0.8125rem", textDecoration: "none" }}>
+                    <Link
+                      href={b.type === "Package" ? `/package-bookings?id=${encodeURIComponent(b.id)}` : `/bookings?id=${encodeURIComponent(b.id)}`}
+                      prefetch={false}
+                      style={{ color: "#B91C1C", fontWeight: 600, fontSize: "0.8125rem", textDecoration: "none" }}
+                    >
                       {b.id}
                     </Link>
                   </td>

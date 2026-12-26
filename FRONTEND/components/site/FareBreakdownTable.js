@@ -49,7 +49,7 @@ export default function FareBreakdownTable({ fareBreakdown, totalAmount, seatCou
         </div>
 
         <div className="pt-2.5 mt-1 border-t border-slate-200 flex justify-between items-center text-sm font-extrabold text-slate-900">
-          <span>Total Amount Paid</span>
+          <span>Total Amount</span>
           <span className="text-brand-scarlet">₹{total.toLocaleString('en-IN')}</span>
         </div>
       </div>

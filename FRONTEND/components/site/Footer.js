@@ -38,7 +38,7 @@ export default function Footer() {
               <li><Link className="hover:text-white transition-colors" href="/international">International Holiday Packages</Link></li>
               <li><Link className="hover:text-white transition-colors" href="/spiritual">Spiritual Darshan &amp; Jyotirlinga</Link></li>
               <li><Link className="hover:text-white transition-colors" href="/domestic">Domestic Escapes &amp; Safaris</Link></li>
-              <li><Link className="hover:text-white transition-colors" href="/">Custom Group Charters</Link></li>
+              <li><Link className="hover:text-white transition-colors" href="/contact">Custom Group Charters</Link></li>
             </ul>
           </div>
           <div>

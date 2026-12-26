@@ -10,7 +10,7 @@ router.get(['/', '/data'], async (_req: Request, res: Response) => {
   try {
     const [offers, popularRoutes, featuredPackages] = await Promise.all([
       prisma.offer.findMany({
-        where: { isActive: true, validUntil: { gte: new Date() } },
+        where: { isActive: true, isHidden: false, validUntil: { gte: new Date() } },
         take: 3,
         orderBy: { validUntil: 'asc' },
       }),

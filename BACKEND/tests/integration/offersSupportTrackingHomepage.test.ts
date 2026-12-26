@@ -168,6 +168,107 @@ describe('Integration: Offers, Support, Tracking & Homepage APIs', () => {
       expect(valid.body.data.discountPercentage).toBe(20);
       expect(valid.body.data.maxDiscountAmount).toBe(500);
     });
+
+    it('hides coupon from GET /api/offers and /api/homepage when isHidden is true, while allowing direct POST /api/offers/validate', async () => {
+      const hideRes = await request(app)
+        .patch(`/api/admin/offers/${activeOfferId}`)
+        .set(getAuthHeader(user1Id, 'ADMIN'))
+        .send({ isHidden: true });
+      expect(hideRes.status).toBe(200);
+      expect(hideRes.body.data.isHidden).toBe(true);
+
+      const publicOffers = await request(app).get('/api/offers');
+      expect(publicOffers.status).toBe(200);
+      expect(publicOffers.body.data.map((o: any) => o.code)).not.toContain(activeCode);
+
+      const homeRes = await request(app).get('/api/homepage');
+      expect(homeRes.status).toBe(200);
+      expect(homeRes.body.data.offers.map((o: any) => o.code)).not.toContain(activeCode);
+
+      const validateHidden = await request(app)
+        .post('/api/offers/validate')
+        .send({ code: activeCode });
+      expect(validateHidden.status).toBe(200);
+      expect(validateHidden.body.data.code).toBe(activeCode);
+
+      const unhideRes = await request(app)
+        .patch(`/api/admin/offers/${activeOfferId}`)
+        .set(getAuthHeader(user1Id, 'ADMIN'))
+        .send({ isHidden: false });
+      expect(unhideRes.status).toBe(200);
+      expect(unhideRes.body.data.isHidden).toBe(false);
+    });
+
+    it('supports flat rupee discount when discountPercentage is omitted/0, enforces minBookingAmount, and clamps discount so price is never negative', async () => {
+      const flatCode = `FLAT${Date.now().toString().slice(-5)}`;
+      const createRes = await request(app)
+        .post('/api/admin/offers')
+        .set(getAuthHeader(user1Id, 'ADMIN'))
+        .send({
+          code: flatCode,
+          maxDiscountAmount: 1000,
+          minBookingAmount: 300,
+          validUntil: '2030-12-31',
+          applicableOn: 'ALL',
+        });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.discountPercentage).toBe(0);
+      expect(Number(createRes.body.data.minBookingAmount)).toBe(300);
+      const flatOfferId = createRes.body.data.id;
+
+      try {
+        // Below minBookingAmount -> rejected
+        const belowMin = await request(app)
+          .post('/api/offers/validate')
+          .send({ code: flatCode, bookingType: 'BUS', subtotal: 250 });
+        expect(belowMin.status).toBe(400);
+
+        // Above minBookingAmount (500) even when flat discount (1000) > subtotal (500) -> clamped to 500 (final price 0, never negative)
+        const clamped = await request(app)
+          .post('/api/offers/validate')
+          .send({ code: flatCode, bookingType: 'BUS', subtotal: 500 });
+        expect(clamped.status).toBe(200);
+        expect(clamped.body.data.discountPercentage).toBe(0);
+        expect(clamped.body.data.discountAmount).toBe(500);
+      } finally {
+        await prisma.offer.deleteMany({ where: { id: flatOfferId } });
+      }
+    });
+
+    it('supports percentage-only coupon when maxDiscountAmount is blank/0 with description, and rejects when both are blank', async () => {
+      const missingBoth = await request(app)
+        .post('/api/admin/offers')
+        .set(getAuthHeader(user1Id, 'ADMIN'))
+        .send({ code: `EMPTY${Date.now().toString().slice(-4)}`, validUntil: '2030-12-31' });
+      expect(missingBoth.status).toBe(400);
+
+      const pctCode = `PCTONLY${Date.now().toString().slice(-4)}`;
+      const createRes = await request(app)
+        .post('/api/admin/offers')
+        .set(getAuthHeader(user1Id, 'ADMIN'))
+        .send({
+          code: pctCode,
+          description: '20% off uncapped festive offer',
+          discountPercentage: 20,
+          validUntil: '2030-12-31',
+          applicableOn: 'ALL',
+        });
+      expect(createRes.status).toBe(201);
+      expect(Number(createRes.body.data.maxDiscountAmount)).toBe(0);
+      expect(createRes.body.data.description).toBe('20% off uncapped festive offer');
+      const pctOfferId = createRes.body.data.id;
+
+      try {
+        const validateRes = await request(app)
+          .post('/api/offers/validate')
+          .send({ code: pctCode, bookingType: 'BUS', subtotal: 2000 });
+        expect(validateRes.status).toBe(200);
+        expect(validateRes.body.data.description).toBe('20% off uncapped festive offer');
+        expect(validateRes.body.data.discountAmount).toBe(400);
+      } finally {
+        await prisma.offer.deleteMany({ where: { id: pctOfferId } });
+      }
+    });
   });
 
   describe('Support & Contact Inquiries (/api/support)', () => {

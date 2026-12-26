@@ -6,6 +6,7 @@ import { sendSuccess, sendError } from '../utils/response';
 import { tryHoldSeats, releaseSeats, forceReleaseSeats, getHeldSeats, verifySeatLocks, SEAT_HOLD_DURATION_SECONDS } from '../utils/seatLock';
 import { getIstDayBounds, getIstHoursMinutes, setIstTime, parseFlexibleDate } from '../utils/istDate';
 import { applySeatGenderMarkers, clearSeatGenderMarkers, releaseExpiredTripHolds, toSeatStatusMap } from '../utils/seatStatus';
+import { evaluateOfferDiscount } from '../utils/offerPricing';
 import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
@@ -366,20 +367,11 @@ router.post(['/', '/create'], authenticateJWT, async (req: AuthRequest, res: Res
       const offer = await prisma.offer.findUnique({
         where: { code: promoCode.trim().toUpperCase() },
       });
-      if (
-        offer &&
-        offer.isActive &&
-        new Date(offer.validUntil) >= new Date() &&
-        offer.usageCount < offer.maxUsage &&
-        (offer.applicableOn === 'ALL' || offer.applicableOn === 'BUS')
-      ) {
-        const rawDiscount = hasCheckoutBreakdown
-          ? Math.round((subtotal * offer.discountPercentage) / 100)
-          : (subtotal * offer.discountPercentage) / 100;
-        const cappedDiscount = Math.min(rawDiscount, Number(offer.maxDiscountAmount));
+      const evalResult = evaluateOfferDiscount(offer, 'BUS', subtotal, hasCheckoutBreakdown);
+      if (evalResult.eligible && offer) {
         appliedOfferCode = offer.code;
-        appliedDiscountAmount = cappedDiscount;
-        subtotal = Math.max(0, Math.round((subtotal - cappedDiscount) * 100) / 100);
+        appliedDiscountAmount = evalResult.discountAmount;
+        subtotal = evalResult.discountedSubtotal;
       }
     }
 

@@ -7,6 +7,7 @@ export default function WhyUs() {
   const advantageCards = [
     {
       title: 'Instant Bus Plate Allocation',
+      href: '/about',
       desc: 'Know your assigned vehicle number (e.g. MH-31-AP-4921) immediately on ticket booking, avoiding stand chaos.',
       icon: 'confirmation_number',
       bgColor: 'bg-red-50/90 hover:bg-red-50',
@@ -17,6 +18,7 @@ export default function WhyUs() {
     },
     {
       title: 'Real-Time Live Seat Map',
+      href: '/search',
       desc: 'Lock your specific upper or lower sleeper berth with 0 concurrency collisions. What you click is what you board.',
       icon: 'event_seat',
       bgColor: 'bg-emerald-50/90 hover:bg-emerald-50',
@@ -27,6 +29,7 @@ export default function WhyUs() {
     },
     {
       title: 'Ticket + .ics Calendar Sync',
+      href: '/profile',
       desc: 'Automated WhatsApp boarding pass, print PDF, and instant calendar invite synced to your Google or Apple Calendar.',
       icon: 'calendar_month',
       bgColor: 'bg-blue-50/90 hover:bg-blue-50',
@@ -37,6 +40,7 @@ export default function WhyUs() {
     },
     {
       title: '0% Convenience Surcharge',
+      href: '/about',
       desc: 'No surprise ₹80–₹150 convenience fee at final checkout. The base price matches the physical counter depot fare.',
       icon: 'currency_rupee',
       bgColor: 'bg-amber-50/90 hover:bg-amber-50',
@@ -108,14 +112,15 @@ export default function WhyUs() {
               {/* Bottom Footer */}
               <div className="flex items-center justify-between pt-1.5 sm:pt-2 border-t border-slate-200/40 shrink-0">
                 <Link
-                  href="/"
+                  href={card.href}
                   className={`text-[10px] sm:text-xs font-bold ${card.accentColor} flex items-center gap-1 group-hover:underline`}
                 >
                   <span>Learn more</span>
                 </Link>
 
                 <Link
-                  href="/"
+                  href={card.href}
+                  aria-label={`Learn more about ${card.title}`}
                   className={`w-5 h-5 sm:w-7 sm:h-7 rounded-full ${card.btnBg} flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105`}
                 >
                   <span className="material-symbols-outlined text-[11px] sm:text-[14px]">arrow_forward</span>

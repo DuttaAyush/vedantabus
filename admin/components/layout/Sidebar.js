@@ -12,6 +12,7 @@ const BASE_NAV_ITEMS = [
   { href: "/trips",            icon: "calendar_today",      label: "Trips" },
   { href: "/bookings",         icon: "confirmation_number", label: "Bookings" },
   { href: "/package-bookings", icon: "luggage",              label: "Package Bookings" },
+  { href: "/payments",         icon: "payments",             label: "Payments" },
   { href: "/packages",         icon: "travel_explore",      label: "Packages" },
   { href: "/support",          icon: "headset_mic",         label: "Support & Leads" },
   { href: "/offers",           icon: "local_offer",         label: "Offers" },

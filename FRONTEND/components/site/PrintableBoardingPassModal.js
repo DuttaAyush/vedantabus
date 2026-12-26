@@ -39,7 +39,21 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
     selectedAddons = [],
     itinerary = null,
     fareBreakdown = null,
+    merchantOrderId = null,
+    providerTransactionId = null,
+    paymentMethod = null,
+    paidAt = null,
+    isReceipt = false,
+    paymentStatus = '',
+    rawPaymentStatus = '',
+    paymentErrorMessage = '',
   } = ticketData;
+
+  const normalizedPayStatus = String(rawPaymentStatus || '').toUpperCase();
+  const isCancelledStatus = normalizedPayStatus === 'CANCELLED' || status === 'Payment Cancelled';
+  const isExpiredStatus = normalizedPayStatus === 'EXPIRED' || status === 'Payment Expired';
+  const isFailedStatus = normalizedPayStatus === 'FAILED' || status === 'Payment Failed';
+  const isUnpaidTerminal = isCancelledStatus || isExpiredStatus || isFailedStatus || status === 'Cancelled';
 
   const displayPassengers =
     passengers && passengers.length > 0
@@ -133,7 +147,9 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
         {/* TOP ACTION BAR */}
         <div className="no-print bg-white text-slate-900 px-6 py-3.5 flex items-center justify-between shrink-0 border-b border-slate-200">
           <div className="text-sm font-semibold text-slate-900">
-            {isPackage ? 'Booking Voucher' : 'Boarding Pass'} — #{bookingId}
+            {isReceipt
+              ? `${isUnpaidTerminal ? 'Payment Details' : 'Payment Receipt'} — #${merchantOrderId || bookingId}`
+              : `${isPackage ? 'Booking Voucher' : 'Boarding Pass'} — #${bookingId}`}
           </div>
 
           <div className="flex items-center gap-2">
@@ -180,10 +196,37 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
                 <div className="text-xs text-slate-600">{isPackage ? (packageTitle || 'Tour Package Booking') : operator}</div>
               </div>
               <div className="sm:text-right text-xs text-slate-700 space-y-0.5">
-                <div>Booking ID: <strong>#{bookingId}</strong></div>
-                <div>Status: <strong>{status}</strong></div>
+                {bookingId && <div>Booking ID: <strong>#{bookingId}</strong></div>}
+                {merchantOrderId && <div>Order ID: <strong className="font-mono">{merchantOrderId}</strong></div>}
+                <div>Status: <strong>{isReceipt && paymentStatus ? paymentStatus : status}</strong></div>
               </div>
             </div>
+
+            {isUnpaidTerminal && (
+              <div className="p-4 bg-red-50 text-red-900 text-xs space-y-1">
+                <div className="font-bold text-red-800">
+                  {isCancelledStatus
+                    ? 'The payment was cancelled.'
+                    : isExpiredStatus
+                    ? 'The payment was expired.'
+                    : isFailedStatus
+                    ? 'The payment failed.'
+                    : 'This booking was cancelled.'}
+                </div>
+                <div className="text-red-700">
+                  {isCancelledStatus
+                    ? 'This payment attempt was cancelled before completion. No booking was confirmed.'
+                    : isExpiredStatus
+                    ? 'The 5-minute payment session expired before payment completion and any hold was released.'
+                    : isFailedStatus
+                    ? 'This payment transaction failed before completion. No booking was confirmed.'
+                    : 'This booking is cancelled.'}
+                </div>
+                {paymentErrorMessage && (
+                  <div className="text-red-700 font-medium">Details: {paymentErrorMessage}</div>
+                )}
+              </div>
+            )}
 
             {/* JOURNEY / PACKAGE SUMMARY */}
             {isPackage ? (
@@ -303,12 +346,43 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
             )}
 
             {/* FARE BREAKDOWN */}
-            <div className="p-5">
+            <div className="p-5 space-y-2.5">
               <FareBreakdownTable
                 fareBreakdown={fareBreakdown}
                 totalAmount={totalFare}
                 seatCount={isPackage ? travelerCount : (Array.isArray(seats) ? seats.length : 1)}
               />
+              {(providerTransactionId || merchantOrderId || paymentMethod || paidAt) && (
+                <div className="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {(providerTransactionId || merchantOrderId) && (
+                      <span>
+                        HDFC Txn: <strong className="font-mono text-slate-700">{providerTransactionId || merchantOrderId}</strong>
+                      </span>
+                    )}
+                    {merchantOrderId && providerTransactionId && (
+                      <span>
+                        Order: <strong className="font-mono text-slate-700">{merchantOrderId}</strong>
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    {paymentMethod && (
+                      <span>
+                        Method: <strong className="text-slate-700">{paymentMethod}</strong>
+                      </span>
+                    )}
+                    {paidAt && (
+                      <span>
+                        {isUnpaidTerminal ? 'Attempted' : 'Paid'}:{' '}
+                        <strong className="text-slate-700">
+                          {new Date(paidAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                        </strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* FOOTER SUMMARY */}

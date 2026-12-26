@@ -1,0 +1,2 @@
+ALTER TABLE "Offer" ALTER COLUMN "discountPercentage" SET DEFAULT 0;
+ALTER TABLE "Offer" ADD COLUMN "minBookingAmount" DECIMAL(10,2) NOT NULL DEFAULT 0;

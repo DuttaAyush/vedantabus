@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { evaluateOfferDiscount } from '../utils/offerPricing';
 import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
@@ -170,18 +171,11 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
         const offer = await prisma.offer.findUnique({
           where: { code: promoCode.trim().toUpperCase() },
         });
-        if (
-          offer &&
-          offer.isActive &&
-          new Date(offer.validUntil) >= new Date() &&
-          offer.usageCount < offer.maxUsage &&
-          (offer.applicableOn === 'ALL' || offer.applicableOn === 'PACKAGE')
-        ) {
-          const rawDiscount = Math.round((subtotal * offer.discountPercentage) / 100);
-          const cappedDiscount = Math.min(rawDiscount, Number(offer.maxDiscountAmount));
+        const evalResult = evaluateOfferDiscount(offer, 'PACKAGE', subtotal, true);
+        if (evalResult.eligible && offer) {
           appliedOfferCode = offer.code;
-          appliedDiscountAmount = cappedDiscount;
-          subtotal = Math.max(0, subtotal - cappedDiscount);
+          appliedDiscountAmount = evalResult.discountAmount;
+          subtotal = evalResult.discountedSubtotal;
         }
       }
 

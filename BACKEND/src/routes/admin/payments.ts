@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
 import { isAdmin } from '../../middleware/auth';
 import { sendError, sendSuccess } from '../../utils/response';
+import { expireOverduePendingPayments } from '../payments';
 import {
   createHdfcRefund,
   extractHdfcRefundEntry,
@@ -15,6 +16,158 @@ const router = Router();
 
 // Defense-in-depth: strictly admin-only even if mounted elsewhere
 router.use(isAdmin);
+
+router.get('/', async (req: Request, res: Response) => {
+  try {
+    await expireOverduePendingPayments();
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+    const skip = (page - 1) * limit;
+
+    const status = req.query.status ? String(req.query.status).trim().toUpperCase() : '';
+    const bookingType = req.query.bookingType ? String(req.query.bookingType).trim().toUpperCase() : '';
+    const category = req.query.category ? String(req.query.category).trim() : '';
+    const search = req.query.search ? String(req.query.search).trim() : '';
+
+    const conditions: any[] = [];
+    if (status && status !== 'ALL') {
+      conditions.push({ status });
+    }
+    if (bookingType === 'BUS' || bookingType === 'PACKAGE') {
+      conditions.push({ bookingType });
+    }
+    if (category && ['Spiritual', 'Domestic', 'International'].includes(category)) {
+      conditions.push({
+        bookingType: 'PACKAGE',
+        packageBooking: { is: { package: { is: { category } } } },
+      });
+    }
+    if (search) {
+      conditions.push({
+        OR: [
+          { merchantOrderId: { contains: search, mode: 'insensitive' } },
+          { providerOrderId: { contains: search, mode: 'insensitive' } },
+          { providerTransactionId: { contains: search, mode: 'insensitive' } },
+          { busBookingId: { contains: search, mode: 'insensitive' } },
+          { packageBookingId: { contains: search, mode: 'insensitive' } },
+          { busBooking: { is: { user: { name: { contains: search, mode: 'insensitive' } } } } },
+          { busBooking: { is: { user: { email: { contains: search, mode: 'insensitive' } } } } },
+          { busBooking: { is: { user: { phone: { contains: search, mode: 'insensitive' } } } } },
+          { packageBooking: { is: { user: { name: { contains: search, mode: 'insensitive' } } } } },
+          { packageBooking: { is: { user: { email: { contains: search, mode: 'insensitive' } } } } },
+          { packageBooking: { is: { user: { phone: { contains: search, mode: 'insensitive' } } } } },
+        ],
+      });
+    }
+
+    const where = conditions.length > 0 ? { AND: conditions } : {};
+
+    const [payments, total, grouped] = await Promise.all([
+      prisma.payment.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          provider: true,
+          bookingType: true,
+          busBookingId: true,
+          packageBookingId: true,
+          merchantOrderId: true,
+          providerOrderId: true,
+          providerTransactionId: true,
+          amount: true,
+          currency: true,
+          status: true,
+          paymentMethod: true,
+          providerErrorCode: true,
+          providerErrorMessage: true,
+          paidAt: true,
+          expiresAt: true,
+          createdAt: true,
+          busBooking: {
+            select: {
+              id: true,
+              status: true,
+              seatNumbers: true,
+              totalAmount: true,
+              user: { select: { id: true, name: true, email: true, phone: true } },
+              trip: {
+                select: {
+                  departureDatetime: true,
+                  route: { select: { originCity: true, destinationCity: true } },
+                },
+              },
+            },
+          },
+          packageBooking: {
+            select: {
+              id: true,
+              status: true,
+              travelersCount: true,
+              travelDate: true,
+              totalAmount: true,
+              user: { select: { id: true, name: true, email: true, phone: true } },
+              package: { select: { id: true, title: true, category: true, durationDays: true } },
+            },
+          },
+          refunds: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              merchantRefundId: true,
+              providerRefundId: true,
+              amount: true,
+              status: true,
+              createdAt: true,
+              completedAt: true,
+            },
+          },
+        },
+      }),
+      prisma.payment.count({ where }),
+      prisma.payment.groupBy({
+        by: ['status'],
+        _count: { _all: true },
+        _sum: { amount: true },
+      }),
+    ]);
+
+    const summary = {
+      totalCount: 0,
+      successCount: 0,
+      successAmount: 0,
+      pendingCount: 0,
+      failedCount: 0,
+      refundCount: 0,
+    };
+    for (const row of grouped) {
+      const cnt = Number(row._count?._all || 0);
+      const amt = Number(row._sum?.amount || 0);
+      summary.totalCount += cnt;
+      if (row.status === 'SUCCESS') {
+        summary.successCount += cnt;
+        summary.successAmount += amt;
+      } else if (row.status === 'CREATED' || row.status === 'PENDING') {
+        summary.pendingCount += cnt;
+      } else if (row.status === 'FAILED' || row.status === 'CANCELLED' || row.status === 'EXPIRED') {
+        summary.failedCount += cnt;
+      } else if (row.status === 'REFUND_PENDING' || row.status === 'REFUNDED') {
+        summary.refundCount += cnt;
+      }
+    }
+
+    return sendSuccess(res, {
+      payments,
+      summary,
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
+  } catch (err) {
+    console.error('[admin/payments GET]', err);
+    return sendError(res, 'Failed to fetch payments.', 500);
+  }
+});
 
 async function markBusBookingRefunded(tx: any, busBookingId: string): Promise<{ tripId: string; seatNumbers: string[] } | null> {
   const booking = await tx.busBooking.update({

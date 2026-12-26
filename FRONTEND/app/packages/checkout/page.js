@@ -41,11 +41,12 @@ function PackageCheckoutContent() {
   const [whatsappSync, setWhatsappSync] = useState(true);
 
   const [travelers, setTravelers] = useState([
-    { name: 'Rajesh Patel', age: '34', gender: 'male', idType: 'Aadhaar / Passport' },
-    { name: 'Sneha Patel', age: '31', gender: 'female', idType: 'Aadhaar / Passport' },
+    { name: '', age: '', gender: '', idType: 'Aadhaar / Passport' },
+    { name: '', age: '', gender: '', idType: 'Aadhaar / Passport' },
   ]);
 
   const [bookingError, setBookingError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState({});
   const [isProcessing, setIsProcessing] = useState(false);
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -101,7 +102,7 @@ function PackageCheckoutContent() {
               const newTravelers = Array.from({ length: count }, () => ({
                 name: '',
                 age: '',
-                gender: 'male',
+                gender: '',
                 idType: 'Aadhaar / Passport',
               }));
               setTravelers(newTravelers);
@@ -215,9 +216,18 @@ function PackageCheckoutContent() {
   const transferTotal = includeAirportTransfer ? 999 : 0;
 
   const subtotalBeforeDiscount = packageBaseTotal + insuranceTotal + transferTotal;
-  const discountAmount = appliedCoupon
-    ? Math.min(Math.round((subtotalBeforeDiscount * appliedCoupon.discountPercentage) / 100), appliedCoupon.maxDiscountAmount || 99999)
-    : 0;
+  const computeCouponDiscount = (coupon, amount) => {
+    if (!coupon) return 0;
+    const minReq = Number(coupon.minBookingAmount || 0);
+    if (minReq > 0 && amount < minReq) return 0;
+    const pct = Number(coupon.discountPercentage || 0);
+    const maxCap = Number(coupon.maxDiscountAmount || 0);
+    const raw = pct > 0
+      ? (maxCap > 0 ? Math.min(Math.round((amount * pct) / 100), maxCap) : Math.round((amount * pct) / 100))
+      : maxCap;
+    return Math.min(Math.max(0, raw), amount);
+  };
+  const discountAmount = computeCouponDiscount(appliedCoupon, subtotalBeforeDiscount);
   const subtotal = Math.max(0, subtotalBeforeDiscount - discountAmount);
   const taxes = Math.round(subtotal * 0.05);
   const grandTotal = subtotal + taxes;
@@ -235,13 +245,11 @@ function PackageCheckoutContent() {
     try {
       const res = await apiFetch('/api/offers/validate', {
         method: 'POST',
-        body: JSON.stringify({ code, bookingType: 'PACKAGE' }),
+        body: JSON.stringify({ code, bookingType: 'PACKAGE', subtotal: subtotalBeforeDiscount }),
       });
       const data = await res.json();
       if (res.ok && data.success && data.data) {
-        const pct = data.data.discountPercentage || 0;
-        const maxCap = data.data.maxDiscountAmount || 99999;
-        const saved = Math.min(Math.round((subtotalBeforeDiscount * pct) / 100), maxCap);
+        const saved = computeCouponDiscount(data.data, subtotalBeforeDiscount);
         setAppliedCoupon({ ...data.data, discountAmount: saved });
         setCouponSuccess(`Coupon "${data.data.code}" applied! You saved ₹${saved}.`);
         setCouponCode(data.data.code);
@@ -263,7 +271,7 @@ function PackageCheckoutContent() {
     const newTravelers = [...travelers];
     if (newCount > travelers.length) {
       for (let i = travelers.length; i < newCount; i++) {
-        newTravelers.push({ name: '', age: '', gender: 'male', idType: 'Aadhaar / Passport' });
+        newTravelers.push({ name: '', age: '', gender: '', idType: 'Aadhaar / Passport' });
       }
     } else {
       newTravelers.length = newCount;
@@ -282,6 +290,13 @@ function PackageCheckoutContent() {
       updated[index][field] = value;
     }
     setTravelers(updated);
+    setFieldErrors((prev) => {
+      const key = `t_${index}_${field}`;
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
   };
 
   const handlePayNow = async (e) => {
@@ -290,21 +305,54 @@ function PackageCheckoutContent() {
     setBookingError('');
 
     const missing = [];
-    if (!String(contactEmail || '').trim()) missing.push('Contact email address');
+    const nextFieldErrors = {};
+    let firstErrorId = '';
+
+    if (!String(contactEmail || '').trim()) {
+      missing.push('Contact email address');
+      nextFieldErrors.contactEmail = true;
+      if (!firstErrorId) firstErrorId = 'pkg-contact-email';
+    }
     const phoneDigits = String(contactPhone || '').replace(/\D/g, '');
-    if (phoneDigits.length < 10) missing.push('Valid 10-digit mobile number');
+    if (phoneDigits.length < 10) {
+      missing.push('Valid 10-digit mobile number');
+      nextFieldErrors.contactPhone = true;
+      if (!firstErrorId) firstErrorId = 'pkg-contact-phone';
+    }
     const activeTravelers = travelers.slice(0, travelerCount);
     activeTravelers.forEach((t, idx) => {
       const parts = [];
-      if (!String(t?.name || '').trim()) parts.push('full name');
+      if (!String(t?.name || '').trim()) {
+        parts.push('full name');
+        nextFieldErrors[`t_${idx}_name`] = true;
+        if (!firstErrorId) firstErrorId = `pkg-traveler-${idx}-name`;
+      }
       const ageNum = Number(t?.age);
-      if (!t?.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) parts.push('age');
+      if (!t?.age || isNaN(ageNum) || ageNum < 1 || ageNum > 120) {
+        parts.push('age');
+        nextFieldErrors[`t_${idx}_age`] = true;
+        if (!firstErrorId) firstErrorId = `pkg-traveler-${idx}-age`;
+      }
+      if (!['male', 'female', 'other'].includes(String(t?.gender || '').toLowerCase())) {
+        parts.push('gender');
+        nextFieldErrors[`t_${idx}_gender`] = true;
+        if (!firstErrorId) firstErrorId = `pkg-traveler-${idx}-gender`;
+      }
       if (parts.length > 0) missing.push(`Traveller ${idx + 1}: ${parts.join(', ')}`);
     });
     if (missing.length > 0) {
+      setFieldErrors(nextFieldErrors);
       setBookingError(`Please complete required details: ${missing.join('; ')}`);
+      if (typeof document !== 'undefined' && firstErrorId) {
+        const target = document.getElementById(firstErrorId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          window.setTimeout(() => target.focus?.({ preventScroll: true }), 250);
+        }
+      }
       return;
     }
+    setFieldErrors({});
 
     isSubmittingRef.current = true;
     setIsProcessing(true);
@@ -675,10 +723,18 @@ function PackageCheckoutContent() {
                   Email Address
                 </label>
                 <input
+                  id="pkg-contact-email"
                   type="email"
                   value={contactEmail}
-                  onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-scarlet outline-none transition-all"
+                  onChange={(e) => {
+                    setContactEmail(e.target.value);
+                    if (fieldErrors.contactEmail) setFieldErrors((prev) => ({ ...prev, contactEmail: false }));
+                  }}
+                  className={`w-full px-4 py-2.5 rounded-xl border text-sm font-bold text-slate-900 focus:bg-white focus:border-brand-scarlet outline-none transition-all ${
+                    fieldErrors.contactEmail
+                      ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
                   placeholder="your.email@gmail.com"
                 />
               </div>
@@ -687,17 +743,25 @@ function PackageCheckoutContent() {
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
                   Mobile Number (WhatsApp)
                 </label>
-                <div className="flex items-center rounded-xl bg-slate-50 border border-slate-200 focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all">
+                <div
+                  className={`flex items-center rounded-xl border focus-within:border-brand-scarlet focus-within:bg-white overflow-hidden transition-all ${
+                    fieldErrors.contactPhone
+                      ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
                   <span className="px-3.5 py-2.5 bg-slate-100 border-r border-slate-200 text-xs font-bold text-slate-600 select-none">
                     +91
                   </span>
                   <input
+                    id="pkg-contact-phone"
                     type="tel"
                     maxLength={10}
                     value={contactPhone.replace(/^\+91/, '').trim()}
                     onChange={(e) => {
                       const digits = e.target.value.replace(/\D/g, '').slice(0, 10);
                       setContactPhone(digits);
+                      if (fieldErrors.contactPhone) setFieldErrors((prev) => ({ ...prev, contactPhone: false }));
                     }}
                     className="w-full px-3.5 py-2.5 bg-transparent text-sm font-bold text-slate-900 outline-none"
                     placeholder="98765 43210"
@@ -750,6 +814,13 @@ function PackageCheckoutContent() {
                           updated[index].age = String(selectedProfile.age);
                           updated[index].gender = selectedProfile.gender?.toLowerCase() || 'male';
                           setTravelers(updated);
+                          setFieldErrors((prev) => {
+                            const next = { ...prev };
+                            delete next[`t_${index}_name`];
+                            delete next[`t_${index}_age`];
+                            delete next[`t_${index}_gender`];
+                            return next;
+                          });
                         }
                       }}
                       defaultValue=""
@@ -769,10 +840,15 @@ function PackageCheckoutContent() {
                   <div className="col-span-12 sm:col-span-6">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Full Name (As per Govt ID)</label>
                     <input
+                      id={`pkg-traveler-${index}-name`}
                       type="text"
                       value={traveler.name}
                       onChange={(e) => updateTraveler(index, 'name', e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none transition-all ${
+                        fieldErrors[`t_${index}_name`]
+                          ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                          : 'bg-white border-slate-200'
+                      }`}
                       placeholder="Enter full name"
                     />
                   </div>
@@ -780,6 +856,7 @@ function PackageCheckoutContent() {
                   <div className="col-span-6 sm:col-span-3">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Age</label>
                     <input
+                      id={`pkg-traveler-${index}-age`}
                       type="number"
                       min="1"
                       max="110"
@@ -788,7 +865,11 @@ function PackageCheckoutContent() {
                       onKeyDown={(e) => {
                         if (['e', 'E', '+', '-', '.'].includes(e.key)) e.preventDefault();
                       }}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none transition-all ${
+                        fieldErrors[`t_${index}_age`]
+                          ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                          : 'bg-white border-slate-200'
+                      }`}
                       placeholder="Age"
                     />
                   </div>
@@ -796,10 +877,16 @@ function PackageCheckoutContent() {
                   <div className="col-span-6 sm:col-span-3">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">Gender</label>
                     <select
+                      id={`pkg-traveler-${index}-gender`}
                       value={traveler.gender}
                       onChange={(e) => updateTraveler(index, 'gender', e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none cursor-pointer"
+                      className={`w-full px-3 py-2 rounded-xl border text-xs font-bold text-slate-900 focus:border-brand-scarlet outline-none cursor-pointer transition-all ${
+                        fieldErrors[`t_${index}_gender`]
+                          ? 'border-red-500 ring-2 ring-red-500/30 bg-red-50/40'
+                          : 'bg-white border-slate-200'
+                      }`}
                     >
+                      <option value="" disabled>Select</option>
                       <option value="male">Male</option>
                       <option value="female">Female</option>
                       <option value="other">Other</option>
@@ -939,7 +1026,16 @@ function PackageCheckoutContent() {
                           <span className="text-[10px] font-bold text-brand-scarlet uppercase">Apply</span>
                         </div>
                         <p className="text-[10px] text-slate-700">
-                          Special offer {offer.discountPercentage}% off up to ₹{Number(offer.maxDiscountAmount).toLocaleString('en-IN')}
+                          {offer.description
+                            ? offer.description
+                            : offer.discountPercentage > 0
+                            ? Number(offer.maxDiscountAmount || 0) > 0
+                              ? `Special offer ${offer.discountPercentage}% off up to ₹${Number(offer.maxDiscountAmount).toLocaleString('en-IN')}`
+                              : `Special offer ${offer.discountPercentage}% off`
+                            : `Flat ₹${Number(offer.maxDiscountAmount).toLocaleString('en-IN')} off`}
+                          {Number(offer.minBookingAmount || 0) > 0
+                            ? ` • Min ₹${Number(offer.minBookingAmount).toLocaleString('en-IN')}`
+                            : ''}
                         </p>
                         <p className="text-[10px] text-slate-500">
                           Applicable on {offer.applicableOn === 'PACKAGE' ? 'package bookings' : 'all bookings'}

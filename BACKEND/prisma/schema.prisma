@@ -260,10 +260,13 @@ model PaymentRefund {
 model Offer {
   id                  String   @id @default(uuid())
   code                String   @unique
-  discountPercentage  Int
-  maxDiscountAmount   Decimal  @db.Decimal(10, 2)
+  description         String?
+  discountPercentage  Int      @default(0)
+  maxDiscountAmount   Decimal  @default(0) @db.Decimal(10, 2)
+  minBookingAmount    Decimal  @default(0) @db.Decimal(10, 2)
   validUntil          DateTime
   isActive            Boolean  @default(true)
+  isHidden            Boolean  @default(false)
   applicableOn        String   @default("ALL")
   maxUsage            Int      @default(500)
   usageCount          Int      @default(0)
