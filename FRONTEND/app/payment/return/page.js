@@ -18,7 +18,29 @@ function getStatusPresentation(payment, fallbackError) {
       ctaLabel: 'View my bookings',
     };
   }
-  if (['CREATED', 'PENDING', 'REFUND_PENDING'].includes(status)) {
+  if (status === 'REFUND_PENDING') {
+    return {
+      tone: 'pending',
+      icon: '!',
+      heading: 'Booking not confirmed — Refund pending review',
+      detail:
+        payment?.providerErrorMessage ||
+        'Your payment was received after the reservation expired or changed, so no booking was confirmed. Our admin team has been notified for manual refund processing.',
+      ctaHref: '/profile',
+      ctaLabel: 'Check my bookings',
+    };
+  }
+  if (status === 'REFUNDED') {
+    return {
+      tone: 'failed',
+      icon: '↺',
+      heading: 'Payment refunded',
+      detail: 'This payment has been refunded by our team to your original payment method.',
+      ctaHref: '/profile',
+      ctaLabel: 'View my bookings',
+    };
+  }
+  if (['CREATED', 'PENDING'].includes(status)) {
     return {
       tone: 'pending',
       icon: '…',
@@ -132,12 +154,15 @@ function PaymentReturnContent() {
 
     const clearTerminalStorage = (finalStatus) => {
       if (typeof window === 'undefined') return;
-      if (['SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED'].includes(finalStatus)) {
+      if (['SUCCESS', 'FAILED', 'CANCELLED', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED'].includes(finalStatus)) {
         localStorage.removeItem('hdfc_last_payment_id');
-        if (finalStatus === 'SUCCESS') {
-          localStorage.removeItem('pending_booking');
-          localStorage.removeItem('pending_package');
-        }
+        localStorage.removeItem('pending_booking');
+        localStorage.removeItem('pending_package');
+        try {
+          sessionStorage.removeItem('pending_booking');
+          sessionStorage.removeItem('pending_package');
+          sessionStorage.removeItem('active_checkout_flow');
+        } catch {}
       }
     };
 
@@ -174,8 +199,18 @@ function PaymentReturnContent() {
     const load = async () => {
       try {
         const response = await apiFetch(endpoint);
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
         if (!active) return;
+
+        if (response.status === 401 || response.status === 403) {
+          setState({
+            loading: false,
+            payment: null,
+            error: 'Please sign in to your VedantaBus account to view and verify this payment status.',
+            verificationTimedOut: true,
+          });
+          return;
+        }
 
         if (!response.ok || !data.success) {
           setState({ loading: false, payment: null, error: data.message || 'Unable to verify payment status.', verificationTimedOut: true });
@@ -202,6 +237,11 @@ function PaymentReturnContent() {
         setState({ loading: false, payment: p, error: '', verificationTimedOut: false });
       } catch {
         if (!active) return;
+        if (retries < MAX_VERIFY_RETRIES) {
+          retries += 1;
+          timerId = window.setTimeout(load, POLL_INTERVAL_MS);
+          return;
+        }
         setState({ loading: false, payment: null, error: 'Unable to verify payment status.', verificationTimedOut: true });
       }
     };

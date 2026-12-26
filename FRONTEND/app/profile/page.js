@@ -17,13 +17,15 @@ const resolveBookingDisplayStatus = (booking) => {
     booking?.paymentExpiresAt &&
     new Date(booking.paymentExpiresAt) <= new Date();
 
+  if (latestPaymentStatus === 'REFUND_PENDING' && rawStatus !== 'Refunded') return 'Refund Pending';
+  if (rawStatus === 'Refunded' || latestPaymentStatus === 'REFUNDED') return 'Refunded';
   if (rawStatus === 'Confirmed') return 'Confirmed';
   if (rawStatus === 'Cancelled') {
     if (latestPaymentStatus === 'FAILED') return 'Payment Failed';
+    if (latestPaymentStatus === 'CANCELLED') return 'Payment Cancelled';
     if (latestPaymentStatus === 'EXPIRED') return 'Payment Expired';
     return 'Cancelled';
   }
-  if (rawStatus === 'Refunded') return 'Refunded';
   if (latestPaymentStatus === 'FAILED') return 'Payment Failed';
   if (latestPaymentStatus === 'CANCELLED') return 'Payment Cancelled';
   if (latestPaymentStatus === 'EXPIRED' || expired) return 'Payment Expired';
@@ -37,6 +39,9 @@ const getStatusBadgeMeta = (trip) => {
   }
   if (label === 'Refunded') {
     return { label, tone: 'purple', icon: 'currency_exchange', ticketLabel: 'REFUNDED TICKET', pkgLabel: 'Refunded', paidLabel: 'Refunded' };
+  }
+  if (label === 'Refund Pending') {
+    return { label, tone: 'purple', icon: 'schedule', ticketLabel: 'REFUND PENDING', pkgLabel: 'Refund Pending', paidLabel: 'Manual Refund Review' };
   }
   if (label === 'Payment Pending') {
     return { label, tone: 'amber', icon: 'schedule', ticketLabel: 'PAYMENT PENDING', pkgLabel: 'Payment Pending', paidLabel: 'Awaiting Payment' };
@@ -126,10 +131,12 @@ export default function CustomerProfilePage() {
     setIsCancelling(true);
     setCancelError('');
     try {
+      const payloadBody = JSON.stringify({ reason: cancelReason });
       const res = !cancelModalTrip.isPackage
-        ? await apiFetch(`/api/bookings/${cancelModalTrip.id}`, { method: 'DELETE' })
+        ? await apiFetch(`/api/bookings/${cancelModalTrip.id}`, { method: 'DELETE', body: payloadBody })
         : await apiFetch(`/api/packages/cancel/${cancelModalTrip.id || cancelModalTrip.bookingId}`, {
             method: 'POST',
+            body: payloadBody,
           });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data?.success === false) {
@@ -138,8 +145,17 @@ export default function CustomerProfilePage() {
       }
 
       setUpcomingTrips((prev) =>
-        prev.map((t) => (t.id === cancelModalTrip.id ? { ...t, status: 'Cancelled' } : t))
+        prev.map((t) =>
+          t.id === cancelModalTrip.id
+            ? { ...t, status: 'Cancelled', displayStatus: 'Cancelled' }
+            : t
+        )
       );
+
+      if (data?.data?.refundRequested || data?.refundRequested) {
+        setShareToast('Booking cancelled. Admin/support has been notified about your refund request.');
+        setTimeout(() => setShareToast(''), 5000);
+      }
 
       if (typeof window !== 'undefined') {
         const localUser = getStoredUser();
@@ -148,7 +164,9 @@ export default function CustomerProfilePage() {
         if (stored) {
           try {
             const parsed = JSON.parse(stored);
-            const updated = parsed.map((t) => (t.id === cancelModalTrip.id ? { ...t, status: 'Cancelled' } : t));
+            const updated = parsed.map((t) =>
+              t.id === cancelModalTrip.id ? { ...t, status: 'Cancelled', displayStatus: 'Cancelled' } : t
+            );
             localStorage.setItem(userTripsKey, JSON.stringify(updated));
           } catch {}
         }
@@ -892,33 +910,44 @@ export default function CustomerProfilePage() {
                             const badge = getStatusBadgeMeta(trip);
                             if (badge.tone === 'red' || badge.tone === 'purple') {
                               return (
-                                <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5 whitespace-nowrap">
-                                  <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
-                                  <span>{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
-                                </span>
+                                <>
+                                  <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5 whitespace-nowrap">
+                                    <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
+                                    <span>{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
+                                  </span>
+                                  <Link
+                                    href="/packages"
+                                    className="px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm whitespace-nowrap"
+                                  >
+                                    <span className="material-symbols-outlined text-[15px]">refresh</span>
+                                    <span>Book Again</span>
+                                  </Link>
+                                </>
                               );
                             }
                             return (
-                              <button
-                                type="button"
-                                onClick={() => openCancelModal(trip)}
-                                className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                              >
-                                <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
-                                <span>Cancel Package</span>
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => openCancelModal(trip)}
+                                  className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                >
+                                  <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
+                                  <span>Cancel Package</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openBoardingPassModal(trip)}
+                                  className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                >
+                                  <span className="material-symbols-outlined text-[16px] text-brand-scarlet">visibility</span>
+                                  <span>View Booking</span>
+                                </button>
+                              </>
                             );
                           })()}
 
-                          <button
-                            type="button"
-                            onClick={() => openBoardingPassModal(trip)}
-                            className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-brand-scarlet">visibility</span>
-                            <span>View Booking</span>
-                          </button>
-
+                          {(trip.displayStatus || trip.status) === 'Confirmed' && (
                           <button
                             type="button"
                             onClick={() => {
@@ -944,6 +973,7 @@ export default function CustomerProfilePage() {
                             <span className="material-symbols-outlined text-[16px] text-slate-600">share</span>
                             <span>Share</span>
                           </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -1149,43 +1179,55 @@ export default function CustomerProfilePage() {
                           const badge = getStatusBadgeMeta(trip);
                           if (badge.tone === 'red' || badge.tone === 'purple') {
                             return (
-                              <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5">
-                                <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
-                                <span>{badge.label === 'Cancelled' ? 'Ticket Cancelled' : badge.label}</span>
-                              </span>
+                              <>
+                                <span className="px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-xs border border-red-200 flex items-center gap-1.5">
+                                  <span className="material-symbols-outlined text-[15px]">{badge.icon}</span>
+                                  <span>{badge.label === 'Cancelled' ? 'Ticket Cancelled' : badge.label}</span>
+                                </span>
+                                <Link
+                                  href={`/search?from=${encodeURIComponent(trip.from || 'Nagpur')}&to=${encodeURIComponent(trip.to || 'Pune')}`}
+                                  className="px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm"
+                                >
+                                  <span className="material-symbols-outlined text-[15px]">refresh</span>
+                                  <span>Book Again</span>
+                                </Link>
+                              </>
                             );
                           }
                           return (
-                            <button
-                              type="button"
-                              onClick={() => openCancelModal(trip)}
-                              className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                            >
-                              <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
-                              <span>Cancel Ticket</span>
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(trip)}
+                                className="px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                              >
+                                <span className="material-symbols-outlined text-[16px] text-red-500">cancel</span>
+                                <span>Cancel Ticket</span>
+                              </button>
+                              {badge.tone === 'emerald' && (
+                                <Link
+                                  href={`/track-bus?id=${trip.id}`}
+                                  className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                                >
+                                  <span className="material-symbols-outlined text-[16px] text-emerald-400">my_location</span>
+                                  <span>Live GPS Bus Tracking</span>
+                                </Link>
+                              )}
+                              {badge.tone === 'emerald' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openBoardingPassModal(trip)}
+                                  className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
+                                >
+                                  <span className="material-symbols-outlined text-[16px] text-brand-scarlet">print</span>
+                                  <span>Boarding Pass / PDF</span>
+                                </button>
+                              )}
+                            </>
                           );
                         })()}
 
                         {(trip.displayStatus || trip.status) === 'Confirmed' && (
-                          <Link
-                            href={`/track-bus?id=${trip.id}`}
-                            className="px-4 py-2 rounded-full bg-[#0B1527] hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-emerald-400">my_location</span>
-                            <span>Live GPS Bus Tracking</span>
-                          </Link>
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => openBoardingPassModal(trip)}
-                          className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95"
-                        >
-                          <span className="material-symbols-outlined text-[16px] text-brand-scarlet">print</span>
-                          <span>Boarding Pass / PDF</span>
-                        </button>
-
                         <button
                           type="button"
                           onClick={() => {
@@ -1211,6 +1253,7 @@ export default function CustomerProfilePage() {
                           <span className="material-symbols-outlined text-[16px] text-slate-600">share</span>
                           <span>Share</span>
                         </button>
+                        )}
                       </div>
                     </div>
                   </div>

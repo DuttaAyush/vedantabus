@@ -239,16 +239,20 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
 
 export async function reconcilePaymentStatus(payment: any) {
   let current = payment;
-  if (current.status === 'PENDING' && process.env.HDFC_API_KEY) {
-    try {
-      const gatewayOrder = await getHdfcOrderStatus(current.providerOrderId || current.merchantOrderId);
-      const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
-      if (reconciled !== 'PENDING') {
-        const updated = await applyGatewayOutcome(current, reconciled, gatewayOrder);
-        return await withPaymentDetails(updated);
+  if (['PENDING', 'CREATED'].includes(current.status) && process.env.HDFC_API_KEY) {
+    const orderRef = current.providerOrderId || current.merchantOrderId;
+    if (orderRef) {
+      try {
+        const customerId = current.busBooking?.userId || current.packageBooking?.userId || undefined;
+        const gatewayOrder = await getHdfcOrderStatus(orderRef, customerId);
+        const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
+        if (reconciled !== 'PENDING') {
+          const updated = await applyGatewayOutcome(current, reconciled, gatewayOrder);
+          return await withPaymentDetails(updated);
+        }
+      } catch {
+        // Fall through to expiry check if HDFC lookup fails
       }
-    } catch {
-      // Fall through to expiry check if HDFC lookup fails
     }
   }
   current = await expirePayment(current);
@@ -266,6 +270,18 @@ export async function expireOverduePendingPayments() {
     take: 50,
   });
   for (const payment of overduePayments) {
+    if (payment.status === 'PENDING' && payment.providerOrderId && process.env.HDFC_API_KEY) {
+      try {
+        const gatewayOrder = await getHdfcOrderStatus(payment.providerOrderId);
+        const reconciled = hdfcPaymentStatus(gatewayOrder.status || gatewayOrder.order_status);
+        if (reconciled !== 'PENDING') {
+          await applyGatewayOutcome(payment, reconciled, gatewayOrder);
+          continue;
+        }
+      } catch {
+        // Fall through to expirePayment if gateway status lookup fails
+      }
+    }
     await expirePayment(payment).catch(() => null);
   }
 
@@ -355,6 +371,10 @@ router.post('/sessions', authenticateJWT, async (req: AuthRequest, res: Response
       const current = await expirePayment(sessionSetup.existing);
       if (current.status === 'EXPIRED') return sendError(res, 'Payment session expired. Please start a new booking.', 409);
       if (current.status === 'FAILED') return sendError(res, 'Previous payment attempt failed. Please retry payment.', 409);
+      if (current.status === 'CANCELLED') return sendError(res, 'Payment attempt was cancelled. Please retry payment.', 409);
+      if (TERMINAL_SUCCESS_STATUSES.has(current.status)) {
+        return sendError(res, 'Payment has already been processed for this booking.', 409);
+      }
       return res.status(200).json({ success: true, payment: current, checkout: (current.gatewayPayload as any)?.checkout || null });
     }
     if ('reuse' in sessionSetup && sessionSetup.reuse) {

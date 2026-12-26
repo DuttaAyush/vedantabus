@@ -3,9 +3,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
-import { tryHoldSeats, releaseSeats, getHeldSeats, verifySeatLocks, SEAT_HOLD_DURATION_SECONDS } from '../utils/seatLock';
+import { tryHoldSeats, releaseSeats, forceReleaseSeats, getHeldSeats, verifySeatLocks, SEAT_HOLD_DURATION_SECONDS } from '../utils/seatLock';
 import { getIstDayBounds, getIstHoursMinutes, setIstTime, parseFlexibleDate } from '../utils/istDate';
 import { applySeatGenderMarkers, clearSeatGenderMarkers, releaseExpiredTripHolds, toSeatStatusMap } from '../utils/seatStatus';
+import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
 
@@ -544,10 +545,11 @@ router.get('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
 });
 
 // ── DELETE /api/bookings/:id ──────────────────────────────────────
-// Cancel a bus booking
+// Cancel a bus booking (notifies admin for manual refund review if already paid; never auto-refunds)
 router.delete('/:id', authenticateJWT, async (req: AuthRequest, res: Response) => {
   try {
     const id = String(req.params.id);
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
     const booking = await prisma.busBooking.findUnique({ where: { id } });
 
     if (!booking) {
@@ -558,9 +560,23 @@ router.delete('/:id', authenticateJWT, async (req: AuthRequest, res: Response) =
       return sendError(res, 'You can only cancel your own bookings.', 403);
     }
 
+    if (booking.status === 'Refunded') {
+      return sendError(res, 'Refunded bookings cannot be cancelled.', 409);
+    }
+    if (booking.status === 'Cancelled') {
+      return sendSuccess(res, { booking, refundRequested: false }, 'Booking is already cancelled.');
+    }
+
+    let refundRequested = false;
     const updated = await prisma.$transaction(async (tx) => {
-      if (booking.tripId) {
-        await tx.$executeRaw`SELECT 1 FROM "Trip" WHERE id = ${booking.tripId} FOR UPDATE`;
+      await tx.$executeRaw`SELECT 1 FROM "BusBooking" WHERE id = ${id} FOR UPDATE`;
+      const fresh = await tx.busBooking.findUnique({ where: { id } });
+      if (!fresh || fresh.status === 'Cancelled' || fresh.status === 'Refunded') {
+        return fresh || booking;
+      }
+
+      if (fresh.tripId) {
+        await tx.$executeRaw`SELECT 1 FROM "Trip" WHERE id = ${fresh.tripId} FOR UPDATE`;
       }
 
       const cancelled = await tx.busBooking.update({
@@ -568,17 +584,30 @@ router.delete('/:id', authenticateJWT, async (req: AuthRequest, res: Response) =
         data: { status: 'Cancelled', paymentExpiresAt: null },
       });
 
+      if (fresh.status === 'Pending') {
+        await closeOpenPaymentsForCancelledBooking(tx, { bookingType: 'BUS', bookingId: id });
+      } else if (fresh.status === 'Confirmed') {
+        await createCancellationRefundRequestTicket(tx, {
+          bookingType: 'BUS',
+          bookingId: id,
+          userId: fresh.userId,
+          amount: Number(fresh.totalAmount || 0),
+          reason,
+        });
+        refundRequested = true;
+      }
+
       // Clear gender markers ('ladies' | 'male') on cancelled seats so they return to available
-      if (booking.tripId && Array.isArray(booking.seatNumbers) && booking.seatNumbers.length > 0) {
+      if (fresh.tripId && Array.isArray(fresh.seatNumbers) && fresh.seatNumbers.length > 0) {
         const trip = await tx.trip.findUnique({
-          where: { id: booking.tripId },
+          where: { id: fresh.tripId },
           select: { seatStatuses: true },
         });
         if (trip?.seatStatuses) {
           const currentStatuses = toSeatStatusMap(trip.seatStatuses);
-          if (clearSeatGenderMarkers(currentStatuses, booking.seatNumbers)) {
+          if (clearSeatGenderMarkers(currentStatuses, fresh.seatNumbers)) {
             await tx.trip.update({
-              where: { id: booking.tripId },
+              where: { id: fresh.tripId },
               data: { seatStatuses: currentStatuses },
             });
           }
@@ -588,7 +617,17 @@ router.delete('/:id', authenticateJWT, async (req: AuthRequest, res: Response) =
       return cancelled;
     });
 
-    return sendSuccess(res, { booking: updated }, 'Booking cancelled successfully.');
+    if (booking.tripId && Array.isArray(booking.seatNumbers) && booking.seatNumbers.length > 0) {
+      await forceReleaseSeats(booking.tripId, booking.seatNumbers).catch(() => null);
+    }
+
+    return sendSuccess(
+      res,
+      { booking: updated, refundRequested },
+      refundRequested
+        ? 'Booking cancelled. Your manual refund request has been sent to our support/admin team.'
+        : 'Booking cancelled successfully.'
+    );
   } catch (err) {
     console.error('[bookings/:id DELETE]', err);
     return sendError(res, 'Failed to cancel booking.', 500);

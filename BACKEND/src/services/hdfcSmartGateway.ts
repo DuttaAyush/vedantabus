@@ -99,20 +99,53 @@ export async function createHdfcCheckoutSession(input: {
   };
 }
 
-export async function getHdfcOrderStatus(orderId: string) {
-  return sanitizeGatewayPayload(await hdfcRequest(`/orders/${encodeURIComponent(orderId)}`));
+export async function getHdfcOrderStatus(orderId: string, customerId?: string) {
+  return sanitizeGatewayPayload(
+    await hdfcRequest(`/orders/${encodeURIComponent(orderId)}`, {
+      ...(customerId ? { headers: { 'x-customerid': customerId } } : {}),
+    })
+  );
 }
 
-export async function createHdfcRefund(orderId: string, amount: number, merchantRefundId: string) {
+export async function createHdfcRefund(
+  orderId: string,
+  amount: number,
+  merchantRefundId: string,
+  customerId?: string
+) {
   return sanitizeGatewayPayload(await hdfcRequest(`/orders/${encodeURIComponent(orderId)}/refunds`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(customerId ? { 'x-customerid': customerId } : {}),
+    },
     body: JSON.stringify({
-      order_id: orderId,
-      amount: Number(amount).toFixed(2),
       unique_request_id: merchantRefundId,
+      amount: Number(amount).toFixed(2),
     }),
   }));
+}
+
+export function extractHdfcRefundEntry(
+  gateway: Record<string, any> | null | undefined,
+  merchantRefundId?: string,
+  providerRefundId?: string | null
+) {
+  const refunds = Array.isArray(gateway?.refunds) ? gateway.refunds : [];
+  const entry =
+    refunds.find(
+      (r: any) =>
+        (merchantRefundId && r?.unique_request_id === merchantRefundId) ||
+        (providerRefundId && (r?.ref === providerRefundId || r?.id === providerRefundId))
+    ) || (refunds.length === 1 ? refunds[0] : null);
+
+  return {
+    entry,
+    status: hdfcRefundStatus(entry?.status ?? gateway?.refund_status),
+    providerRefundId: entry?.ref || entry?.id || gateway?.refund_id || null,
+    errorCode: entry?.error_code || gateway?.error_code || null,
+    errorMessage: entry?.error_message || gateway?.error_message || gateway?.message || null,
+  };
 }
 
 export function verifyHdfcWebhook(rawBody: Buffer, signature: string | undefined): boolean {
@@ -160,7 +193,7 @@ export function hdfcPaymentStatus(value: unknown): 'SUCCESS' | 'FAILED' | 'CANCE
 
 export function hdfcRefundStatus(value: unknown): 'SUCCESS' | 'FAILED' | 'PENDING' {
   const status = String(value || '').toUpperCase();
-  if (['SUCCESS', 'CHARGED', 'PROCESSED', 'COMPLETED'].includes(status)) return 'SUCCESS';
+  if (['SUCCESS', 'PROCESSED', 'COMPLETED'].includes(status)) return 'SUCCESS';
   if (['FAILED', 'FAILURE', 'DECLINED', 'REJECTED'].includes(status)) return 'FAILED';
   return 'PENDING';
 }

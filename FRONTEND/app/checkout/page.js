@@ -386,7 +386,7 @@ export default function CheckoutPage() {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <Link
-              href="/select-seats"
+              href={`/select-seats?busId=${encodeURIComponent(bookingData?.tripId || bookingData?.busId || '')}&tripId=${encodeURIComponent(bookingData?.tripId || bookingData?.busId || '')}&from=${encodeURIComponent(bookingData?.from || '')}&to=${encodeURIComponent(bookingData?.to || '')}&date=${encodeURIComponent(bookingData?.date || '')}&passengers=${encodeURIComponent(passengers.length || 1)}`}
               className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-red-50 text-slate-700 hover:text-brand-scarlet border border-slate-200 flex items-center justify-center transition-all shadow-sm"
               title="Back to Seat Picker"
             >

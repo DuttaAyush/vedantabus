@@ -288,7 +288,7 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
         .set('Authorization', `Bearer ${userToken}`);
 
       expect(res.status).toBe(200);
-      expect(statusSpy).toHaveBeenCalledWith('VBBEXP');
+      expect(statusSpy).toHaveBeenCalledWith('VBBEXP', 'user_1');
       expect(res.body.payment.status).toBe('EXPIRED');
       expect(txMock.busBooking.update).toHaveBeenCalledWith({
         where: { id: 'YB-EXP' },
@@ -841,29 +841,39 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
             providerOrderId: 'VBB1001',
             busBookingId: 'YB-1001',
             packageBookingId: null,
+            busBooking: { userId: 'user_1' },
             amount: '1250.00',
             status: 'SUCCESS',
             refunds: [],
           }),
         },
         paymentRefund: {
-          create: jest.fn().mockResolvedValue({
+          create: jest.fn().mockImplementation(async (args: any) => ({
             id: 'ref_1',
             paymentId: 'pay_1',
-            merchantRefundId: 'VBR1',
+            merchantRefundId: args.data.merchantRefundId,
             amount: '1250.00',
             status: 'CREATED',
-          }),
+          })),
         },
       };
-      jest.spyOn(hdfc, 'createHdfcRefund').mockResolvedValue({
-        refund_id: 'hdfc_ref_1',
-        status: 'SUCCESS',
-      });
+      const refundSpy = jest.spyOn(hdfc, 'createHdfcRefund').mockImplementation(
+        async (_orderId, _amt, merchantRefundId) =>
+          ({
+            status: 'CHARGED',
+            refunds: [
+              {
+                unique_request_id: merchantRefundId,
+                ref: 'rfnd_hdfc_1',
+                status: 'SUCCESS',
+              },
+            ],
+          } as any)
+      );
       const forceReleaseSpy = jest.spyOn(seatLock, 'forceReleaseSeats').mockResolvedValue(undefined);
       const completeTxMock = {
         $executeRaw: jest.fn().mockResolvedValue(1),
-        paymentRefund: { update: jest.fn().mockResolvedValue({ id: 'ref_1', status: 'SUCCESS', providerRefundId: 'hdfc_ref_1' }) },
+        paymentRefund: { update: jest.fn().mockResolvedValue({ id: 'ref_1', status: 'SUCCESS', providerRefundId: 'rfnd_hdfc_1' }) },
         payment: { update: jest.fn().mockResolvedValue({ id: 'pay_1', status: 'REFUNDED' }) },
         busBooking: {
           update: jest.fn().mockResolvedValue({ id: 'YB-1001', tripId: 'trip_1', seatNumbers: ['L1'], status: 'Refunded' }),
@@ -886,9 +896,12 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
+      const [, , usedRefundId, usedCustomerId] = refundSpy.mock.calls[0];
+      expect(usedRefundId.length).toBeLessThanOrEqual(20);
+      expect(usedCustomerId).toBe('user_1');
       expect(completeTxMock.busBooking.update).toHaveBeenCalledWith({
         where: { id: 'YB-1001' },
-        data: { status: 'Refunded' },
+        data: { status: 'Refunded', paymentExpiresAt: null },
         select: { tripId: true, seatNumbers: true },
       });
       expect(completeTxMock.trip.update).toHaveBeenCalledWith({
@@ -896,6 +909,70 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
         data: { seatStatuses: { L2: 'ladies' } },
       });
       expect(forceReleaseSpy).toHaveBeenCalledWith('trip_1', ['L1']);
+    });
+
+    it('keeps refund REFUND_PENDING when HDFC refunds[] status is PENDING even if order status is CHARGED, and allows admin refund on REFUND_PENDING', async () => {
+      const lockTxMock = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        payment: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'pay_pending_ref',
+            merchantOrderId: 'VBBPR1',
+            providerOrderId: 'VBBPR1',
+            busBookingId: 'YB-PR1',
+            packageBookingId: null,
+            busBooking: { userId: 'user_1' },
+            amount: '1250.00',
+            status: 'REFUND_PENDING',
+            refunds: [],
+          }),
+        },
+        paymentRefund: {
+          create: jest.fn().mockImplementation(async (args: any) => ({
+            id: 'ref_pr1',
+            paymentId: 'pay_pending_ref',
+            merchantRefundId: args.data.merchantRefundId,
+            amount: '1250.00',
+            status: 'CREATED',
+          })),
+        },
+      };
+      jest.spyOn(hdfc, 'createHdfcRefund').mockImplementation(
+        async (_orderId, _amt, merchantRefundId) =>
+          ({
+            status: 'CHARGED',
+            refunds: [
+              {
+                unique_request_id: merchantRefundId,
+                ref: 'rfnd_pending_1',
+                status: 'PENDING',
+              },
+            ],
+          } as any)
+      );
+      const completeTxMock = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        paymentRefund: { update: jest.fn().mockResolvedValue({ id: 'ref_pr1', status: 'PENDING', providerRefundId: 'rfnd_pending_1' }) },
+        payment: { update: jest.fn().mockResolvedValue({ id: 'pay_pending_ref', status: 'REFUND_PENDING' }) },
+        busBooking: { update: jest.fn() },
+        packageBooking: { update: jest.fn() },
+      };
+      jest
+        .spyOn(prisma, '$transaction')
+        .mockImplementationOnce((fn: any) => fn(lockTxMock))
+        .mockImplementationOnce((fn: any) => fn(completeTxMock));
+
+      const res = await request(app)
+        .post('/api/admin/payments/pay_pending_ref/refunds')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ reason: 'Late webhook after cancellation' });
+
+      expect(res.status).toBe(200);
+      expect(completeTxMock.payment.update).toHaveBeenCalledWith({
+        where: { id: 'pay_pending_ref' },
+        data: { status: 'REFUND_PENDING' },
+      });
+      expect(completeTxMock.busBooking.update).not.toHaveBeenCalled();
     });
 
     it('marks refund FAILED and leaves payment SUCCESS when HDFC rejects refund', async () => {
@@ -908,6 +985,7 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
             providerOrderId: 'VBB1002',
             busBookingId: 'YB-1002',
             packageBookingId: null,
+            busBooking: { userId: 'user_1' },
             amount: '1250.00',
             status: 'SUCCESS',
             refunds: [],
@@ -925,8 +1003,8 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
       };
       jest.spyOn(prisma, '$transaction').mockImplementationOnce((fn: any) => fn(lockTxMock));
       jest.spyOn(hdfc, 'createHdfcRefund').mockResolvedValue({
-        refund_id: 'hdfc_ref_2',
-        status: 'FAILED',
+        status: 'CHARGED',
+        refund_status: 'FAILED',
         error_message: 'Insufficient merchant balance',
       });
       const refundUpdate = jest.spyOn(prisma.paymentRefund, 'update').mockResolvedValue({
@@ -947,6 +1025,77 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
           data: expect.objectContaining({ status: 'FAILED' }),
         })
       );
+    });
+  });
+
+  describe('User Booking Cancellation & Admin Notification', () => {
+    it('cancelling a Confirmed paid booking notifies admin via SupportTicket and never triggers HDFC refund', async () => {
+      const refundSpy = jest.spyOn(hdfc, 'createHdfcRefund');
+      const forceReleaseSpy = jest.spyOn(seatLock, 'forceReleaseSeats').mockResolvedValue(undefined);
+
+      jest.spyOn(prisma.busBooking, 'findUnique').mockResolvedValue({
+        id: 'YB-USER-CANCEL',
+        userId: 'user_1',
+        tripId: 'trip_1',
+        seatNumbers: ['L7'],
+        totalAmount: '1100.00',
+        status: 'Confirmed',
+      } as any);
+
+      const txMock = {
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        busBooking: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'YB-USER-CANCEL',
+            userId: 'user_1',
+            tripId: 'trip_1',
+            seatNumbers: ['L7'],
+            totalAmount: '1100.00',
+            status: 'Confirmed',
+          }),
+          update: jest.fn().mockResolvedValue({ id: 'YB-USER-CANCEL', status: 'Cancelled' }),
+        },
+        supportTicket: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          create: jest.fn().mockResolvedValue({ id: 'tkt_1', status: 'Open' }),
+        },
+        payment: {
+          findFirst: jest.fn().mockResolvedValue({
+            id: 'pay_paid_1',
+            merchantOrderId: 'VBB1100',
+            providerTransactionId: 'txn_1100',
+            amount: '1100.00',
+          }),
+        },
+        trip: {
+          findUnique: jest.fn().mockResolvedValue({ seatStatuses: { L7: 'male', L8: 'ladies' } }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+      };
+      jest.spyOn(prisma, '$transaction').mockImplementationOnce((fn: any) => fn(txMock));
+
+      const res = await request(app)
+        .delete('/api/bookings/YB-USER-CANCEL')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ reason: 'Change of travel plans' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.refundRequested).toBe(true);
+      expect(refundSpy).not.toHaveBeenCalled();
+      expect(txMock.supportTicket.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: 'user_1',
+            status: 'Open',
+            subject: expect.stringContaining('YB-USER-CANCEL'),
+          }),
+        })
+      );
+      expect(txMock.trip.update).toHaveBeenCalledWith({
+        where: { id: 'trip_1' },
+        data: { seatStatuses: { L8: 'ladies' } },
+      });
+      expect(forceReleaseSpy).toHaveBeenCalledWith('trip_1', ['L7']);
     });
   });
 });

@@ -72,12 +72,13 @@ describe('Unit: HDFC SmartGateway Adapter (src/services/hdfcSmartGateway.ts)', (
     expect(verifyHdfcWebhook(rawBody, sig)).toBe(false);
   });
 
-  it('hdfcRefundStatus maps refund statuses accurately', () => {
+  it('hdfcRefundStatus maps refund statuses accurately and never treats CHARGED order status as refund SUCCESS', () => {
     expect(hdfcRefundStatus('SUCCESS')).toBe('SUCCESS');
     expect(hdfcRefundStatus('PROCESSED')).toBe('SUCCESS');
     expect(hdfcRefundStatus('FAILED')).toBe('FAILED');
     expect(hdfcRefundStatus('REJECTED')).toBe('FAILED');
     expect(hdfcRefundStatus('INITIATED')).toBe('PENDING');
+    expect(hdfcRefundStatus('CHARGED')).toBe('PENDING');
   });
 
   it('createHdfcCheckoutSession validates config and sends Basic-auth form request', async () => {

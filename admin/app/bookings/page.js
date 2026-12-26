@@ -8,11 +8,14 @@ import BookingDetailModal from "@/components/modals/BookingDetailModal";
 import { adminFetch } from "@/lib/api";
 
 const STATUS_MAP = {
-  "Confirmed":      { bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
-  "Pending":        { bg: "#FEF3C7", color: "#92400E", dot: "#D97706" },
-  "Cancelled":      { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
-  "Payment Failed": { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
-  "Refunded":       { bg: "#EDE9FE", color: "#5B21B6", dot: "#7C3AED" },
+  "Confirmed":         { bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
+  "Pending":           { bg: "#FEF3C7", color: "#92400E", dot: "#D97706" },
+  "Cancelled":         { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Payment Failed":    { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Payment Cancelled": { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Payment Expired":   { bg: "#FEE2E2", color: "#991B1B", dot: "#DC2626" },
+  "Refund Pending":    { bg: "#FFFBEB", color: "#92400E", dot: "#D97706" },
+  "Refunded":          { bg: "#EDE9FE", color: "#5B21B6", dot: "#7C3AED" },
 };
 
 // -- Page Component ------------------------------------------------------------
@@ -75,8 +78,14 @@ export default function BusBookingsPage() {
             seats: seatArr,
             amount: `₹ ${Number(b.totalAmount || 0).toLocaleString('en-IN')}`,
             status: b.status === "CONFIRMED" ? "Confirmed" : b.status === "PENDING" ? "Pending" : b.status === "CANCELLED" ? "Cancelled" : (b.status || "Confirmed"),
-            displayStatus: b.payments?.[0]?.status === "FAILED"
+            displayStatus: b.payments?.[0]?.status === "REFUND_PENDING" && b.status !== "Refunded"
+              ? "Refund Pending"
+              : b.payments?.[0]?.status === "FAILED"
               ? "Payment Failed"
+              : b.payments?.[0]?.status === "CANCELLED"
+              ? "Payment Cancelled"
+              : b.payments?.[0]?.status === "EXPIRED"
+              ? "Payment Expired"
               : (b.status === "CONFIRMED" ? "Confirmed" : b.status === "PENDING" ? "Pending" : b.status === "CANCELLED" ? "Cancelled" : (b.status || "Confirmed"))
           };
         });

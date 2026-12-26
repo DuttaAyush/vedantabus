@@ -464,6 +464,21 @@ export default function PackageBookingsPage() {
                             Payment Failed
                           </div>
                         )}
+                        {b.payments?.[0]?.status === "CANCELLED" && (
+                          <div style={{ fontSize: "0.65rem", fontWeight: 700, color: "#DC2626", marginTop: 3 }}>
+                            Payment Cancelled
+                          </div>
+                        )}
+                        {b.payments?.[0]?.status === "EXPIRED" && (
+                          <div style={{ fontSize: "0.65rem", fontWeight: 700, color: "#DC2626", marginTop: 3 }}>
+                            Payment Expired
+                          </div>
+                        )}
+                        {b.payments?.[0]?.status === "REFUND_PENDING" && b.status !== "Refunded" && (
+                          <div style={{ fontSize: "0.65rem", fontWeight: 700, color: "#D97706", marginTop: 3 }}>
+                            Refund Pending
+                          </div>
+                        )}
                       </td>
 
                       {/* Actions */}

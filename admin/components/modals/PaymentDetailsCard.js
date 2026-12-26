@@ -35,7 +35,7 @@ export default function PaymentDetailsCard({
   const meta = STATUS_META[latestPayment?.status || fallbackKey] || STATUS_META.PENDING;
 
   const hasActiveOrDoneRefund = refunds.some((r) => ["CREATED", "PENDING", "SUCCESS"].includes(r.status));
-  const canRefund = latestPayment?.status === "SUCCESS" && !hasActiveOrDoneRefund;
+  const canRefund = ["SUCCESS", "REFUND_PENDING"].includes(latestPayment?.status) && !hasActiveOrDoneRefund;
 
   const handleFullRefund = async () => {
     if (!latestPayment?.id || isRefunding) return;

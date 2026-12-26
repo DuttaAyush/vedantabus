@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
 import { sendSuccess, sendError } from '../utils/response';
+import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
 
@@ -250,16 +251,55 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
 async function cancelPackageBookingHandler(req: AuthRequest, res: Response) {
   try {
     const id = String(req.params.id);
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
     const booking = await prisma.packageBooking.findUnique({ where: { id } });
     if (!booking) return sendError(res, 'Package booking not found.', 404);
     if (booking.userId !== req.user!.id && req.user!.role === 'USER') {
       return sendError(res, 'Access denied.', 403);
     }
-    const updated = await prisma.packageBooking.update({
-      where: { id },
-      data: { status: 'Cancelled', paymentExpiresAt: null },
+    if (booking.status === 'Refunded') {
+      return sendError(res, 'Refunded bookings cannot be cancelled.', 409);
+    }
+    if (booking.status === 'Cancelled') {
+      return sendSuccess(res, { booking, refundRequested: false }, 'Package booking is already cancelled.');
+    }
+
+    let refundRequested = false;
+    const updated = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT 1 FROM "PackageBooking" WHERE id = ${id} FOR UPDATE`;
+      const fresh = await tx.packageBooking.findUnique({ where: { id } });
+      if (!fresh || fresh.status === 'Cancelled' || fresh.status === 'Refunded') {
+        return fresh || booking;
+      }
+
+      const cancelled = await tx.packageBooking.update({
+        where: { id },
+        data: { status: 'Cancelled', paymentExpiresAt: null },
+      });
+
+      if (fresh.status === 'Pending') {
+        await closeOpenPaymentsForCancelledBooking(tx, { bookingType: 'PACKAGE', bookingId: id });
+      } else if (fresh.status === 'Confirmed') {
+        await createCancellationRefundRequestTicket(tx, {
+          bookingType: 'PACKAGE',
+          bookingId: id,
+          userId: fresh.userId,
+          amount: Number(fresh.totalAmount || 0),
+          reason,
+        });
+        refundRequested = true;
+      }
+
+      return cancelled;
     });
-    return sendSuccess(res, { booking: updated }, 'Package booking cancelled successfully.');
+
+    return sendSuccess(
+      res,
+      { booking: updated, refundRequested },
+      refundRequested
+        ? 'Package booking cancelled. Your manual refund request has been sent to our support/admin team.'
+        : 'Package booking cancelled successfully.'
+    );
   } catch (err) {
     console.error('[packages/cancel]', err);
     return sendError(res, 'Failed to cancel package booking.', 500);
