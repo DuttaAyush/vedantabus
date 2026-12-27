@@ -168,12 +168,34 @@ router.post('/book', authenticateJWT, async (req: AuthRequest, res: Response) =>
       const validPackageId = validPackage.id;
       const validUserId = validUser.id;
 
-      const hotelUpgradeCost = hotelTier === '5star' ? 9500 : hotelTier === '4star' ? 4500 : 0;
-      const transportTotal =
-        transportMode === 'private-suv' ? 8000 : transportMode === 'private-sedan' ? 5000 : 0;
-
       const pkgItin: any =
         validPackage.itinerary && typeof validPackage.itinerary === 'object' ? validPackage.itinerary : {};
+      const customCfg: any =
+        pkgItin.customizationConfig && typeof pkgItin.customizationConfig === 'object'
+          ? pkgItin.customizationConfig
+          : {};
+      const enableHotelUpgrades = customCfg.enableHotelUpgrades !== false;
+      const hotel4StarRate = Number(customCfg.hotel4StarRate ?? 4500) || 0;
+      const hotel5StarRate = Number(customCfg.hotel5StarRate ?? 9500) || 0;
+      const enableTransportUpgrades = customCfg.enableTransportUpgrades !== false;
+      const sedanRate = Number(customCfg.sedanRate ?? 5000) || 0;
+      const suvRate = Number(customCfg.suvRate ?? 8000) || 0;
+
+      const hotelUpgradeCost = !enableHotelUpgrades
+        ? 0
+        : hotelTier === '5star'
+          ? hotel5StarRate
+          : hotelTier === '4star'
+            ? hotel4StarRate
+            : 0;
+      const transportTotal = !enableTransportUpgrades
+        ? 0
+        : transportMode === 'private-suv'
+          ? suvRate
+          : transportMode === 'private-sedan'
+            ? sedanRate
+            : 0;
+
       const catalogAddons: Array<{ id?: string; price?: number }> = Array.isArray(pkgItin.addons)
         ? pkgItin.addons
         : [];

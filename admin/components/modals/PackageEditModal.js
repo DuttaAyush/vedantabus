@@ -2,8 +2,16 @@
 
 import { useState, useEffect, useRef } from "react";
 import { adminFetch } from "@/lib/api";
-import { buildPackageFormData, getDefaultCategoryImage, getPreviewImageUrl } from "@/lib/packageMedia";
+import {
+  buildPackageFormData,
+  DEFAULT_CUSTOMIZATION_CONFIG,
+  DEFAULT_PACKAGE_ADDONS,
+  getDefaultCategoryImage,
+  getPreviewImageUrl,
+  mergePackageAddons,
+} from "@/lib/packageMedia";
 import PackageBasicMediaFields from "@/components/packages/PackageBasicMediaFields";
+import PackageCustomizationsSection from "@/components/packages/PackageCustomizationsSection";
 import AdminModal from "@/components/ui/AdminModal";
 
 export default function PackageEditModal({ isOpen = true, onClose, packageId: propPackageId, initialPackage, onUpdated }) {
@@ -48,6 +56,8 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
     "Travel insurance",
     "Any additional sightseeing not mentioned"
   ]);
+  const [customizationConfig, setCustomizationConfig] = useState({ ...DEFAULT_CUSTOMIZATION_CONFIG });
+  const [addons, setAddons] = useState(() => DEFAULT_PACKAGE_ADDONS.map((a) => ({ ...a })));
 
   useEffect(() => {
     if (!isOpen || !initialPackage) return;
@@ -81,6 +91,13 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
     if (Array.isArray(rawIt.highlights) && rawIt.highlights.length > 0) {
       setSelectedTags(rawIt.highlights);
     }
+    setCustomizationConfig({
+      ...DEFAULT_CUSTOMIZATION_CONFIG,
+      ...(rawIt.customizationConfig && typeof rawIt.customizationConfig === "object"
+        ? rawIt.customizationConfig
+        : {}),
+    });
+    setAddons(mergePackageAddons(rawIt.addons));
   }, [isOpen, initialPackage]);
 
   useEffect(() => {
@@ -139,6 +156,15 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
           inclusions: inclusions.filter(Boolean),
           exclusions: exclusions.filter(Boolean),
           highlights: selectedTags,
+          customizationConfig,
+          addons: addons
+            .filter((a) => a.enabled && a.label.trim())
+            .map((a) => ({
+              id: a.id,
+              label: a.label.trim(),
+              price: Number(a.price) || 0,
+              selected: Boolean(a.selected),
+            })),
         },
       });
 
@@ -511,6 +537,16 @@ export default function PackageEditModal({ isOpen = true, onClose, packageId: pr
           })}
         </div>
       </div>
+
+      {/* SECTION 5: Customizations & Add-on Rates */}
+      <PackageCustomizationsSection
+        stepNumber={STEP_NUMBER}
+        cardStyle={CARD_SECTION}
+        customizationConfig={customizationConfig}
+        setCustomizationConfig={setCustomizationConfig}
+        addons={addons}
+        setAddons={setAddons}
+      />
 
       {saveError && (
         <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: 8, backgroundColor: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: "0.8125rem", fontWeight: 600 }}>

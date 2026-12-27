@@ -14,6 +14,53 @@ export function getDefaultCategoryImage(category) {
   return DEFAULT_CATEGORY_IMAGES[category] || DEFAULT_CATEGORY_IMAGES.Domestic;
 }
 
+export const DEFAULT_CUSTOMIZATION_CONFIG = {
+  enableHotelUpgrades: true,
+  hotel4StarRate: 4500,
+  hotel5StarRate: 9500,
+  enableTransportUpgrades: true,
+  sedanRate: 5000,
+  suvRate: 8000,
+  enableMealPreference: true,
+};
+
+export const DEFAULT_PACKAGE_ADDONS = [
+  { id: "vip-darshan-pass", label: "VIP Darshan Pass", price: 1500, enabled: false, selected: false },
+  { id: "special-meal-upgrade", label: "Special Satvik / Jain Meal Upgrade", price: 800, enabled: false, selected: false },
+  { id: "helicopter-palki-assist", label: "Helicopter / Palki / Pony Assist", price: 5500, enabled: false, selected: false },
+  { id: "airport-station-pickup", label: "Airport / Railway Station Pickup & Drop", price: 1200, enabled: false, selected: false },
+  { id: "dedicated-guide-purohit", label: "Dedicated Tour Guide / Purohit", price: 1000, enabled: false, selected: false },
+];
+
+export function mergePackageAddons(existingAddons) {
+  const existing = Array.isArray(existingAddons) ? existingAddons : [];
+  const byId = new Map(existing.map((a) => [String(a.id || a.label), a]));
+  const merged = DEFAULT_PACKAGE_ADDONS.map((preset) => {
+    const match = byId.get(preset.id) || existing.find((e) => e.label === preset.label);
+    if (match) {
+      byId.delete(String(match.id || match.label));
+      return {
+        id: match.id || preset.id,
+        label: match.label || preset.label,
+        price: Number(match.price ?? preset.price) || 0,
+        enabled: true,
+        selected: Boolean(match.selected),
+      };
+    }
+    return { ...preset };
+  });
+  for (const extra of byId.values()) {
+    merged.push({
+      id: extra.id || `addon-${merged.length + 1}`,
+      label: extra.label || "",
+      price: Number(extra.price ?? 0) || 0,
+      enabled: extra.enabled !== false,
+      selected: Boolean(extra.selected),
+    });
+  }
+  return merged;
+}
+
 export function getPreviewImageUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string") return "";
   const trimmed = rawUrl.trim();

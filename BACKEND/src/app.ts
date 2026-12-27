@@ -52,8 +52,13 @@ const isAllowedOrigin = (origin: string | undefined): boolean => {
 
   const normalizedOrigin = origin.replace(/\/+$/, '');
 
-  // Always allow localhost & 127.0.0.1 on any port
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/i.test(normalizedOrigin)) return true;
+  // Allow localhost & 127.0.0.1 only outside production (unless explicitly configured above)
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:[0-9]+)?$/i.test(normalizedOrigin)
+  ) {
+    return true;
+  }
 
   // Explicitly configured origins (exact match — no prefix spoofing)
   if (configuredOrigins.some((allowed) => normalizedOrigin === allowed)) return true;

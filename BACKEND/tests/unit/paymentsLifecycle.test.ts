@@ -18,6 +18,7 @@ describe('Unit/Mocked Integration: HDFC Payment Lifecycle', () => {
     process.env.HDFC_PAYMENT_PAGE_CLIENT_ID = 'test_client';
     process.env.HDFC_RETURN_URL = 'https://staging.vedantabus.co.in/payment/return';
     process.env.HDFC_WEBHOOK_SECRET = 'whsec_test_secret';
+    delete process.env.EMAILJS_SERVICE_ID;
   });
 
   afterEach(() => {

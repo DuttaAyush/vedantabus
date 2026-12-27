@@ -5,8 +5,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
-import { buildPackageFormData, getDefaultCategoryImage, getPreviewImageUrl } from "@/lib/packageMedia";
+import {
+  buildPackageFormData,
+  DEFAULT_CUSTOMIZATION_CONFIG,
+  DEFAULT_PACKAGE_ADDONS,
+  getDefaultCategoryImage,
+  getPreviewImageUrl,
+} from "@/lib/packageMedia";
 import PackageBasicMediaFields from "@/components/packages/PackageBasicMediaFields";
+import PackageCustomizationsSection from "@/components/packages/PackageCustomizationsSection";
 
 export default function CreatePackagePage() {
   const router = useRouter();
@@ -36,6 +43,8 @@ export default function CreatePackagePage() {
   const [exclusions, setExclusions] = useState([""]);
 
   const [selectedTags, setSelectedTags] = useState([]);
+  const [customizationConfig, setCustomizationConfig] = useState({ ...DEFAULT_CUSTOMIZATION_CONFIG });
+  const [addons, setAddons] = useState(() => DEFAULT_PACKAGE_ADDONS.map((a) => ({ ...a })));
 
   useEffect(() => {
     if (!coverFile) {
@@ -89,6 +98,15 @@ export default function CreatePackagePage() {
           inclusions: inclusions.filter(Boolean),
           exclusions: exclusions.filter(Boolean),
           highlights: selectedTags,
+          customizationConfig,
+          addons: addons
+            .filter((a) => a.enabled && a.label.trim())
+            .map((a) => ({
+              id: a.id,
+              label: a.label.trim(),
+              price: Number(a.price) || 0,
+              selected: Boolean(a.selected),
+            })),
         },
       });
 
@@ -488,6 +506,16 @@ export default function CreatePackagePage() {
           })}
         </div>
       </div>
+
+      {/* SECTION 5: Customizations & Add-on Rates */}
+      <PackageCustomizationsSection
+        stepNumber={STEP_NUMBER}
+        cardStyle={CARD_SECTION}
+        customizationConfig={customizationConfig}
+        setCustomizationConfig={setCustomizationConfig}
+        addons={addons}
+        setAddons={setAddons}
+      />
 
       {saveError && (
         <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: 8, backgroundColor: "#FEF2F2", border: "1px solid #FECACA", color: "#B91C1C", fontSize: "0.8125rem", fontWeight: 600 }}>

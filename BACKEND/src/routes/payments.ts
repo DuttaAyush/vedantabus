@@ -12,6 +12,7 @@ import {
   sanitizeGatewayPayload,
   verifyHdfcWebhook,
 } from '../services/hdfcSmartGateway';
+import { isEmailConfigured, sendBookingConfirmationEmail } from '../services/emailService';
 
 const router = Router();
 const PAYMENT_WINDOW_MS = (Number(process.env.PAYMENT_WINDOW_MINUTES) || 5) * 60 * 1000;
@@ -110,8 +111,109 @@ async function incrementOfferUsage(tx: any, offerCode: string | null | undefined
   `;
 }
 
+async function dispatchConfirmedBookingEmail(payment: any) {
+  if (!isEmailConfigured()) return;
+  const hydrated = await withPaymentDetails(payment);
+  if (!hydrated || hydrated.status !== 'SUCCESS') return;
+
+  const isPackage = hydrated.bookingType === 'PACKAGE';
+  const booking = isPackage ? hydrated.packageBooking : hydrated.busBooking;
+  const toEmail = booking?.user?.email;
+  if (!booking || !toEmail) return;
+
+  const customerName = booking.user?.name || toEmail.split('@')[0] || 'Traveller';
+
+  if (isPackage) {
+    const pkg = booking.package;
+    const addons = Array.isArray(booking.fareBreakdown?.addons) ? booking.fareBreakdown.addons : [];
+    let accommodationLabel = 'Standard';
+    let coachOrTransportLabel = 'AC Luxury Coach';
+    for (const addon of addons) {
+      const lbl = String(addon?.label || '');
+      if (/5star/i.test(lbl)) accommodationLabel = '5-Star Luxury';
+      else if (/4star/i.test(lbl)) accommodationLabel = '4-Star Deluxe';
+      else if (/3star/i.test(lbl)) accommodationLabel = '3-Star Standard';
+      if (/private-suv/i.test(lbl)) coachOrTransportLabel = 'Private Innova Crysta SUV';
+      else if (/private-sedan/i.test(lbl)) coachOrTransportLabel = 'Private AC Sedan';
+    }
+
+    const passengers = Array.isArray(booking.passengerDetails) && booking.passengerDetails.length > 0
+      ? booking.passengerDetails
+      : [{ name: customerName, seat: `${booking.travelersCount || 1} Traveller(s)` }];
+
+    await sendBookingConfirmationEmail({
+      toEmail,
+      customerName,
+      bookingType: 'PACKAGE',
+      bookingId: booking.id,
+      status: 'Confirmed',
+      title: pkg?.title || 'Curated Tour Package',
+      subtitle: pkg?.category ? `${pkg.category} Package` : 'Holiday Package',
+      travelDateLabel: booking.travelDate
+        ? new Date(booking.travelDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+        : 'Scheduled',
+      durationLabel: pkg?.durationDays ? `${pkg.durationDays} Days` : undefined,
+      accommodationLabel,
+      coachOrTransportLabel,
+      seatsOrCountLabel: `${booking.travelersCount || passengers.length} Guest(s)`,
+      passengers,
+      fareBreakdown: booking.fareBreakdown || null,
+      totalAmount: Number(booking.totalAmount ?? hydrated.amount ?? 0),
+      currency: hydrated.currency || 'INR',
+      merchantOrderId: hydrated.merchantOrderId,
+      providerTransactionId: hydrated.providerTransactionId,
+      paymentMethod: hydrated.paymentMethod,
+      paidAt: hydrated.paidAt,
+    });
+    return;
+  }
+
+  const trip = booking.trip;
+  const route = trip?.route;
+  const depDate = trip?.departureDatetime ? new Date(trip.departureDatetime) : null;
+  const arrDate = trip?.arrivalDatetime ? new Date(trip.arrivalDatetime) : null;
+  const seats = Array.isArray(booking.seatNumbers) ? booking.seatNumbers : [];
+  const passengers = Array.isArray(booking.passengerDetails) && booking.passengerDetails.length > 0
+    ? booking.passengerDetails
+    : seats.map((seat: string, idx: number) => ({
+        name: idx === 0 ? customerName : `Passenger ${idx + 1}`,
+        seat,
+      }));
+
+  await sendBookingConfirmationEmail({
+    toEmail,
+    customerName,
+    bookingType: 'BUS',
+    bookingId: booking.id,
+    status: 'Confirmed',
+    title: route ? `${route.originCity} -> ${route.destinationCity}` : 'Bus Ticket Booking',
+    subtitle: trip?.bus?.type || 'AC Sleeper Coach',
+    travelDateLabel: depDate
+      ? depDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+      : 'Scheduled',
+    departureLabel: depDate
+      ? `${depDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })} at ${depDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })} IST`
+      : undefined,
+    arrivalLabel: arrDate
+      ? `${arrDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })} at ${arrDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })} IST`
+      : undefined,
+    coachOrTransportLabel: trip?.bus?.type || 'Volvo AC Sleeper',
+    busPlate: trip?.bus?.plateNumber || undefined,
+    seatsOrCountLabel: seats.join(', ') || 'Assigned',
+    passengers,
+    fareBreakdown: booking.fareBreakdown || null,
+    totalAmount: Number(booking.totalAmount ?? hydrated.amount ?? 0),
+    currency: hydrated.currency || 'INR',
+    merchantOrderId: hydrated.merchantOrderId,
+    providerTransactionId: hydrated.providerTransactionId,
+    paymentMethod: hydrated.paymentMethod,
+    paidAt: hydrated.paidAt,
+  });
+}
+
 async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAILED' | 'CANCELLED' | 'PENDING', payload: Record<string, any>) {
   let seatsToRelease: { tripId: string; seatNumbers: string[] } | null = null;
+  let confirmedTransition = false;
   const result = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT 1 FROM "Payment" WHERE id = ${payment.id} FOR UPDATE`;
     const current = await tx.payment.findUnique({ where: { id: payment.id } });
@@ -203,6 +305,7 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
         }
         await tx.busBooking.update({ where: { id: booking.id }, data: { status: 'Confirmed', paymentExpiresAt: null } });
         await incrementOfferUsage(tx, booking.offerCode, booking.discountAmount);
+        confirmedTransition = true;
         seatsToRelease = { tripId: booking.tripId, seatNumbers: booking.seatNumbers };
       }
       if (current.packageBookingId) {
@@ -222,6 +325,7 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
         }
         await tx.packageBooking.update({ where: { id: pkgBooking.id }, data: { status: 'Confirmed', paymentExpiresAt: null } });
         await incrementOfferUsage(tx, pkgBooking.offerCode, pkgBooking.discountAmount);
+        confirmedTransition = true;
       }
     } else if (gatewayStatus === 'FAILED' || gatewayStatus === 'CANCELLED') {
       if (current.busBookingId) seatsToRelease = await releaseExpiredBusSeats(tx, current.busBookingId);
@@ -233,6 +337,13 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
 
   if (seatsToRelease) {
     await forceReleaseSeats((seatsToRelease as any).tripId, (seatsToRelease as any).seatNumbers);
+  }
+  if (confirmedTransition) {
+    setImmediate(() => {
+      void dispatchConfirmedBookingEmail(result).catch((err) => {
+        console.warn('[payments] Failed to dispatch booking confirmation email:', err?.message || err);
+      });
+    });
   }
   return result;
 }

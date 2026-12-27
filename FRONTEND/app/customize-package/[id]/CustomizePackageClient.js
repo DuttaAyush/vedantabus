@@ -55,6 +55,18 @@ export default function CustomizePackageClient({ params }) {
           badgeColor: fetchedPkg.badgeColor || 'bg-amber-600 text-white',
           inclusions: fetchedPkg.highlights || fetchedPkg.inclusions || [],
           addons: Array.isArray(fetchedPkg.addons) ? fetchedPkg.addons : [],
+          customizationConfig: {
+            enableHotelUpgrades: true,
+            hotel4StarRate: 4500,
+            hotel5StarRate: 9500,
+            enableTransportUpgrades: true,
+            sedanRate: 5000,
+            suvRate: 8000,
+            enableMealPreference: true,
+            ...(fetchedPkg.customizationConfig && typeof fetchedPkg.customizationConfig === 'object'
+              ? fetchedPkg.customizationConfig
+              : {}),
+          },
         };
         setPkg(normalized);
         setActiveAddons(normalized.addons);
@@ -101,15 +113,26 @@ export default function CustomizePackageClient({ params }) {
     );
   }
 
+  const customCfg = pkg.customizationConfig || {};
+  const enableHotelUpgrades = customCfg.enableHotelUpgrades !== false;
+  const hotel4StarRate = Number(customCfg.hotel4StarRate ?? 4500) || 0;
+  const hotel5StarRate = Number(customCfg.hotel5StarRate ?? 9500) || 0;
+  const enableTransportUpgrades = customCfg.enableTransportUpgrades !== false;
+  const sedanRate = Number(customCfg.sedanRate ?? 5000) || 0;
+  const suvRate = Number(customCfg.suvRate ?? 8000) || 0;
+  const enableMealPreference = customCfg.enableMealPreference !== false;
+
   const getHotelCost = () => {
-    if (hotelTier === '4star') return 4500;
-    if (hotelTier === '5star') return 9500;
+    if (!enableHotelUpgrades) return 0;
+    if (hotelTier === '4star') return hotel4StarRate;
+    if (hotelTier === '5star') return hotel5StarRate;
     return 0; // 3star base
   };
 
   const getTransportCost = () => {
-    if (transportMode === 'private-suv') return 8000;
-    if (transportMode === 'private-sedan') return 5000;
+    if (!enableTransportUpgrades) return 0;
+    if (transportMode === 'private-suv') return suvRate;
+    if (transportMode === 'private-sedan') return sedanRate;
     return 0; // shared coach base
   };
 
@@ -221,6 +244,7 @@ export default function CustomizePackageClient({ params }) {
           </div>
 
           {/* 1. HOTEL ACCOMMODATION TIER SELECTOR */}
+          {enableHotelUpgrades && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-brand-scarlet">hotel</span>
@@ -230,8 +254,8 @@ export default function CustomizePackageClient({ params }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { id: '3star', title: '3★ Standard Hotels', subtitle: 'Sanitised rooms near temple gates', price: 'Included', cost: 0 },
-                { id: '4star', title: '4★ Deluxe Resort', subtitle: 'Mountain balcony view & breakfast', price: '+₹4,500', cost: 4500 },
-                { id: '5star', title: '5★ Luxury Heritage', subtitle: 'VIP Suites with butler service', price: '+₹9,500', cost: 9500 },
+                { id: '4star', title: '4★ Deluxe Resort', subtitle: 'Mountain balcony view & breakfast', price: hotel4StarRate > 0 ? `+₹${hotel4StarRate.toLocaleString('en-IN')}` : 'Included', cost: hotel4StarRate },
+                { id: '5star', title: '5★ Luxury Heritage', subtitle: 'VIP Suites with butler service', price: hotel5StarRate > 0 ? `+₹${hotel5StarRate.toLocaleString('en-IN')}` : 'Included', cost: hotel5StarRate },
               ].map(tier => (
                 <div
                   key={tier.id}
@@ -256,8 +280,10 @@ export default function CustomizePackageClient({ params }) {
               ))}
             </div>
           </div>
+          )}
 
           {/* 2. TRANSPORT & VEHICLE PREFERENCE */}
+          {enableTransportUpgrades && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-brand-scarlet">directions_bus</span>
@@ -267,8 +293,8 @@ export default function CustomizePackageClient({ params }) {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {[
                 { id: 'coach', title: 'BharatBenz AC Coach', desc: 'Shared luxury coach (2+2 reclining)', price: 'Included' },
-                { id: 'private-sedan', title: 'Private AC Sedan', desc: 'Dedicated Dzire/Etios for your group', price: '+₹5,000 Total' },
-                { id: 'private-suv', title: 'Private Innova Crysta', desc: 'Luxury 7-seater SUV for family', price: '+₹8,000 Total' },
+                { id: 'private-sedan', title: 'Private AC Sedan', desc: 'Dedicated Dzire/Etios for your group', price: sedanRate > 0 ? `+₹${sedanRate.toLocaleString('en-IN')} Total` : 'Included' },
+                { id: 'private-suv', title: 'Private Innova Crysta', desc: 'Luxury 7-seater SUV for family', price: suvRate > 0 ? `+₹${suvRate.toLocaleString('en-IN')} Total` : 'Included' },
               ].map(t => (
                 <div
                   key={t.id}
@@ -293,8 +319,10 @@ export default function CustomizePackageClient({ params }) {
               ))}
             </div>
           </div>
+          )}
 
           {/* 3. MEAL PLAN SPECIFICATION */}
+          {enableMealPreference && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-brand-scarlet">restaurant</span>
@@ -333,8 +361,10 @@ export default function CustomizePackageClient({ params }) {
               </div>
             </div>
           </div>
+          )}
 
           {/* 4. DAY-BY-DAY OPTIONAL ACTIVITY ADD-ONS */}
+          {activeAddons.length > 0 && (
           <div className="bg-white rounded-3xl p-6 border border-slate-200/90 shadow-sm space-y-4">
             <h3 className="text-base font-serif font-bold text-slate-900 flex items-center gap-2">
               <span className="material-symbols-outlined text-[20px] text-brand-scarlet">extension</span>
@@ -369,6 +399,7 @@ export default function CustomizePackageClient({ params }) {
               ))}
             </div>
           </div>
+          )}
         </div>
 
         {/* RIGHT SIDEBAR: LIVE PRICE CALCULATION & DIRECT BOOKING DOCK */}
