@@ -108,6 +108,24 @@ const getTripSortTime = (trip) => {
   return Number.isNaN(ms) ? 0 : ms;
 };
 
+const formatTripTransactionTime = (trip) => {
+  const candidate = trip?.paidAt || trip?.paymentCreatedAt || trip?.bookingDate || trip?.bookedAt;
+  if (!candidate) return null;
+  const d = new Date(candidate);
+  if (Number.isNaN(d.getTime())) return null;
+  const formatted = d.toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  });
+  const isFailed = isFailedTransaction(trip);
+  const label = isFailed ? 'Failed at' : trip?.paidAt ? 'Paid at' : 'Booked at';
+  return { label, formatted, isFailed };
+};
+
 export default function CustomerProfilePage() {
   const [activeTab, setActiveTab] = useState('upcoming'); // 'upcoming' | 'past' | 'wallet' | 'passengers'
   const [upcomingFilter, setUpcomingFilter] = useState('successful'); // 'all' | 'successful' | 'failed'
@@ -1139,6 +1157,16 @@ export default function CustomerProfilePage() {
                             </div>
                             <h3 className="text-lg font-serif font-bold text-slate-900">{trip.title}</h3>
                             <p className="text-xs text-slate-500 font-semibold">{trip.subtitle || trip.category}</p>
+                            {(() => {
+                              const txn = formatTripTransactionTime(trip);
+                              if (!txn) return null;
+                              return (
+                                <p className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
+                                  <span className="material-symbols-outlined text-[13px]">schedule</span>
+                                  <span>{txn.label} {txn.formatted}</span>
+                                </p>
+                              );
+                            })()}
                           </div>
 
                           {/* CATEGORY DURATION PILL */}
@@ -1364,6 +1392,16 @@ export default function CustomerProfilePage() {
                         <p className="text-xs text-slate-500 font-medium">
                           {trip.busType}
                         </p>
+                        {(() => {
+                          const txn = formatTripTransactionTime(trip);
+                          if (!txn) return null;
+                          return (
+                            <p className={`text-[11px] font-semibold pt-0.5 flex items-center gap-1 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
+                              <span className="material-symbols-outlined text-[13px]">schedule</span>
+                              <span>{txn.label} {txn.formatted}</span>
+                            </p>
+                          );
+                        })()}
                       </div>
 
                       {/* Middle: Horizontal Amenities */}

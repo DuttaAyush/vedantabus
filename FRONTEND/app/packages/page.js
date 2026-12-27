@@ -27,6 +27,37 @@ export default function CuratedPackagesMasterPage() {
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const cat = (params.get('category') || '').toLowerCase();
+    const hash = window.location.hash.replace('#', '');
+    let targetTab = '';
+    let targetSectionId = '';
+
+    if (cat === 'domestic' || hash === 'domesticSection') {
+      targetTab = 'domestic';
+      targetSectionId = 'domesticSection';
+    } else if (cat === 'international' || hash === 'internationalSection') {
+      targetTab = 'international';
+      targetSectionId = 'internationalSection';
+    } else if (cat === 'spiritual' || hash === 'spiritualSection') {
+      targetTab = 'spiritual';
+      targetSectionId = 'spiritualSection';
+    }
+
+    if (targetTab) {
+      setActiveTab(targetTab);
+      const timer = setTimeout(() => {
+        const el = document.getElementById(targetSectionId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, []);
+
+  useEffect(() => {
     const applyPackages = (items) => {
       if (!Array.isArray(items)) return;
       setSpiritualPackagesData(items.filter(p => p.category?.toLowerCase().includes('spiritual')));

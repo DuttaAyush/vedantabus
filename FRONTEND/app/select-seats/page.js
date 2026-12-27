@@ -298,6 +298,7 @@ function CinemaSeatBookingContent() {
       deck: seat.deck,
       type: seat.type,
       adjacentId: seat.adjacentId || null,
+      gender: travelerGenderPreference,
     };
 
     // FIFO Quota Replacement Logic
@@ -366,7 +367,14 @@ function CinemaSeatBookingContent() {
       arrLocation: busInfo.arrLocation,
       boardingPoint: boardingPoint,
       droppingPoint: droppingPoint,
-      selectedSeats: customSeats.map(s => ({ id: s.id, name: s.name, price: s.price, isWindow: s.isWindow, deck: s.deck })),
+      selectedSeats: customSeats.map(s => ({
+        id: s.id,
+        name: s.name,
+        price: s.price,
+        isWindow: s.isWindow,
+        deck: s.deck,
+        gender: s.gender || travelerGenderPreference,
+      })),
       genderPreference: travelerGenderPreference,
       baseFare: customSeats.reduce((acc, s) => acc + (s?.price || busInfo.price), 0),
       taxes: Math.round(customSeats.reduce((acc, s) => acc + (s?.price || busInfo.price), 0) * 0.05),
@@ -409,9 +417,10 @@ function CinemaSeatBookingContent() {
     const adjacentIsSoldFemale = adjacent && getSeatStatus(adjacent) === 'sold_female';
     const adjacentIsSoldMale = adjacent && getSeatStatus(adjacent) === 'sold_male';
 
-    // 1. Selected State (Pink for Female preference, Royal Blue otherwise)
+    // 1. Selected State (Pink for Female seat, Royal Blue for Male seat)
     if (selected) {
-      const isFemaleSelected = travelerGenderPreference === 'female';
+      const selectedSeatObj = selectedSeats.find(s => s.id === seat.id);
+      const isFemaleSelected = selectedSeatObj?.gender === 'female';
       return (
         <button
           key={seat.id}
@@ -786,19 +795,29 @@ function CinemaSeatBookingContent() {
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  {selectedSeats.map((s, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 font-bold text-xs shadow-xs">
-                      <span>Seat {s.name} ({s.deck.toUpperCase()})</span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedSeats(selectedSeats.filter(item => item.id !== s.id))}
-                        className="hover:text-red-600 font-extrabold text-sm ml-1"
-                        title="Remove seat"
+                  {selectedSeats.map((s, idx) => {
+                    const isFemaleChip = s.gender === 'female';
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border font-bold text-xs shadow-xs ${
+                          isFemaleChip
+                            ? 'bg-pink-50 border-pink-200 text-pink-900'
+                            : 'bg-blue-50 border-blue-200 text-blue-900'
+                        }`}
                       >
-                        ✕
-                      </button>
-                    </div>
-                  ))}
+                        <span>{isFemaleChip ? '♀' : '♂'} Seat {s.name} ({s.deck.toUpperCase()})</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedSeats(selectedSeats.filter(item => item.id !== s.id))}
+                          className="hover:text-red-600 font-extrabold text-sm ml-1"
+                          title="Remove seat"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

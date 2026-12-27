@@ -95,8 +95,12 @@ export default function InternationalHero() {
 
   const handleSearch = (e) => {
     if (e) e.preventDefault();
-    const query = destination.trim() || 'Dubai';
-    router.push(`/packages?category=International&q=${encodeURIComponent(query)}`);
+    const params = new URLSearchParams({
+      category: 'International',
+      from: departureFrom,
+      travelers: String(passengers),
+    });
+    router.push(`/packages?${params.toString()}#internationalSection`);
   };
 
   return (

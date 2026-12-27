@@ -57,12 +57,16 @@ export default function CheckoutPage() {
 
         setBookingData(parsed);
         setPassengers(
-          parsed.selectedSeats.map((s) => ({
-            seat: s.name || s.id,
-            name: '',
-            age: '',
-            gender: parsed.genderPreference === 'female' ? 'female' : '',
-          }))
+          parsed.selectedSeats.map((s) => {
+            const seatGender = s.gender || (parsed.genderPreference === 'female' ? 'female' : 'male');
+            return {
+              seat: s.name || s.id,
+              seatGender,
+              name: '',
+              age: '',
+              gender: seatGender,
+            };
+          })
         );
 
         // Load saved passengers
@@ -209,7 +213,64 @@ export default function CheckoutPage() {
     setCouponSuccess('');
   };
 
+  const [genderMismatchModal, setGenderMismatchModal] = useState({
+    isOpen: false,
+    index: -1,
+    seat: '',
+    seatGender: '',
+    newGender: '',
+  });
+
+  const confirmSeatGenderChange = () => {
+    const { index, newGender } = genderMismatchModal;
+    if (index >= 0 && newGender) {
+      setPassengers((prev) =>
+        prev.map((p, i) => (i === index ? { ...p, gender: newGender, seatGender: newGender } : p))
+      );
+      if (bookingData && Array.isArray(bookingData.selectedSeats)) {
+        const nextBooking = {
+          ...bookingData,
+          selectedSeats: bookingData.selectedSeats.map((s, i) =>
+            i === index ? { ...s, gender: newGender } : s
+          ),
+        };
+        setBookingData(nextBooking);
+        if (typeof window !== 'undefined') {
+          try {
+            sessionStorage.setItem('pending_booking', JSON.stringify(nextBooking));
+            localStorage.setItem('pending_booking', JSON.stringify(nextBooking));
+          } catch {}
+        }
+      }
+    }
+    setGenderMismatchModal({ isOpen: false, index: -1, seat: '', seatGender: '', newGender: '' });
+  };
+
+  const keepOriginalSeatGender = () => {
+    const { index, seatGender } = genderMismatchModal;
+    if (index >= 0 && seatGender) {
+      setPassengers((prev) =>
+        prev.map((p, i) => (i === index ? { ...p, gender: seatGender } : p))
+      );
+    }
+    setGenderMismatchModal({ isOpen: false, index: -1, seat: '', seatGender: '', newGender: '' });
+  };
+
   const updatePassenger = (index, field, value) => {
+    if (field === 'gender') {
+      const normalized = String(value || '').toLowerCase();
+      const seatGender = passengers[index]?.seatGender;
+      if ((normalized === 'male' || normalized === 'female') && seatGender && seatGender !== normalized) {
+        setGenderMismatchModal({
+          isOpen: true,
+          index,
+          seat: passengers[index].seat,
+          seatGender,
+          newGender: normalized,
+        });
+        return;
+      }
+    }
     const updated = [...passengers];
     if (field === 'age') {
       const sanitized = value.replace(/\D/g, '').slice(0, 3);
@@ -794,11 +855,25 @@ export default function CheckoutPage() {
                         onChange={(e) => {
                           const selectedProfile = savedPassengersList.find(sp => sp.id === e.target.value);
                           if (selectedProfile) {
+                            const profileGender = selectedProfile.gender?.toLowerCase() || 'male';
+                            const seatGender = passengers[idx]?.seatGender;
                             const updated = [...passengers];
                             updated[idx].name = selectedProfile.name;
                             updated[idx].age = String(selectedProfile.age);
-                            updated[idx].gender = selectedProfile.gender?.toLowerCase() || 'male';
-                            setPassengers(updated);
+                            if ((profileGender === 'male' || profileGender === 'female') && seatGender && seatGender !== profileGender) {
+                              updated[idx].gender = seatGender;
+                              setPassengers(updated);
+                              setGenderMismatchModal({
+                                isOpen: true,
+                                index: idx,
+                                seat: passengers[idx].seat,
+                                seatGender,
+                                newGender: profileGender,
+                              });
+                            } else {
+                              updated[idx].gender = profileGender;
+                              setPassengers(updated);
+                            }
                             setFieldErrors((prev) => {
                               const next = { ...prev };
                               delete next[`p_${idx}_name`];
@@ -1210,6 +1285,44 @@ export default function CheckoutPage() {
           <span>{isProcessing ? 'REDIRECTING...' : 'Proceed to Pay'}</span>
         </button>
       </div>
+
+      {/* SEAT GENDER MISMATCH PROMPT MODAL */}
+      {genderMismatchModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 border border-amber-200 shadow-2xl space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                <span className="material-symbols-outlined text-[24px]">wc</span>
+              </div>
+              <div>
+                <h3 className="text-base font-serif font-bold text-slate-900">Change Seat Gender?</h3>
+                <p className="text-xs text-slate-500">Seat {genderMismatchModal.seat} selection mismatch</p>
+              </div>
+            </div>
+            <p className="text-xs text-slate-700 bg-amber-50/70 border border-amber-100 rounded-2xl p-3.5 leading-relaxed">
+              You selected <strong>Seat {genderMismatchModal.seat}</strong> as{' '}
+              <strong className="capitalize">{genderMismatchModal.seatGender}</strong>, would you like to change it to{' '}
+              <strong className="capitalize">{genderMismatchModal.newGender}</strong>?
+            </p>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={keepOriginalSeatGender}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Keep as {genderMismatchModal.seatGender === 'female' ? 'Female' : 'Male'}
+              </button>
+              <button
+                type="button"
+                onClick={confirmSeatGenderChange}
+                className="px-5 py-2.5 rounded-xl bg-brand-scarlet hover:bg-brand-hover text-white text-xs font-bold cursor-pointer"
+              >
+                Yes, Change to {genderMismatchModal.newGender === 'female' ? 'Female' : 'Male'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* VALIDATION POPUP MODAL */}
       {validationPopup.isOpen && (

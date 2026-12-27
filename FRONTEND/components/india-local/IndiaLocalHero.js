@@ -99,14 +99,12 @@ export default function IndiaLocalHero() {
     setIsDestinationOpen(false);
     setIsDepartureOpen(false);
     setIsPassengerOpen(false);
-    const query = destination.trim() || 'Goa';
     const params = new URLSearchParams({
       category: 'Domestic',
-      q: query,
       from: departureFrom,
       travelers: String(passengers),
     });
-    router.push(`/packages?${params.toString()}`);
+    router.push(`/packages?${params.toString()}#domesticSection`);
   };
 
   return (
