@@ -151,6 +151,31 @@ export async function resolvePackageCoverImage(params: {
     return cleanUrl;
   }
 
+  try {
+    const parsed = new URL(cleanUrl);
+    if (parsed.pathname.startsWith('/uploads/') || parsed.pathname.startsWith('/images/')) {
+      const configuredHosts = [
+        process.env.BACKEND_PUBLIC_URL,
+        process.env.FRONTEND_URL,
+        process.env.NEXT_PUBLIC_FRONTEND_URL,
+      ]
+        .map((raw) => {
+          try {
+            return raw ? new URL(raw).hostname.toLowerCase() : '';
+          } catch {
+            return '';
+          }
+        })
+        .filter(Boolean);
+      const host = parsed.hostname.toLowerCase();
+      if (isDisallowedHost(host) || configuredHosts.includes(host)) {
+        return parsed.pathname;
+      }
+    }
+  } catch {
+    // Handled below
+  }
+
   if (/^https?:\/\//i.test(cleanUrl)) {
     const downloaded = await downloadExternalImage(cleanUrl);
     return compressAndSaveImage(downloaded, 'packages');

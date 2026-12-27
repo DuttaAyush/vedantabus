@@ -7,43 +7,138 @@ const router = Router();
 // ── GET /api/admin/trips ──────────────────────────────────────────
 router.get('/', async (req: Request, res: Response) => {
   try {
-    const page   = Math.max(1, parseInt(String(req.query.page   || '1')));
-    const limit  = Math.min(50, parseInt(String(req.query.limit  || '20')));
-    const skip   = (page - 1) * limit;
-    const status = req.query.status  ? String(req.query.status)  : undefined;
-    const date   = req.query.date    ? String(req.query.date)    : undefined;
+    const page     = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const limit    = Math.min(200, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+    const skip     = (page - 1) * limit;
+    const status   = req.query.status ? String(req.query.status).trim() : '';
+    const routeQ   = req.query.route ? String(req.query.route).trim() : '';
+    const busQ     = req.query.bus ? String(req.query.bus).trim() : '';
+    const date     = req.query.date ? String(req.query.date).trim() : '';
+    const dateFrom = req.query.dateFrom ? String(req.query.dateFrom).trim() : '';
+    const dateTo   = req.query.dateTo ? String(req.query.dateTo).trim() : '';
+    const scope    = req.query.scope ? String(req.query.scope).trim().toLowerCase() : 'all';
 
-    const where: any = {};
-    if (status) where.status = status;
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    const andConditions: any[] = [];
+
+    if (scope === 'completed') {
+      andConditions.push({
+        OR: [
+          { status: 'Completed' },
+          { departureDatetime: { lt: startOfToday }, status: { not: 'Cancelled' } },
+        ],
+      });
+    } else if (scope === 'active') {
+      andConditions.push({ status: { not: 'Completed' } });
+      andConditions.push({ departureDatetime: { gte: startOfToday } });
+    }
+
+    if (status && status !== 'All Status') {
+      if (status === 'Scheduled') {
+        andConditions.push({ status: 'Scheduled' });
+      } else if (status === 'Completed') {
+        andConditions.push({
+          OR: [
+            { status: 'Completed' },
+            { departureDatetime: { lt: startOfToday }, status: { not: 'Cancelled' } },
+          ],
+        });
+      } else if (status === 'Cancelled') {
+        andConditions.push({ status: 'Cancelled' });
+      }
+    }
+
+    if (routeQ && routeQ !== 'All Routes') {
+      const parts = routeQ.split(/\s+to\s+/i);
+      if (parts.length === 2) {
+        andConditions.push({
+          route: {
+            originCity: { equals: parts[0].trim(), mode: 'insensitive' },
+            destinationCity: { equals: parts[1].trim(), mode: 'insensitive' },
+          },
+        });
+      } else {
+        andConditions.push({
+          route: {
+            OR: [
+              { originCity: { contains: routeQ, mode: 'insensitive' } },
+              { destinationCity: { contains: routeQ, mode: 'insensitive' } },
+            ],
+          },
+        });
+      }
+    }
+
+    if (busQ && busQ !== 'All Buses') {
+      andConditions.push({
+        bus: {
+          OR: [
+            { plateNumber: { contains: busQ, mode: 'insensitive' } },
+            { type: { contains: busQ, mode: 'insensitive' } },
+          ],
+        },
+      });
+    }
+
     if (date) {
       const d = new Date(date);
       if (!isNaN(d.getTime())) {
         const next = new Date(d);
         next.setDate(next.getDate() + 1);
-        where.departureDatetime = { gte: d, lt: next };
+        andConditions.push({ departureDatetime: { gte: d, lt: next } });
+      }
+    } else if (dateFrom || dateTo) {
+      const range: any = {};
+      if (dateFrom) {
+        const fromD = new Date(`${dateFrom}T00:00:00`);
+        if (!isNaN(fromD.getTime())) range.gte = fromD;
+      }
+      if (dateTo) {
+        const toD = new Date(`${dateTo}T23:59:59.999`);
+        if (!isNaN(toD.getTime())) range.lte = toD;
+      }
+      if (Object.keys(range).length > 0) {
+        andConditions.push({ departureDatetime: range });
       }
     }
 
-    const trips = await prisma.trip.findMany({
-      where,
-      skip,
-      take: limit,
-      orderBy: { departureDatetime: 'asc' },
-      include: {
-        bus:   true,
-        route: true,
-        _count: { select: { bookings: true } },
-      },
-    });
+    const where: any = andConditions.length > 0 ? { AND: andConditions } : {};
 
-    const total = await prisma.trip.count({ where });
+    const [trips, total, totalAll, completedAll, distinctRoutes, distinctBuses] = await Promise.all([
+      prisma.trip.findMany({
+        where,
+        skip,
+        take: limit,
+        orderBy: { departureDatetime: scope === 'completed' ? 'desc' : 'asc' },
+        include: {
+          bus:   true,
+          route: true,
+          _count: { select: { bookings: true } },
+        },
+      }),
+      prisma.trip.count({ where }),
+      prisma.trip.count(),
+      prisma.trip.count({
+        where: {
+          OR: [
+            { status: 'Completed' },
+            { departureDatetime: { lt: startOfToday }, status: { not: 'Cancelled' } },
+          ],
+        },
+      }),
+      prisma.route.findMany({ select: { originCity: true, destinationCity: true }, orderBy: { originCity: 'asc' } }),
+      prisma.bus.findMany({ select: { plateNumber: true }, orderBy: { plateNumber: 'asc' } }),
+    ]);
 
     // Attach real seat occupancy per trip
     const tripIds = trips.map((t) => t.id);
-    const bookingSeats = await prisma.busBooking.findMany({
-      where: { tripId: { in: tripIds }, status: { in: ['Confirmed', 'Pending'] } },
-      select: { tripId: true, seatNumbers: true },
-    });
+    const bookingSeats = tripIds.length > 0
+      ? await prisma.busBooking.findMany({
+          where: { tripId: { in: tripIds }, status: { in: ['Confirmed', 'Pending'] } },
+          select: { tripId: true, seatNumbers: true },
+        })
+      : [];
 
     const occupancyMap: Record<string, number> = {};
     for (const b of bookingSeats) {
@@ -58,7 +153,16 @@ router.get('/', async (req: Request, res: Response) => {
 
     return sendSuccess(res, {
       trips: result,
-      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      summary: {
+        total: totalAll,
+        upcoming: Math.max(0, totalAll - completedAll),
+        completed: completedAll,
+      },
+      filterOptions: {
+        routes: Array.from(new Set(distinctRoutes.map((r) => `${r.originCity} to ${r.destinationCity}`))),
+        buses: Array.from(new Set(distinctBuses.map((b) => b.plateNumber).filter(Boolean))),
+      },
     });
   } catch (err) {
     console.error('[admin/trips GET]', err);

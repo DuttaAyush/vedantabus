@@ -23,6 +23,9 @@ const STATUS_MAP = {
 
 export default function PackagesPage() {
   const [editingPackage, setEditingPackage] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [actionBusyId, setActionBusyId] = useState(null);
+  const [actionFeedback, setActionFeedback] = useState({ type: "", message: "" });
   const [packagesList, setPackagesList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -63,6 +66,7 @@ export default function PackagesPage() {
             category: CATEGORY_STYLES[catFormatted] ? catFormatted : "Domestic",
             catIcon: catRaw.toUpperCase() === 'SPIRITUAL' ? 'temple_hindu' : catRaw.toUpperCase() === 'INTERNATIONAL' ? 'public' : 'landscape',
             status: p.isActive !== false ? "Active" : "Draft",
+            createdAtMs: p.createdAt ? new Date(p.createdAt).getTime() : 0,
             gradient: "linear-gradient(135deg, #475569 0%, #1E293B 100%)",
             icon: catRaw.toUpperCase() === 'SPIRITUAL' ? 'temple_hindu' : catRaw.toUpperCase() === 'INTERNATIONAL' ? 'flight' : 'landscape',
             iconColor: "#F59E0B"
@@ -83,12 +87,70 @@ export default function PackagesPage() {
     loadPackages();
   }, []);
 
-  const filtered = packagesList.filter(p => {
-    const matchTab = activeTab === "All" || p.category.toLowerCase() === activeTab.toLowerCase();
-    const q = search.toLowerCase();
-    const matchSearch = !q || p.title.toLowerCase().includes(q) || p.location.toLowerCase().includes(q);
-    return matchTab && matchSearch;
-  });
+  const handleToggleArchive = async (pkg) => {
+    const nextActive = pkg.status !== "Active";
+    setActionBusyId(pkg.realId);
+    setActionFeedback({ type: "", message: "" });
+    try {
+      const res = await adminFetch(`/api/admin/packages/${encodeURIComponent(pkg.realId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.message || "Failed to update package status.");
+      }
+      setActionFeedback({
+        type: "success",
+        message: nextActive ? `"${pkg.title}" restored to Active.` : `"${pkg.title}" archived (moved to Draft).`,
+      });
+      loadPackages();
+    } catch (err) {
+      setActionFeedback({ type: "error", message: err?.message || "Failed to update package status." });
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setActionBusyId(deleteTarget.realId);
+    setActionFeedback({ type: "", message: "" });
+    try {
+      const res = await adminFetch(`/api/admin/packages/${encodeURIComponent(deleteTarget.realId)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.message || "Failed to delete package.");
+      }
+      setActionFeedback({
+        type: "success",
+        message: data?.message || `"${deleteTarget.title}" deleted.`,
+      });
+      setDeleteTarget(null);
+      loadPackages();
+    } catch (err) {
+      setActionFeedback({ type: "error", message: err?.message || "Failed to delete package." });
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const filtered = packagesList
+    .filter(p => {
+      const matchTab = activeTab === "All" || p.category.toLowerCase() === activeTab.toLowerCase();
+      const q = search.toLowerCase();
+      const matchSearch = !q || p.title.toLowerCase().includes(q) || p.location.toLowerCase().includes(q);
+      return matchTab && matchSearch;
+    })
+    .sort((a, b) => {
+      if (sort === "Price: Low to High") return a.priceNum - b.priceNum;
+      if (sort === "Price: High to Low") return b.priceNum - a.priceNum;
+      if (sort === "Duration") return a.durationDays - b.durationDays;
+      return b.createdAtMs - a.createdAtMs;
+    });
 
   return (
     <AdminShell>
@@ -382,24 +444,38 @@ export default function PackagesPage() {
                     Edit
                   </button>
 
-                  <button style={{
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
-                    padding: "0.35rem 0", borderRadius: 6,
-                    border: "1px solid #E2E8F0", backgroundColor: "#fff",
-                    color: "#475569", fontSize: "0.72rem", fontWeight: 500,
-                    cursor: "pointer"
-                  }}>
-                    <span className="material-symbols-outlined" style={{ fontSize: 13 }}>archive</span>
-                    Archive
+                  <button
+                    type="button"
+                    disabled={actionBusyId === pkg.realId}
+                    onClick={() => handleToggleArchive(pkg)}
+                    style={{
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
+                      padding: "0.35rem 0", borderRadius: 6,
+                      border: "1px solid #E2E8F0", backgroundColor: "#fff",
+                      color: "#475569", fontSize: "0.72rem", fontWeight: 500,
+                      cursor: actionBusyId === pkg.realId ? "not-allowed" : "pointer",
+                      opacity: actionBusyId === pkg.realId ? 0.6 : 1
+                    }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 13 }}>
+                      {pkg.status === "Active" ? "archive" : "unarchive"}
+                    </span>
+                    {pkg.status === "Active" ? "Archive" : "Restore"}
                   </button>
 
-                  <button style={{
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
-                    padding: "0.35rem 0", borderRadius: 6,
-                    border: "1px solid #FEE2E2", backgroundColor: "#FFF5F5",
-                    color: "#DC2626", fontSize: "0.72rem", fontWeight: 500,
-                    cursor: "pointer"
-                  }}>
+                  <button
+                    type="button"
+                    disabled={actionBusyId === pkg.realId}
+                    onClick={() => setDeleteTarget(pkg)}
+                    style={{
+                      display: "flex", alignItems: "center", justifyContent: "center", gap: "0.2rem",
+                      padding: "0.35rem 0", borderRadius: 6,
+                      border: "1px solid #FEE2E2", backgroundColor: "#FFF5F5",
+                      color: "#DC2626", fontSize: "0.72rem", fontWeight: 500,
+                      cursor: actionBusyId === pkg.realId ? "not-allowed" : "pointer",
+                      opacity: actionBusyId === pkg.realId ? 0.6 : 1
+                    }}
+                  >
                     <span className="material-symbols-outlined" style={{ fontSize: 13 }}>delete</span>
                     Delete
                   </button>
@@ -411,6 +487,132 @@ export default function PackagesPage() {
           );
         })}
       </div>
+
+      {actionFeedback.message && (
+        <div
+          style={{
+            position: "fixed",
+            bottom: 24,
+            right: 24,
+            zIndex: 60,
+            padding: "0.75rem 1.125rem",
+            borderRadius: 10,
+            backgroundColor: actionFeedback.type === "error" ? "#FEF2F2" : "#ECFDF5",
+            border: actionFeedback.type === "error" ? "1px solid #FECACA" : "1px solid #A7F3D0",
+            color: actionFeedback.type === "error" ? "#B91C1C" : "#065F46",
+            fontSize: "0.8125rem",
+            fontWeight: 600,
+            boxShadow: "0 10px 25px rgba(15,23,42,0.12)",
+            display: "flex",
+            alignItems: "center",
+            gap: "0.625rem",
+          }}
+        >
+          <span>{actionFeedback.message}</span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback({ type: "", message: "" })}
+            style={{ background: "none", border: "none", cursor: "pointer", fontWeight: 700, color: "inherit" }}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 70,
+            backgroundColor: "rgba(15,23,42,0.55)",
+            backdropFilter: "blur(3px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "1rem",
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "#fff",
+              borderRadius: 14,
+              maxWidth: 420,
+              width: "100%",
+              padding: "1.5rem",
+              boxShadow: "0 20px 40px rgba(15,23,42,0.22)",
+              border: "1px solid #E2E8F0",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem", marginBottom: "0.75rem" }}>
+              <div
+                style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 10,
+                  backgroundColor: "#FEE2E2",
+                  color: "#DC2626",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 22 }}>delete_forever</span>
+              </div>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "1.0625rem", fontWeight: 700, color: "#0F172A" }}>
+                  Delete Package?
+                </h3>
+                <div style={{ fontSize: "0.75rem", color: "#64748B" }}>
+                  This action cannot be undone.
+                </div>
+              </div>
+            </div>
+            <p style={{ margin: "0 0 1.25rem", fontSize: "0.8125rem", color: "#475569", lineHeight: 1.5 }}>
+              Are you sure you want to delete <strong>{deleteTarget.title}</strong>? If this package already has customer bookings, it will be deactivated instead to preserve booking records.
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.625rem" }}>
+              <button
+                type="button"
+                disabled={actionBusyId === deleteTarget.realId}
+                onClick={() => setDeleteTarget(null)}
+                style={{
+                  padding: "0.5rem 1rem",
+                  borderRadius: 8,
+                  border: "1px solid #E2E8F0",
+                  backgroundColor: "#fff",
+                  color: "#475569",
+                  fontSize: "0.8125rem",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionBusyId === deleteTarget.realId}
+                onClick={handleConfirmDelete}
+                style={{
+                  padding: "0.5rem 1.125rem",
+                  borderRadius: 8,
+                  border: "none",
+                  backgroundColor: "#DC2626",
+                  color: "#fff",
+                  fontSize: "0.8125rem",
+                  fontWeight: 600,
+                  cursor: actionBusyId === deleteTarget.realId ? "not-allowed" : "pointer",
+                  opacity: actionBusyId === deleteTarget.realId ? 0.7 : 1,
+                }}
+              >
+                {actionBusyId === deleteTarget.realId ? "Deleting..." : "Confirm Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <PackageEditModal
         isOpen={Boolean(editingPackage)}
         onClose={() => setEditingPackage(null)}

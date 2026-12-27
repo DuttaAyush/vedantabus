@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
-import DateRangePicker from "@/components/ui/DateRangePicker";
 import TripEditModal from "@/components/modals/TripEditModal";
 import TripSeatsModal from "@/components/modals/TripSeatsModal";
 import { adminFetch } from "@/lib/api";
@@ -14,6 +13,7 @@ const STATUS_MAP = {
   "Ongoing":      { bg: "#F0FDF4", color: "#166534", dot: "#22C55E" },
   "Filling Fast": { bg: "#FFFBEB", color: "#92400E", dot: "#F59E0B" },
   "Scheduled":    { bg: "#EFF6FF", color: "#1D4ED8", dot: "#3B82F6" },
+  "Completed":    { bg: "#F1F5F9", color: "#475569", dot: "#64748B" },
   "Cancelled":    { bg: "#FEF2F2", color: "#991B1B", dot: "#EF4444" },
 };
 
@@ -101,46 +101,189 @@ export default function TripsPage() {
   const [editingTripId, setEditingTripId] = useState(null);
   const [seatsTripId, setSeatsTripId] = useState(null);
   const [trips, setTrips] = useState([]);
-  const [viewMode, setViewMode] = useState("table"); // 'table' | 'operations'
+  const [loadingTrips, setLoadingTrips] = useState(true);
+  const [viewMode, setViewMode] = useState("table"); // 'table' | 'operations' | 'completed'
   const [opTimeframe, setOpTimeframe] = useState("day"); // 'day' | 'week'
   const [manifestTrip, setManifestTrip] = useState(null);
+  const [manifestRows, setManifestRows] = useState([]);
+  const [manifestDriver, setManifestDriver] = useState({ name: "Assigned on departure", phone: "" });
+  const [manifestLoading, setManifestLoading] = useState(false);
+  const [openMenuTripId, setOpenMenuTripId] = useState(null);
 
-  const [dateFilter,   setDateFilter]   = useState("");
+  const [dateFrom,     setDateFrom]     = useState("");
+  const [dateTo,       setDateTo]       = useState("");
   const [routeFilter,  setRouteFilter]  = useState("All Routes");
   const [busFilter,    setBusFilter]    = useState("All Buses");
   const [statusFilter, setStatusFilter] = useState("All Status");
   const [currentPage,  setCurrentPage]  = useState(1);
-  const [pageSize,     setPageSize]     = useState(10);
+  const [pageSize,     setPageSize]     = useState(20);
+  const [paginationMeta, setPaginationMeta] = useState({ total: 0, totalPages: 1 });
+  const [summaryCounts, setSummaryCounts] = useState({ total: 0, upcoming: 0, completed: 0 });
+  const [routeOptions, setRouteOptions] = useState([]);
+  const [busOptions, setBusOptions] = useState([]);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const now = new Date();
+  const startOfTodayMs = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+  const formatLocalYmd = (d) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+  const todayYmd = formatLocalYmd(now);
+  const weekEndDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 6, 23, 59, 59, 999);
+  const weekEndYmd = formatLocalYmd(weekEndDate);
+  const todayLabel = now.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+  const weekRangeLabel = `${now.toLocaleDateString("en-GB", { day: "2-digit", month: "short" })} – ${weekEndDate.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}`;
 
   useEffect(() => {
-    adminFetch('/api/admin/trips')
-      .then(res => res.json())
-      .then(data => {
-        const list = Array.isArray(data) ? data : data.data?.trips || data.trips;
-        if (Array.isArray(list)) {
-          const mapped = list.map((t, i) => ({
-            id: t.id.length > 8 ? t.id.slice(0, 8).toUpperCase() : t.id,
-            from: t.route?.originCity || "Origin",
-            to: t.route?.destinationCity || "Destination",
-            via: "Express Route",
-            plate: t.bus?.plateNumber || "MH 31 AB 1234",
-            busType: t.bus?.type || "Luxury AC Sleeper",
-            date: (t.departureDatetime || t.departureTime) ? new Date(t.departureDatetime || t.departureTime).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Upcoming",
-            day: (t.departureDatetime || t.departureTime) ? new Date(t.departureDatetime || t.departureTime).toLocaleDateString("en-US", { weekday: 'short' }) : "Mon",
-            time: (t.departureDatetime || t.departureTime) ? new Date(t.departureDatetime || t.departureTime).toLocaleTimeString("en-US", { hour: '2-digit', minute: '2-digit', hour12: true }) : "08:00 AM",
-            avail: typeof t.seatsLeft === 'number' ? t.seatsLeft : 25,
-            total: t.bus?.totalSeats || 40,
-            status: t.status === "SCHEDULED" ? "Scheduled" : t.status === "ONGOING" ? "Ongoing" : t.status === "COMPLETED" ? "Completed" : (t.status || "Scheduled"),
-            busStyle: i % 2 === 0 ? "silver" : "red"
-          }));
-          setTrips(mapped);
-        }
-      })
-      .catch(() => {});
+    const closeMenu = () => setOpenMenuTripId(null);
+    window.addEventListener("click", closeMenu);
+    return () => window.removeEventListener("click", closeMenu);
   }, []);
 
+  useEffect(() => {
+    setLoadingTrips(true);
+    const params = new URLSearchParams();
+    if (viewMode === "operations") {
+      params.set("page", "1");
+      params.set("limit", "200");
+      params.set("dateFrom", todayYmd);
+      params.set("dateTo", opTimeframe === "day" ? todayYmd : weekEndYmd);
+    } else {
+      params.set("scope", viewMode === "completed" ? "completed" : "active");
+      params.set("page", String(currentPage));
+      params.set("limit", String(pageSize));
+      if (statusFilter !== "All Status") params.set("status", statusFilter);
+      if (routeFilter !== "All Routes") params.set("route", routeFilter);
+      if (busFilter !== "All Buses") params.set("bus", busFilter);
+      if (dateFrom) params.set("dateFrom", dateFrom);
+      if (dateTo) params.set("dateTo", dateTo);
+    }
+
+    adminFetch(`/api/admin/trips?${params.toString()}`)
+      .then(res => res.json())
+      .then(data => {
+        const payload = data?.data || data || {};
+        const list = Array.isArray(data) ? data : payload.trips;
+        if (Array.isArray(list)) {
+          const mapped = list.map((t, i) => {
+            const rawDep = t.departureDatetime || t.departureTime || null;
+            const depDate = rawDep ? new Date(rawDep) : null;
+            const validDep = depDate && !Number.isNaN(depDate.getTime()) ? depDate : null;
+            const isPast = validDep ? validDep.getTime() < startOfTodayMs : false;
+            const normalizedStatus =
+              t.status === "CANCELLED" || t.status === "Cancelled"
+                ? "Cancelled"
+                : t.status === "COMPLETED" || t.status === "Completed" || (isPast && t.status !== "Cancelled")
+                ? "Completed"
+                : t.status === "Filling Fast"
+                ? "Filling Fast"
+                : "Scheduled";
+            return {
+              id: t.id.length > 8 ? t.id.slice(0, 8).toUpperCase() : t.id,
+              realId: t.id,
+              from: t.route?.originCity || "Origin",
+              to: t.route?.destinationCity || "Destination",
+              via: t.route?.distanceKm ? `${t.route.distanceKm} km Express` : "Express Route",
+              plate: t.bus?.plateNumber || "MH 31 AB 1234",
+              busType: t.bus?.type || "Luxury AC Sleeper",
+              rawDate: rawDep,
+              departureMs: validDep ? validDep.getTime() : 0,
+              date: validDep ? validDep.toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) : "Upcoming",
+              day: validDep ? validDep.toLocaleDateString("en-US", { weekday: 'short' }) : "Mon",
+              time: validDep ? validDep.toLocaleTimeString("en-US", { hour: '2-digit', minute: '2-digit', hour12: true }) : "08:00 AM",
+              avail: typeof t.seatsLeft === 'number' ? t.seatsLeft : (t.bus?.totalSeats || 40),
+              total: t.bus?.totalSeats || 40,
+              status: normalizedStatus,
+              busStyle: i % 2 === 0 ? "silver" : "red"
+            };
+          });
+          setTrips(mapped);
+        }
+        if (payload.pagination) {
+          setPaginationMeta({
+            total: Number(payload.pagination.total || 0),
+            totalPages: Math.max(1, Number(payload.pagination.totalPages || 1)),
+          });
+        }
+        if (payload.summary) {
+          setSummaryCounts(payload.summary);
+        }
+        if (payload.filterOptions) {
+          setRouteOptions(payload.filterOptions.routes || []);
+          setBusOptions(payload.filterOptions.buses || []);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingTrips(false));
+  }, [viewMode, opTimeframe, currentPage, pageSize, statusFilter, routeFilter, busFilter, dateFrom, dateTo, refreshTick, todayYmd, weekEndYmd]);
+
+  const openManifest = async (trip) => {
+    setOpenMenuTripId(null);
+    setManifestTrip(trip);
+    setManifestRows([]);
+    setManifestDriver({ name: "Assigned on departure", phone: "" });
+    setManifestLoading(true);
+    try {
+      const res = await adminFetch(`/api/admin/trips/${encodeURIComponent(trip.realId || trip.id)}`);
+      const json = await res.json();
+      const detail = json?.data || json;
+      if (detail?.bus) {
+        setManifestDriver({
+          name: detail.bus.driverName || "Assigned on departure",
+          phone: detail.bus.driverPhone || "",
+        });
+      }
+      const bookings = Array.isArray(detail?.bookings) ? detail.bookings : [];
+      const rows = [];
+      for (const b of bookings) {
+        if (String(b.status || "").toLowerCase() === "cancelled") continue;
+        const seats = Array.isArray(b.seatNumbers) ? b.seatNumbers : [];
+        const pDetails = Array.isArray(b.passengerDetails) ? b.passengerDetails : [];
+        const count = Math.max(seats.length, pDetails.length);
+        for (let idx = 0; idx < count; idx++) {
+          const p = pDetails[idx] || {};
+          const seatLabel = p.seat || seats[idx] || `S${idx + 1}`;
+          const g = p.gender ? String(p.gender).charAt(0).toUpperCase() : "—";
+          const age = p.age ? `${p.age}` : "—";
+          rows.push({
+            key: `${b.id}-${seatLabel}-${idx}`,
+            seat: seatLabel,
+            name: p.name || b.user?.name || "Passenger",
+            genderAge: `${g} / ${age}`,
+            stop: `${trip.from} Main Terminal`,
+            phone: b.user?.phone || b.user?.email || "—",
+          });
+        }
+      }
+      setManifestRows(rows);
+    } catch {
+      setManifestRows([]);
+    } finally {
+      setManifestLoading(false);
+    }
+  };
+
+  const handleCancelTrip = async (trip) => {
+    setOpenMenuTripId(null);
+    if (!window.confirm(`Cancel trip ${trip.id} (${trip.from} → ${trip.to})?`)) return;
+    try {
+      const res = await adminFetch(`/api/admin/trips/${encodeURIComponent(trip.realId || trip.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "Cancelled" }),
+      });
+      if (res.ok) {
+        setRefreshTick((t) => t + 1);
+      }
+    } catch {}
+  };
+
   const clearFilters = () => {
-    setDateFilter("");
+    setDateFrom("");
+    setDateTo("");
     setRouteFilter("All Routes");
     setBusFilter("All Buses");
     setStatusFilter("All Status");
@@ -162,23 +305,15 @@ export default function TripsPage() {
     setCurrentPage(1);
   };
 
-  const handleDateFilterChange = (val) => {
-    setDateFilter(val);
-    setCurrentPage(1);
-  };
+  const filtered = trips;
+  const opTrips = trips;
+  const activeOpTripsCount = opTrips.filter(t => t.status !== "Cancelled").length;
 
-  const filtered = trips.filter(t => {
-    const matchStatus = statusFilter === "All Status" || t.status === statusFilter;
-    const matchRoute = routeFilter === "All Routes" || `${t.from} ? ${t.to}`.toLowerCase().includes(routeFilter.toLowerCase()) || t.from.toLowerCase().includes(routeFilter.toLowerCase()) || t.to.toLowerCase().includes(routeFilter.toLowerCase());
-    const matchBus = busFilter === "All Buses" || t.plate.toLowerCase().includes(busFilter.toLowerCase()) || t.busType.toLowerCase().includes(busFilter.toLowerCase());
-    return matchStatus && matchRoute && matchBus;
-  });
-
-  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const totalPages = paginationMeta.totalPages;
   const safeCurrentPage = Math.min(currentPage, totalPages);
   const startIndex = (safeCurrentPage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, filtered.length);
-  const paginatedTrips = filtered.slice(startIndex, endIndex);
+  const endIndex = Math.min(startIndex + trips.length, paginationMeta.total);
+  const paginatedTrips = trips;
 
   const getPageNumbers = () => {
     if (totalPages <= 5) return Array.from({ length: totalPages }, (_, i) => i + 1);
@@ -189,10 +324,9 @@ export default function TripsPage() {
   const pageNumbers = getPageNumbers();
 
   const tripStats = [
-    { label: "Total Trips",     value: String(trips.length), icon: "directions_bus", bg: "#EFF6FF", color: "#2563EB", change: "+12%", comp: "in fleet", up: true  },
-    { label: "Upcoming Trips",  value: String(trips.filter(t => t.status === "Scheduled" || t.status === "Filling Fast").length),  icon: "play_circle",    bg: "#ECFDF5", color: "#059669", change: "+8%",  comp: "scheduled", up: true  },
-    { label: "Ongoing Trips",   value: String(trips.filter(t => t.status === "Ongoing").length),  icon: "check_circle",   bg: "#F0FDF4", color: "#16A34A" },
-    { label: "Completed Trips", value: String(trips.filter(t => t.status === "Completed").length),  icon: "history",        bg: "#FEF2F2", color: "#B91C1C", change: "+15%", comp: "finished", up: true  },
+    { label: "Total Trips",     value: String(summaryCounts.total), icon: "directions_bus", bg: "#EFF6FF", color: "#2563EB" },
+    { label: "Upcoming Trips",  value: String(summaryCounts.upcoming),  icon: "play_circle",    bg: "#ECFDF5", color: "#059669" },
+    { label: "Completed Trips", value: String(summaryCounts.completed),  icon: "history",        bg: "#FEF2F2", color: "#B91C1C" },
   ];
 
   return (
@@ -217,11 +351,11 @@ export default function TripsPage() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-            {/* Table vs Live Operations Switcher */}
+            {/* Table vs Live Operations vs Completed Switcher */}
             <div style={{ display: "flex", backgroundColor: "#fff", border: "1px solid #E2E8F0", borderRadius: 8, padding: 3 }}>
               <button
                 type="button"
-                onClick={() => setViewMode("table")}
+                onClick={() => { setViewMode("table"); setCurrentPage(1); }}
                 style={{
                   display: "flex", alignItems: "center", gap: "0.35rem",
                   padding: "0.45rem 0.875rem", borderRadius: 6, border: "none",
@@ -247,6 +381,20 @@ export default function TripsPage() {
                 <span className="material-symbols-outlined" style={{ fontSize: 16 }}>calendar_view_week</span>
                 Live Operations
               </button>
+              <button
+                type="button"
+                onClick={() => { setViewMode("completed"); setCurrentPage(1); }}
+                style={{
+                  display: "flex", alignItems: "center", gap: "0.35rem",
+                  padding: "0.45rem 0.875rem", borderRadius: 6, border: "none",
+                  backgroundColor: viewMode === "completed" ? "#B91C1C" : "transparent",
+                  color: viewMode === "completed" ? "#fff" : "#475569",
+                  fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer"
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>history</span>
+                Completed Trips
+              </button>
             </div>
 
             <Link href="/trips/new" style={{
@@ -263,7 +411,7 @@ export default function TripsPage() {
         </div>
 
         {/* Stats */}
-        <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "0.875rem", marginBottom: "0.875rem" }}>
+        <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.875rem", marginBottom: "0.875rem" }}>
           {tripStats.map(s => (
             <div key={s.label} style={{ background: "#fff", borderRadius: 10, padding: "0.75rem 1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.05)", border: "1px solid #F1F5F9", display: "flex", alignItems: "center", gap: "0.75rem" }}>
               <div style={{ width: 38, height: 38, borderRadius: "50%", backgroundColor: s.bg, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -285,14 +433,28 @@ export default function TripsPage() {
         </div>
 
         {/* Table card */}
-        {viewMode === "table" && (
+        {(viewMode === "table" || viewMode === "completed") && (
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "#fff", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9", overflow: "hidden" }}>
           {/* Filter toolbar */}
           <div style={{ flexShrink: 0, padding: "0.75rem 1.25rem", display: "flex", alignItems: "flex-end", gap: "0.75rem", borderBottom: "1px solid #F1F5F9", flexWrap: "wrap" }}>
-          {/* Date Picker Pop-up */}
+          {/* Date Range Inputs */}
           <div>
             <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#94A3B8", marginBottom: "0.3rem" }}>Select Date Range</div>
-            <DateRangePicker initialStart="15 Sep 2026" initialEnd="18 Sep 2026" />
+            <div style={{ display: "flex", alignItems: "center", gap: "0.375rem" }}>
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={e => { setDateFrom(e.target.value); setCurrentPage(1); }}
+                style={{ padding: "0.4rem 0.6rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8rem", color: "#475569", backgroundColor: "#fff", outline: "none" }}
+              />
+              <span style={{ fontSize: "0.75rem", color: "#94A3B8" }}>to</span>
+              <input
+                type="date"
+                value={dateTo}
+                onChange={e => { setDateTo(e.target.value); setCurrentPage(1); }}
+                style={{ padding: "0.4rem 0.6rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8rem", color: "#475569", backgroundColor: "#fff", outline: "none" }}
+              />
+            </div>
           </div>
 
           {/* Route */}
@@ -300,9 +462,9 @@ export default function TripsPage() {
             <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#94A3B8", marginBottom: "0.3rem" }}>Route</div>
             <select value={routeFilter} onChange={e => handleRouteFilterChange(e.target.value)} style={{ padding: "0.4375rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", cursor: "pointer", outline: "none" }}>
               <option>All Routes</option>
-              <option>Nagpur ? Pune</option>
-              <option>Pune ? Mumbai</option>
-              <option>Nagpur ? Mumbai</option>
+              {routeOptions.map(r => (
+                <option key={r} value={r}>{r}</option>
+              ))}
             </select>
           </div>
 
@@ -311,8 +473,9 @@ export default function TripsPage() {
             <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#94A3B8", marginBottom: "0.3rem" }}>Bus</div>
             <select value={busFilter} onChange={e => handleBusFilterChange(e.target.value)} style={{ padding: "0.4375rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", cursor: "pointer", outline: "none" }}>
               <option>All Buses</option>
-              <option>MH 31 AB 1234</option>
-              <option>MH 40 CD 5678</option>
+              {busOptions.map(b => (
+                <option key={b} value={b}>{b}</option>
+              ))}
             </select>
           </div>
 
@@ -322,8 +485,8 @@ export default function TripsPage() {
             <select value={statusFilter} onChange={e => handleStatusFilterChange(e.target.value)} style={{ padding: "0.4375rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", cursor: "pointer", outline: "none" }}>
               <option>All Status</option>
               <option>Scheduled</option>
-              <option>Ongoing</option>
               <option>Filling Fast</option>
+              <option>Completed</option>
               <option>Cancelled</option>
             </select>
           </div>
@@ -358,7 +521,13 @@ export default function TripsPage() {
               </tr>
             </thead>
             <tbody>
-              {paginatedTrips.length === 0 ? (
+              {loadingTrips ? (
+                <tr>
+                  <td colSpan={8} style={{ padding: "3rem 1rem", textAlign: "center", color: "#94A3B8" }}>
+                    Loading trips...
+                  </td>
+                </tr>
+              ) : paginatedTrips.length === 0 ? (
                 <tr>
                   <td colSpan={8} style={{ padding: "3rem 1rem", textAlign: "center", color: "#94A3B8" }}>
                     No trips found matching the selected filters.
@@ -385,19 +554,19 @@ export default function TripsPage() {
                       <td style={{ padding: "0.75rem 0.875rem" }}>
                         <Link href={`/routes/new`} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
                           <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>
-                            {t.from} <span style={{ color: "#B91C1C" }}>?</span> {t.to}
+                            {t.from} <span style={{ color: "#B91C1C" }}>→</span> {t.to}
                           </div>
                           <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginTop: 2 }}>Via {t.via}</div>
                         </Link>
                       </td>
 
                       {/* Bus */}
-                      <td style={{ padding: "0.75rem 0.875rem" }}>
+                      <td style={{ padding: "0.75rem 0.875rem", maxWidth: 220 }}>
                         <Link href={`/buses?edit=${encodeURIComponent(t.plate)}`} prefetch={false} style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none", color: "inherit" }}>
                           <BusThumbnail style={t.busStyle} />
-                          <div>
-                            <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A" }}>{t.plate}</div>
-                            <div style={{ fontSize: "0.7rem", color: "#94A3B8", marginTop: 1 }}>{t.busType}</div>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>{t.plate}</div>
+                            <div title={t.busType} style={{ fontSize: "0.7rem", color: "#94A3B8", marginTop: 1, maxWidth: 155, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.busType}</div>
                           </div>
                         </Link>
                       </td>
@@ -422,13 +591,101 @@ export default function TripsPage() {
                       </td>
 
                       {/* Actions */}
-                      <td style={{ padding: "0.75rem 0.875rem" }}>
+                      <td style={{ padding: "0.75rem 0.875rem", position: "relative" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.375rem" }}>
-                          <ActionBtn icon="event_seat" label="View Seats" variant="primary" disabled={cancelled} onClick={() => setSeatsTripId(t.id)} />
-                          <ActionBtn icon="description" label="Manifest" variant="default" disabled={cancelled} onClick={() => setManifestTrip(t)} />
-                          <ActionBtn icon="edit"       label="Edit"       variant="default" disabled={cancelled} onClick={() => setEditingTripId(t.id)} />
-                          <ActionBtn icon="cancel"     label="Cancel"     variant="danger"  disabled={cancelled} />
+                          <ActionBtn icon="event_seat" label="View Seats" variant="primary" disabled={cancelled} onClick={() => setSeatsTripId(t.realId || t.id)} />
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuTripId(openMenuTripId === t.realId ? null : t.realId);
+                            }}
+                            title="More actions"
+                            style={{
+                              width: 30,
+                              height: 30,
+                              borderRadius: 6,
+                              border: "1px solid #E2E8F0",
+                              backgroundColor: openMenuTripId === t.realId ? "#F1F5F9" : "#fff",
+                              color: "#475569",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              cursor: "pointer",
+                            }}
+                          >
+                            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>more_vert</span>
+                          </button>
                         </div>
+
+                        {openMenuTripId === t.realId && (
+                          <div
+                            onClick={(e) => e.stopPropagation()}
+                            style={{
+                              position: "absolute",
+                              right: 14,
+                              top: "calc(100% - 6px)",
+                              zIndex: 30,
+                              minWidth: 155,
+                              backgroundColor: "#fff",
+                              border: "1px solid #E2E8F0",
+                              borderRadius: 8,
+                              boxShadow: "0 10px 25px rgba(15,23,42,0.14)",
+                              padding: "0.35rem",
+                              display: "flex",
+                              flexDirection: "column",
+                              gap: "0.15rem",
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => openManifest(t)}
+                              style={{
+                                display: "flex", alignItems: "center", gap: "0.45rem",
+                                padding: "0.45rem 0.625rem", borderRadius: 6, border: "none",
+                                backgroundColor: "transparent", color: "#0F172A",
+                                fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", textAlign: "left",
+                              }}
+                              onMouseEnter={e => e.currentTarget.style.backgroundColor = "#F8FAFC"}
+                              onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#475569" }}>description</span>
+                              Manifest
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cancelled}
+                              onClick={() => { setOpenMenuTripId(null); setEditingTripId(t.realId || t.id); }}
+                              style={{
+                                display: "flex", alignItems: "center", gap: "0.45rem",
+                                padding: "0.45rem 0.625rem", borderRadius: 6, border: "none",
+                                backgroundColor: "transparent", color: cancelled ? "#94A3B8" : "#0F172A",
+                                fontSize: "0.78rem", fontWeight: 600, cursor: cancelled ? "not-allowed" : "pointer", textAlign: "left",
+                              }}
+                              onMouseEnter={e => { if (!cancelled) e.currentTarget.style.backgroundColor = "#F8FAFC"; }}
+                              onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#2563EB" }}>edit</span>
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={cancelled}
+                              onClick={() => handleCancelTrip(t)}
+                              style={{
+                                display: "flex", alignItems: "center", gap: "0.45rem",
+                                padding: "0.45rem 0.625rem", borderRadius: 6, border: "none",
+                                backgroundColor: "transparent", color: cancelled ? "#94A3B8" : "#DC2626",
+                                fontSize: "0.78rem", fontWeight: 600, cursor: cancelled ? "not-allowed" : "pointer", textAlign: "left",
+                              }}
+                              onMouseEnter={e => { if (!cancelled) e.currentTarget.style.backgroundColor = "#FEF2F2"; }}
+                              onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>cancel</span>
+                              Cancel Trip
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -441,7 +698,7 @@ export default function TripsPage() {
         {/* Pagination */}
         <div style={{ flexShrink: 0, backgroundColor: "#fff", padding: "0.875rem 1.25rem", display: "flex", alignItems: "center", justifyContent: "space-between", borderTop: "1px solid #F1F5F9", flexWrap: "wrap", gap: "0.75rem" }}>
           <span style={{ fontSize: "0.8125rem", color: "#64748B" }}>
-            Showing {filtered.length === 0 ? 0 : startIndex + 1} to {endIndex} of {filtered.length} trips
+            Showing {paginationMeta.total === 0 ? 0 : startIndex + 1} to {endIndex} of {paginationMeta.total} trips
           </span>
           <div style={{ display: "flex", gap: "0.375rem", alignItems: "center" }}>
             <button
@@ -534,10 +791,10 @@ export default function TripsPage() {
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.25rem", flexWrap: "wrap", gap: "0.75rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
               <span style={{ fontSize: "1rem", fontWeight: 700, color: "#0F172A" }}>
-                {opTimeframe === "day" ? "Today's Schedule — 15 Sep 2026" : "Weekly Dispatch Board (15 Sep – 21 Sep)"}
+                {opTimeframe === "day" ? `Today's Schedule — ${todayLabel}` : `Weekly Dispatch Board (${weekRangeLabel})`}
               </span>
               <span style={{ padding: "0.2rem 0.5rem", borderRadius: 4, backgroundColor: "#DCFCE7", color: "#166534", fontSize: "0.72rem", fontWeight: 700 }}>
-                18 Active Trips
+                {activeOpTripsCount} Active {activeOpTripsCount === 1 ? "Trip" : "Trips"}
               </span>
             </div>
 
@@ -572,8 +829,48 @@ export default function TripsPage() {
           </div>
 
           {/* Timeline Cards Grid */}
+          {opTrips.length === 0 ? (
+            <div style={{
+              padding: "2.5rem 1rem",
+              textAlign: "center",
+              border: "1px dashed #CBD5E1",
+              borderRadius: 10,
+              backgroundColor: "#F8FAFC",
+              color: "#64748B",
+              fontSize: "0.875rem",
+              fontWeight: 500,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              gap: "0.75rem",
+            }}>
+              <span>
+                {opTimeframe === "day"
+                  ? `No trips scheduled for today (${todayLabel}).`
+                  : `No trips scheduled for ${weekRangeLabel}.`}
+              </span>
+              {opTimeframe === "day" && filtered.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setOpTimeframe("week")}
+                  style={{
+                    padding: "0.45rem 0.9rem",
+                    borderRadius: 6,
+                    border: "1px solid #CBD5E1",
+                    backgroundColor: "#fff",
+                    color: "#0F172A",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Switch to Week View
+                </button>
+              )}
+            </div>
+          ) : (
           <div style={{ display: "grid", gridTemplateColumns: opTimeframe === "day" ? "repeat(2, 1fr)" : "repeat(3, 1fr)", gap: "1rem" }}>
-            {TRIPS.slice(0, opTimeframe === "day" ? 6 : 9).map(trip => (
+            {opTrips.map(trip => (
               <div
                 key={trip.id}
                 style={{
@@ -593,7 +890,7 @@ export default function TripsPage() {
 
                 <div>
                   <div style={{ fontSize: "0.9375rem", fontWeight: 700, color: "#0F172A" }}>
-                    {trip.from} <span style={{ color: "#B91C1C" }}>?</span> {trip.to}
+                    {trip.from} <span style={{ color: "#B91C1C" }}>➔</span> {trip.to}
                   </div>
                   <div style={{ fontSize: "0.72rem", color: "#64748B", marginTop: 2 }}>{trip.via}</div>
                 </div>
@@ -612,7 +909,7 @@ export default function TripsPage() {
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "auto" }}>
                   <button
                     type="button"
-                    onClick={() => setManifestTrip(trip)}
+                    onClick={() => openManifest(trip)}
                     style={{
                       flex: 1, padding: "0.35rem", borderRadius: 6, border: "1px solid #E2E8F0",
                       backgroundColor: "#fff", fontSize: "0.72rem", fontWeight: 600, color: "#0F172A",
@@ -624,7 +921,7 @@ export default function TripsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setSeatsTripId(trip.id)}
+                    onClick={() => setSeatsTripId(trip.realId || trip.id)}
                     style={{
                       flex: 1, padding: "0.35rem", borderRadius: 6, border: "none",
                       backgroundColor: "#EFF6FF", color: "#1D4ED8", fontSize: "0.72rem", fontWeight: 600,
@@ -638,6 +935,7 @@ export default function TripsPage() {
               </div>
             ))}
           </div>
+          )}
 
         </div>
       )}
@@ -683,7 +981,7 @@ export default function TripsPage() {
               <div>
                 <div style={{ color: "#94A3B8", fontSize: "0.68rem" }}>BUS & DRIVER</div>
                 <div style={{ fontWeight: 700, color: "#0F172A" }}>{manifestTrip.plate}</div>
-                <div>Driver: Ramesh Patil (+91 98221 44556)</div>
+                <div>Driver: {manifestDriver.name}{manifestDriver.phone ? ` (${manifestDriver.phone})` : ""}</div>
               </div>
               <div>
                 <div style={{ color: "#94A3B8", fontSize: "0.68rem" }}>DEPARTURE</div>
@@ -705,24 +1003,32 @@ export default function TripsPage() {
                 </tr>
               </thead>
               <tbody>
-                {[
-                  { seat: "L1", name: "Rahul Sharma", gender: "M / 28", stop: "Zero Mile Stand", phone: "+91-8208024895" },
-                  { seat: "L2", name: "Sneha Sharma", gender: "F / 26", stop: "Zero Mile Stand", phone: "+91-8208024895" },
-                  { seat: "L5", name: "Abhishek Verma", gender: "M / 32", stop: "Dharampeth Stop", phone: "+91 98234 56789" },
-                  { seat: "L7", name: "Pooja Deshmukh", gender: "F / 24", stop: "Wadi Naka", phone: "+91 99876 54321" },
-                  { seat: "L13", name: "Karan Mehta", gender: "M / 45", stop: "Amravati Bypass", phone: "+91 91234 56789" },
-                ].map((row, i) => (
-                  <tr key={row.seat} style={{ borderBottom: "1px solid #E2E8F0" }}>
-                    <td style={{ padding: "0.5rem 0.75rem", fontWeight: 700, color: "#B91C1C" }}>{row.seat}</td>
-                    <td style={{ padding: "0.5rem 0.75rem", fontWeight: 600, color: "#0F172A" }}>{row.name}</td>
-                    <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.gender}</td>
-                    <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.stop}</td>
-                    <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.phone}</td>
-                    <td style={{ padding: "0.5rem 0.75rem", textAlign: "center" }}>
-                      <input type="checkbox" style={{ accentColor: "#B91C1C", width: 16, height: 16, cursor: "pointer" }} />
+                {manifestLoading ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: "1.5rem", textAlign: "center", color: "#64748B" }}>
+                      Loading passenger manifest...
                     </td>
                   </tr>
-                ))}
+                ) : manifestRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ padding: "1.5rem", textAlign: "center", color: "#94A3B8" }}>
+                      No confirmed or pending passengers booked on this trip yet.
+                    </td>
+                  </tr>
+                ) : (
+                  manifestRows.map((row) => (
+                    <tr key={row.key} style={{ borderBottom: "1px solid #E2E8F0" }}>
+                      <td style={{ padding: "0.5rem 0.75rem", fontWeight: 700, color: "#B91C1C" }}>{row.seat}</td>
+                      <td style={{ padding: "0.5rem 0.75rem", fontWeight: 600, color: "#0F172A" }}>{row.name}</td>
+                      <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.genderAge}</td>
+                      <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.stop}</td>
+                      <td style={{ padding: "0.5rem 0.75rem", color: "#475569" }}>{row.phone}</td>
+                      <td style={{ padding: "0.5rem 0.75rem", textAlign: "center" }}>
+                        <input type="checkbox" style={{ accentColor: "#B91C1C", width: 16, height: 16, cursor: "pointer" }} />
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
 
