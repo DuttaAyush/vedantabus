@@ -1,6 +1,6 @@
-// Static list of operational cities for VedantaBus trips and routes
-// Sourced from current active routes & procedural trip schedules
+import { apiFetch } from '@/lib/api';
 
+// Static metadata enrichment for known Indian cities; live city list is fetched from /api/buses/cities
 export const OPERATIONAL_CITIES = [
   {
     city: 'Nagpur',
@@ -127,17 +127,62 @@ export function normalizeCityQuery(val) {
     .toLowerCase();
 }
 
+let cachedDynamicCities = null;
+let dynamicCitiesPromise = null;
+
+export async function fetchDynamicCities() {
+  if (Array.isArray(cachedDynamicCities) && cachedDynamicCities.length > 0) {
+    return cachedDynamicCities;
+  }
+  if (dynamicCitiesPromise) return dynamicCitiesPromise;
+
+  dynamicCitiesPromise = (async () => {
+    try {
+      const res = await apiFetch('/api/buses/cities');
+      const data = await res.json();
+      const rawCities = Array.isArray(data?.cities) ? data.cities : [];
+      if (res.ok && rawCities.length > 0) {
+        const merged = rawCities.map((c) => {
+          const meta = OPERATIONAL_CITIES.find(
+            (m) => m.city.toLowerCase() === String(c.city).toLowerCase()
+          );
+          return {
+            city: c.city,
+            state: meta?.state || 'India',
+            tag: meta?.tag || 'Active VedantaBus Route',
+            popular: true,
+            connectsTo: Array.isArray(c.connectsTo) && c.connectsTo.length > 0
+              ? c.connectsTo
+              : meta?.connectsTo || [],
+            boardingPoints: meta?.boardingPoints || [`${c.city} Bus Terminal`],
+          };
+        });
+        cachedDynamicCities = merged;
+        return merged;
+      }
+    } catch {
+      // Fallback to static list if API is temporarily unreachable
+    } finally {
+      dynamicCitiesPromise = null;
+    }
+    return OPERATIONAL_CITIES;
+  })();
+
+  return dynamicCitiesPromise;
+}
+
 /**
  * Filter operational cities based on query and optional source city
  */
-export function getFilteredCities(query = '', sourceCity = '') {
+export function getFilteredCities(query = '', sourceCity = '', citiesList = OPERATIONAL_CITIES) {
+  const sourceList = Array.isArray(citiesList) && citiesList.length > 0 ? citiesList : OPERATIONAL_CITIES;
   const cleanQuery = normalizeCityQuery(query);
   const cleanSource = normalizeCityQuery(sourceCity);
 
   // If a source city is provided, find its known direct destinations
   let directDestinations = [];
   if (cleanSource) {
-    const srcObj = OPERATIONAL_CITIES.find(
+    const srcObj = sourceList.find(
       (c) => c.city.toLowerCase() === cleanSource
     );
     if (srcObj && Array.isArray(srcObj.connectsTo)) {
@@ -146,12 +191,12 @@ export function getFilteredCities(query = '', sourceCity = '') {
   }
 
   // Filter list
-  let results = OPERATIONAL_CITIES;
+  let results = sourceList;
 
   if (cleanQuery) {
-    results = OPERATIONAL_CITIES.filter((item) => {
+    results = sourceList.filter((item) => {
       const cityName = item.city.toLowerCase();
-      const stateName = item.state.toLowerCase();
+      const stateName = (item.state || '').toLowerCase();
       const tag = (item.tag || '').toLowerCase();
       const points = (item.boardingPoints || []).join(' ').toLowerCase();
 

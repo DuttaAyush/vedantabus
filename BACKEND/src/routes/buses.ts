@@ -99,6 +99,50 @@ router.get('/gallery', async (_req: Request, res: Response) => {
   }
 });
 
+// ── GET /api/buses/cities ─────────────────────────────────────────
+// Public — distinct operational origin/destination cities from live Route table
+router.get('/cities', async (_req: Request, res: Response) => {
+  try {
+    const routes = await prisma.route.findMany({
+      select: { originCity: true, destinationCity: true },
+      orderBy: { originCity: 'asc' },
+    });
+
+    const cityMap = new Map<string, { city: string; connectsTo: Set<string> }>();
+    const ensureCity = (name: string) => {
+      const clean = String(name || '').trim();
+      if (!clean) return null;
+      const key = clean.toLowerCase();
+      if (!cityMap.has(key)) {
+        cityMap.set(key, { city: clean, connectsTo: new Set<string>() });
+      }
+      return cityMap.get(key)!;
+    };
+
+    for (const r of routes) {
+      const origin = ensureCity(r.originCity);
+      const dest = ensureCity(r.destinationCity);
+      if (origin && dest) {
+        origin.connectsTo.add(dest.city);
+      }
+    }
+
+    const cities = Array.from(cityMap.values())
+      .map((entry) => ({
+        city: entry.city,
+        connectsTo: Array.from(entry.connectsTo).sort((a, b) => a.localeCompare(b)),
+        popular: true,
+      }))
+      .sort((a, b) => a.city.localeCompare(b.city));
+
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=60');
+    return res.status(200).json({ success: true, cities });
+  } catch (err) {
+    console.error('[buses/cities GET]', err);
+    return sendError(res, 'Failed to fetch operational cities.', 500);
+  }
+});
+
 async function getBookedSeatCountMap(tripIds: string[]): Promise<Map<string, number>> {
   const bookedSeatCountMap = new Map<string, number>();
   if (tripIds.length === 0) return bookedSeatCountMap;
@@ -113,6 +157,7 @@ async function getBookedSeatCountMap(tripIds: string[]): Promise<Map<string, num
     select: { tripId: true, seatNumbers: true },
   });
   for (const b of bookingCounts) {
+    if (!b.tripId) continue;
     bookedSeatCountMap.set(b.tripId, (bookedSeatCountMap.get(b.tripId) || 0) + (b.seatNumbers?.length || 1));
   }
   return bookedSeatCountMap;

@@ -45,6 +45,7 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
 
     it('returns fallback when EmailJS env credentials are missing', async () => {
       delete process.env.EMAILJS_SERVICE_ID;
+      delete process.env.EMAILJS_TEMPLATE_ID_OTP;
       delete process.env.EMAILJS_TEMPLATE_ID;
       delete process.env.EMAILJS_PUBLIC_KEY;
 
@@ -54,7 +55,7 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
 
     it('returns emailjs success when API responds 200', async () => {
       process.env.EMAILJS_SERVICE_ID = 'svc_test';
-      process.env.EMAILJS_TEMPLATE_ID = 'tpl_test';
+      process.env.EMAILJS_TEMPLATE_ID_OTP = 'otp_login';
       process.env.EMAILJS_PUBLIC_KEY = 'pub_test';
 
       const mockReq = new EventEmitter() as any;
@@ -80,7 +81,7 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
 
     it('returns fallback when EmailJS API errors or returns non-2xx', async () => {
       process.env.EMAILJS_SERVICE_ID = 'svc_test';
-      process.env.EMAILJS_TEMPLATE_ID = 'tpl_test';
+      process.env.EMAILJS_TEMPLATE_ID_OTP = 'otp_login';
       process.env.EMAILJS_PUBLIC_KEY = 'pub_test';
 
       const mockReq = new EventEmitter() as any;

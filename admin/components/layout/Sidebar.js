@@ -16,7 +16,6 @@ const BASE_NAV_ITEMS = [
   { href: "/packages",         icon: "travel_explore",      label: "Packages" },
   { href: "/support",          icon: "headset_mic",         label: "Support & Leads" },
   { href: "/offers",           icon: "local_offer",         label: "Offers" },
-  { href: "/analytics",        icon: "bar_chart",           label: "Analytics" },
   { href: "/settings",         icon: "settings",            label: "Settings" },
 ];
 

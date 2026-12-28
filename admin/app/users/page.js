@@ -283,27 +283,25 @@ export default function UsersPage() {
             />
           </div>
 
-          {/* Filter pills */}
-          <div style={{ display: "flex", gap: "0.5rem" }}>
-            {FILTERS.map((f) => (
-              <button
-      type="button"
-                key={f.key}
-                onClick={() => handleFilterChange(f.key)}
-                style={{
-                  padding: "0.4375rem 1rem",
-                  borderRadius: 20,
-                  border: filter === f.key ? "none" : "1px solid #E2E8F0",
-                  backgroundColor: filter === f.key ? "#B91C1C" : "#fff",
-                  color: filter === f.key ? "#fff" : "#475569",
-                  fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer",
-                  transition: "all 150ms",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {f.label}
-              </button>
-            ))}
+          {/* Status Filter Dropdown */}
+          <div>
+            <select
+              value={filter}
+              onChange={(e) => handleFilterChange(e.target.value)}
+              aria-label="Filter users by status"
+              style={{
+                padding: "0.4375rem 0.75rem",
+                border: "1px solid #E2E8F0", borderRadius: 8,
+                fontSize: "0.8125rem", color: "#0F172A", fontWeight: 600,
+                backgroundColor: "#fff", cursor: "pointer", outline: "none",
+              }}
+            >
+              {FILTERS.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
           </div>
 
           {/* Sort */}

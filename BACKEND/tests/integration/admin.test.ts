@@ -288,6 +288,31 @@ describe('Integration: Admin API & RBAC (/api/admin)', () => {
         .set(getAuthHeader(adminActorId, 'ADMIN'))
         .send({ status: 'On_Time' });
       expect(patch.status).toBe(200);
+
+      // Verify GET /api/buses/cities returns dynamic route cities
+      const citiesRes = await request(app).get('/api/buses/cities');
+      expect(citiesRes.status).toBe(200);
+      expect(citiesRes.body.success).toBe(true);
+      expect(citiesRes.body.cities.some((c: any) => c.city === `AdmOrig_${tag}`)).toBe(true);
+
+      // Verify recurring weekly multi-day trip scheduling (Mon, Wed, Sat over 1 week = 3 trips)
+      const recurringRes = await request(app)
+        .post('/api/admin/trips')
+        .set(getAuthHeader(adminActorId, 'ADMIN'))
+        .send({
+          busId: createdBusId,
+          routeId: createdRouteId,
+          departureDatetime: '2027-03-01T15:00:00.000Z',
+          arrivalDatetime: '2027-03-02T00:30:00.000Z',
+          baseFare: 750,
+          daysOfWeek: [1, 3, 6],
+          startDate: '2027-03-01',
+          weeks: 1,
+        });
+      expect(recurringRes.status).toBe(201);
+      expect(recurringRes.body.data.createdCount).toBe(3);
+      const recIds = recurringRes.body.data.trips.map((t: any) => t.id);
+      await prisma.trip.deleteMany({ where: { id: { in: recIds } } });
       expect(patch.body.data.status).toBe('On_Time');
     });
 

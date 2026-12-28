@@ -277,8 +277,31 @@ export default function TripsPage() {
       });
       if (res.ok) {
         setRefreshTick((t) => t + 1);
+      } else {
+        const data = await res.json().catch(() => null);
+        window.alert(data?.message || data?.error || "Failed to cancel trip.");
       }
-    } catch {}
+    } catch {
+      window.alert("Network error while cancelling trip.");
+    }
+  };
+
+  const handleDeleteTrip = async (trip) => {
+    setOpenMenuTripId(null);
+    if (!window.confirm(`Permanently delete trip ${trip.id} (${trip.from} → ${trip.to})? This cannot be undone.`)) return;
+    try {
+      const res = await adminFetch(`/api/admin/trips/${encodeURIComponent(trip.realId || trip.id)}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        setRefreshTick((t) => t + 1);
+      } else {
+        const data = await res.json().catch(() => null);
+        window.alert(data?.message || data?.error || "Failed to delete trip.");
+      }
+    } catch {
+      window.alert("Network error while deleting trip.");
+    }
   };
 
   const clearFilters = () => {
@@ -331,7 +354,7 @@ export default function TripsPage() {
 
   return (
     <AdminShell noScroll={viewMode === "table"}>
-      <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, overflow: viewMode === "operations" ? "auto" : "hidden" }}>
+      <div className="trips-page-root" style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, overflow: viewMode === "operations" ? "auto" : "hidden" }}>
         {/* Breadcrumb */}
         <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.5rem", fontSize: "0.8125rem" }}>
           <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
@@ -411,9 +434,9 @@ export default function TripsPage() {
         </div>
 
         {/* Stats */}
-        <div style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.875rem", marginBottom: "0.875rem" }}>
+        <div className="trips-stats-grid" style={{ flexShrink: 0, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0.875rem", marginBottom: "0.875rem" }}>
           {tripStats.map(s => (
-            <div key={s.label} style={{ background: "#fff", borderRadius: 10, padding: "0.75rem 1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.05)", border: "1px solid #F1F5F9", display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <div key={s.label} className="trips-stat-card" style={{ background: "#fff", borderRadius: 10, padding: "0.75rem 1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.05)", border: "1px solid #F1F5F9", display: "flex", alignItems: "center", gap: "0.75rem", minWidth: 0 }}>
               <div style={{ width: 38, height: 38, borderRadius: "50%", backgroundColor: s.bg, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <span className="material-symbols-outlined" style={{ fontSize: 20, color: s.color }}>{s.icon}</span>
               </div>
@@ -434,7 +457,7 @@ export default function TripsPage() {
 
         {/* Table card */}
         {(viewMode === "table" || viewMode === "completed") && (
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "#fff", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9", overflow: "hidden" }}>
+        <div className="trips-table-card" style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, background: "#fff", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9", overflow: "hidden" }}>
           {/* Filter toolbar */}
           <div style={{ flexShrink: 0, padding: "0.75rem 1.25rem", display: "flex", alignItems: "flex-end", gap: "0.75rem", borderBottom: "1px solid #F1F5F9", flexWrap: "wrap" }}>
           {/* Date Range Inputs */}
@@ -683,6 +706,21 @@ export default function TripsPage() {
                             >
                               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>cancel</span>
                               Cancel Trip
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTrip(t)}
+                              style={{
+                                display: "flex", alignItems: "center", gap: "0.45rem",
+                                padding: "0.45rem 0.625rem", borderRadius: 6, border: "none",
+                                backgroundColor: "transparent", color: "#991B1B",
+                                fontSize: "0.78rem", fontWeight: 600, cursor: "pointer", textAlign: "left",
+                              }}
+                              onMouseEnter={e => { e.currentTarget.style.backgroundColor = "#FEF2F2"; }}
+                              onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
+                            >
+                              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>delete</span>
+                              Delete Trip
                             </button>
                           </div>
                         )}

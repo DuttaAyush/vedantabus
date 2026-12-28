@@ -223,7 +223,7 @@ function RevenueChart({ data }) {
 
 // -- Booking Volume Chart -------------------------------------------------------
 
-function BookingVolumeChart({ data }) {
+function BookingVolumeChart({ data, channelMode = "combined" }) {
   const [hoverIdx, setHoverIdx] = useState(null);
 
   if (!Array.isArray(data) || data.length === 0) {
@@ -260,8 +260,8 @@ function BookingVolumeChart({ data }) {
         {/* Bars */}
         {data.map((d, i) => {
           const cx = pl + i * groupW + groupW / 2;
-          const bx = cx - barW - 1;
-          const px = cx + 1;
+          const bx = channelMode === "combined" ? cx - barW - 1 : cx - barW / 2;
+          const px = channelMode === "combined" ? cx + 1 : cx - barW / 2;
           const busH = (d.bus / MAX) * ch;
           const pkgH = (d.pkg / MAX) * ch;
           const isHovered = hoverIdx === i;
@@ -273,24 +273,28 @@ function BookingVolumeChart({ data }) {
               onMouseLeave={() => setHoverIdx(null)}
               style={{ cursor: "pointer" }}
             >
-              <rect
-                x={bx.toFixed(1)}
-                y={yS(d.bus).toFixed(1)}
-                width={barW.toFixed(1)}
-                height={busH.toFixed(1)}
-                fill={isHovered ? "#DC2626" : "#B91C1C"}
-                rx="2"
-                opacity={isHovered ? 1 : 0.9}
-              />
-              <rect
-                x={px.toFixed(1)}
-                y={yS(d.pkg).toFixed(1)}
-                width={barW.toFixed(1)}
-                height={pkgH.toFixed(1)}
-                fill={isHovered ? "#0F766E" : "#0D9488"}
-                rx="2"
-                opacity={isHovered ? 1 : 0.9}
-              />
+              {(channelMode === "combined" || channelMode === "bus") && (
+                <rect
+                  x={bx.toFixed(1)}
+                  y={yS(d.bus).toFixed(1)}
+                  width={barW.toFixed(1)}
+                  height={busH.toFixed(1)}
+                  fill={isHovered ? "#DC2626" : "#B91C1C"}
+                  rx="2"
+                  opacity={isHovered ? 1 : 0.9}
+                />
+              )}
+              {(channelMode === "combined" || channelMode === "package") && (
+                <rect
+                  x={px.toFixed(1)}
+                  y={yS(d.pkg).toFixed(1)}
+                  width={barW.toFixed(1)}
+                  height={pkgH.toFixed(1)}
+                  fill={isHovered ? "#0F766E" : "#0D9488"}
+                  rx="2"
+                  opacity={isHovered ? 1 : 0.9}
+                />
+              )}
               <text x={cx.toFixed(1)} y={VH - 6} textAnchor="middle" fontSize="8.5" fill="#94A3B8">{d.label}</text>
 
               {/* Hover catcher */}
@@ -324,8 +328,12 @@ function BookingVolumeChart({ data }) {
           boxShadow: "0 4px 6px rgba(0,0,0,0.15)"
         }}>
           <div><strong>{data[hoverIdx].label}</strong></div>
-          <div style={{ color: "#FCA5A5" }}>Bus: {data[hoverIdx].bus}</div>
-          <div style={{ color: "#5EEAD4" }}>Packages: {data[hoverIdx].pkg}</div>
+          {(channelMode === "combined" || channelMode === "bus") && (
+            <div style={{ color: "#FCA5A5" }}>Bus: {data[hoverIdx].bus}</div>
+          )}
+          {(channelMode === "combined" || channelMode === "package") && (
+            <div style={{ color: "#5EEAD4" }}>Packages: {data[hoverIdx].pkg}</div>
+          )}
         </div>
       )}
     </div>
@@ -361,11 +369,14 @@ export default function DashboardPage() {
   const greeting = h < 12 ? "Good Morning," : h < 17 ? "Good Afternoon," : "Good Evening,";
   const dateStr = now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
-  const [kpis, setKpis] = useState(INITIAL_KPIS);
+  const [channelMode, setChannelMode] = useState("combined"); // 'combined' | 'bus' | 'package'
+  const [rawStats, setRawStats] = useState(null);
   const [recentBookings, setRecentBookings] = useState([]);
-  const [revenueChartData, setRevenueChartData] = useState([]);
+  const [rawRevenuePoints, setRawRevenuePoints] = useState([]);
   const [revenueDays, setRevenueDays] = useState(30);
   const [volumeChartData, setVolumeChartData] = useState([]);
+  const [topRoutes, setTopRoutes] = useState([]);
+  const [routeSort, setRouteSort] = useState("bookings");
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
@@ -376,14 +387,16 @@ export default function DashboardPage() {
       const data = await res.json();
       const chartRaw = Array.isArray(data?.data?.chart) ? data.data.chart : [];
       if (res.ok && chartRaw.length > 0) {
-        setRevenueChartData(
+        setRawRevenuePoints(
           chartRaw.map((pt) => ({
             label: new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
-            value: Number(pt.total || pt.amount || 0),
+            total: Number(pt.total || pt.amount || 0),
+            bus: Number(pt.bus || 0),
+            pkg: Number(pt.packages || 0),
           }))
         );
       } else if (res.ok) {
-        setRevenueChartData([]);
+        setRawRevenuePoints([]);
       }
     } catch {}
   };
@@ -392,34 +405,38 @@ export default function DashboardPage() {
     setIsLoading(true);
     setLoadError("");
     try {
-      const res = await adminFetch('/api/admin/dashboard/stats');
-      const data = await res.json();
-      if (!res.ok || !data?.success) {
+      const [statsRes, revRes, routesRes] = await Promise.all([
+        adminFetch('/api/admin/dashboard/stats'),
+        adminFetch(`/api/admin/analytics/revenue?days=${revenueDays}`),
+        adminFetch('/api/admin/analytics/routes'),
+      ]);
+
+      const [data, revData, routesData] = await Promise.all([
+        statsRes.json(),
+        revRes.json().catch(() => ({})),
+        routesRes.json().catch(() => ({})),
+      ]);
+
+      if (!statsRes.ok || !data?.success) {
         throw new Error(data?.message || 'Failed to load dashboard stats.');
       }
 
       const payload = data.data || data;
-      const stats = payload.stats;
-      const revChartRaw = Array.isArray(payload.revenueChart) ? payload.revenueChart : [];
+      setRawStats(payload.stats || null);
 
-      const formattedRevChart = revChartRaw.map((pt) => ({
-        label: new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
-        value: Number(pt.amount || 0),
-      }));
-      setRevenueChartData(formattedRevChart);
+      const analyticsChart = Array.isArray(revData?.data?.chart) ? revData.data.chart : null;
+      const revChartRaw = analyticsChart || (Array.isArray(payload.revenueChart) ? payload.revenueChart : []);
+      setRawRevenuePoints(
+        revChartRaw.map((pt) => ({
+          label: new Date(pt.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }),
+          total: Number(pt.total ?? pt.amount ?? 0),
+          bus: Number(pt.bus ?? pt.amount ?? 0),
+          pkg: Number(pt.packages ?? 0),
+        }))
+      );
 
-      const sparkVals = formattedRevChart.length >= 2
-        ? formattedRevChart.map((p) => p.value)
-        : [0, Number(stats?.totalRevenue || 0)];
-
-      if (stats) {
-        setKpis(prev => prev.map(k => {
-          if (k.id === 'revenue') return { ...k, value: `₹${(stats.totalRevenue || 0).toLocaleString('en-IN')}`, sparkData: sparkVals };
-          if (k.id === 'bookings') return { ...k, value: (stats.totalBookings || 0).toLocaleString('en-IN'), sparkData: [0, stats.busBookings || 0, stats.packageBookings || 0, stats.totalBookings || 0] };
-          if (k.id === 'trips') return { ...k, value: String(stats.activeTrips || 0), sparkData: [0, stats.activeTrips || 0] };
-          if (k.id === 'users') return { ...k, value: (stats.totalUsers || 0).toLocaleString('en-IN'), sparkData: [0, stats.totalUsers || 0] };
-          return k;
-        }));
+      if (routesRes.ok && Array.isArray(routesData?.data)) {
+        setTopRoutes(routesData.data);
       }
 
       const rec = Array.isArray(payload.recentBookings) ? payload.recentBookings : [];
@@ -459,6 +476,73 @@ export default function DashboardPage() {
     loadDashboardData();
   }, []);
 
+  const revenueChartData = rawRevenuePoints.map((pt) => ({
+    label: pt.label,
+    value: channelMode === "bus" ? pt.bus : channelMode === "package" ? pt.pkg : pt.total,
+  }));
+
+  const busRevenueTotal = rawRevenuePoints.reduce((s, p) => s + Number(p.bus || 0), 0);
+  const pkgRevenueTotal = rawRevenuePoints.reduce((s, p) => s + Number(p.pkg || 0), 0);
+
+  const displayedRevenue =
+    channelMode === "bus"
+      ? (rawStats?.busRevenue ?? busRevenueTotal)
+      : channelMode === "package"
+      ? (rawStats?.packageRevenue ?? pkgRevenueTotal)
+      : (rawStats?.totalRevenue ?? (busRevenueTotal + pkgRevenueTotal));
+
+  const displayedBookings =
+    channelMode === "bus"
+      ? (rawStats?.busBookings ?? 0)
+      : channelMode === "package"
+      ? (rawStats?.packageBookings ?? 0)
+      : (rawStats?.totalBookings ?? 0);
+
+  const sparkVals = revenueChartData.length >= 2
+    ? revenueChartData.map((p) => p.value)
+    : [0, Number(displayedRevenue || 0)];
+
+  const kpis = INITIAL_KPIS.map((k) => {
+    if (!rawStats) return k;
+    if (k.id === "revenue") {
+      return {
+        ...k,
+        value: `₹${Number(displayedRevenue || 0).toLocaleString("en-IN")}`,
+        comparison: channelMode === "bus" ? "bus bookings" : channelMode === "package" ? "package bookings" : "confirmed bookings",
+        sparkData: sparkVals,
+      };
+    }
+    if (k.id === "bookings") {
+      return {
+        ...k,
+        value: Number(displayedBookings || 0).toLocaleString("en-IN"),
+        comparison: channelMode === "bus" ? "bus only" : channelMode === "package" ? "packages only" : "bus + packages",
+        sparkData: [0, rawStats.busBookings || 0, rawStats.packageBookings || 0, rawStats.totalBookings || 0],
+      };
+    }
+    if (k.id === "trips") return { ...k, value: String(rawStats.activeTrips || 0), sparkData: [0, rawStats.activeTrips || 0] };
+    if (k.id === "users") return { ...k, value: Number(rawStats.totalUsers || 0).toLocaleString("en-IN"), sparkData: [0, rawStats.totalUsers || 0] };
+    return k;
+  });
+
+  const filteredRecentBookings = recentBookings.filter((b) => {
+    if (channelMode === "bus") return b.type === "Bus";
+    if (channelMode === "package") return b.type === "Package";
+    return true;
+  });
+
+  const sortedRoutes = [...topRoutes]
+    .sort((a, b) => (routeSort === "revenue" ? b.revenue - a.revenue : b.bookings - a.bookings))
+    .slice(0, 5);
+  const totalRouteMetric = sortedRoutes.reduce((s, r) => s + (routeSort === "revenue" ? r.revenue : r.bookings), 0) || 1;
+  const formattedRoutes = sortedRoutes.map((r, idx) => ({
+    rank: idx + 1,
+    route: r.name,
+    bookings: r.bookings,
+    revenue: r.revenue,
+    percentage: Math.round(((routeSort === "revenue" ? r.revenue : r.bookings) / totalRouteMetric) * 100),
+  }));
+
   return (
     <AdminShell>
       {/* -- Greeting row -- */}
@@ -470,11 +554,33 @@ export default function DashboardPage() {
           </h1>
           <p className="dashboard-subtitle" style={{ fontSize: "0.875rem", color: "#94A3B8" }}>Here&apos;s what&apos;s happening with your operations today.</p>
         </div>
-        <div className="dashboard-date-badge">
-          <span className="material-symbols-outlined dashboard-date-icon">calendar_today</span>
-          <div className="dashboard-date-content">
-            <div className="dashboard-date-text">{dateStr}</div>
-            <div className="dashboard-date-sub">Have a productive day!</div>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.625rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+          <select
+            value={channelMode}
+            onChange={(e) => setChannelMode(e.target.value)}
+            aria-label="Filter dashboard analytics by channel"
+            style={{
+              padding: "0.45rem 0.75rem",
+              borderRadius: 8,
+              border: "1px solid #E2E8F0",
+              backgroundColor: "#fff",
+              color: "#0F172A",
+              fontSize: "0.8125rem",
+              fontWeight: 600,
+              cursor: "pointer",
+              outline: "none",
+            }}
+          >
+            <option value="combined">Combined (Bus + Packages)</option>
+            <option value="bus">Bus Bookings</option>
+            <option value="package">Package Bookings</option>
+          </select>
+          <div className="dashboard-date-badge">
+            <span className="material-symbols-outlined dashboard-date-icon">calendar_today</span>
+            <div className="dashboard-date-content">
+              <div className="dashboard-date-text">{dateStr}</div>
+              <div className="dashboard-date-sub">Have a productive day!</div>
+            </div>
           </div>
         </div>
       </div>
@@ -593,7 +699,7 @@ export default function DashboardPage() {
               </div>
             </div>
           </div>
-          <BookingVolumeChart data={volumeChartData} />
+          <BookingVolumeChart data={volumeChartData} channelMode={channelMode} />
         </div>
       </div>
 
@@ -660,8 +766,8 @@ export default function DashboardPage() {
               </tr>
             </thead>
             <tbody>
-              {recentBookings.map((b, idx) => (
-                <tr key={`${b.id}-${idx}`} style={{ borderBottom: idx < recentBookings.length - 1 ? "1px solid #F8FAFC" : "none" }}>
+              {filteredRecentBookings.map((b, idx) => (
+                <tr key={`${b.id}-${idx}`} style={{ borderBottom: idx < filteredRecentBookings.length - 1 ? "1px solid #F8FAFC" : "none" }}>
                   <td style={{ padding: "0.875rem 1rem" }}>
                     <Link
                       href={b.type === "Package" ? `/package-bookings?id=${encodeURIComponent(b.id)}` : `/bookings?id=${encodeURIComponent(b.id)}`}
@@ -707,6 +813,102 @@ export default function DashboardPage() {
             </tbody>
           </table>
         </div>
+      </div>
+      {/* -- Popular Routes (Top 5) -- */}
+      <div style={{ background: "#fff", borderRadius: 12, boxShadow: "0 1px 4px rgba(0,0,0,0.07)", border: "1px solid #F1F5F9", padding: "1.25rem", marginTop: "1.25rem" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem", flexWrap: "wrap", gap: "0.75rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            <div style={{ width: 36, height: 36, borderRadius: "50%", backgroundColor: "#ECFDF5", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 20, color: "#059669" }}>location_on</span>
+            </div>
+            <div>
+              <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#0F172A" }}>Popular Routes (Top 5)</h3>
+              <div style={{ fontSize: "0.75rem", color: "#94A3B8" }}>Most booked bus routes based on confirmed bookings.</div>
+            </div>
+          </div>
+
+          <select
+            value={routeSort}
+            onChange={(e) => setRouteSort(e.target.value)}
+            style={{
+              padding: "0.4rem 0.75rem", border: "1px solid #E2E8F0", borderRadius: 8,
+              fontSize: "0.8125rem", color: "#475569", backgroundColor: "#fff", outline: "none", cursor: "pointer"
+            }}
+          >
+            <option value="bookings">By Booking Count</option>
+            <option value="revenue">By Revenue</option>
+          </select>
+        </div>
+
+        <div style={{ overflowX: "auto" }}>
+          <table style={{ width: "100%", borderCollapse: "collapse" }}>
+            <thead>
+              <tr style={{ borderBottom: "1px solid #F1F5F9", textAlign: "left", fontSize: "0.6875rem", color: "#94A3B8", textTransform: "uppercase" }}>
+                <th style={{ padding: "0.5rem 0.75rem", width: 40 }}>#</th>
+                <th style={{ padding: "0.5rem 0.75rem" }}>Route</th>
+                <th style={{ padding: "0.5rem 0.75rem" }}>{routeSort === "revenue" ? "Revenue" : "Bookings"}</th>
+                <th style={{ padding: "0.5rem 0.75rem", width: "45%" }}>Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {formattedRoutes.length === 0 ? (
+                <tr>
+                  <td colSpan={4} style={{ padding: "1.25rem", textAlign: "center", color: "#94A3B8", fontSize: "0.8125rem" }}>
+                    No route booking data available yet.
+                  </td>
+                </tr>
+              ) : (
+                formattedRoutes.map((r, i) => (
+                  <tr key={r.rank} style={{ borderBottom: i < formattedRoutes.length - 1 ? "1px solid #F8FAFC" : "none" }}>
+                    <td style={{ padding: "0.75rem", fontSize: "0.8125rem", color: "#64748B", fontWeight: 600 }}>{r.rank}</td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 600 }}>
+                      {r.route.split("→")[0]} <span style={{ color: "#B91C1C" }}>→</span> {r.route.split("→")[1]}
+                    </td>
+                    <td style={{ padding: "0.75rem", fontSize: "0.875rem", color: "#0F172A", fontWeight: 700 }}>
+                      {routeSort === "revenue" ? `₹${Number(r.revenue || 0).toLocaleString("en-IN")}` : r.bookings}
+                    </td>
+                    <td style={{ padding: "0.75rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+                        <div style={{ flex: 1, height: 8, backgroundColor: "#F1F5F9", borderRadius: 4, overflow: "hidden" }}>
+                          <div style={{ width: `${Math.min(100, r.percentage)}%`, height: "100%", backgroundColor: "#EF4444", borderRadius: 4 }} />
+                        </div>
+                        <span style={{ fontSize: "0.75rem", color: "#64748B", fontWeight: 600, minWidth: 32 }}>{r.percentage}%</span>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {formattedRoutes.length > 0 && (
+          <div style={{
+            marginTop: "1rem", padding: "0.875rem 1.25rem", backgroundColor: "#FFF5F5",
+            borderRadius: 10, border: "1px solid #FEE2E2", display: "flex",
+            alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem"
+          }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+              <span className="material-symbols-outlined" style={{ fontSize: 24, color: "#DC2626" }}>military_tech</span>
+              <div>
+                <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#B91C1C" }}>{formattedRoutes[0].route}</div>
+                <div style={{ fontSize: "0.75rem", color: "#64748B" }}>
+                  Top route with {formattedRoutes[0].bookings} bookings ({formattedRoutes[0].percentage}% of top routes).
+                </div>
+              </div>
+            </div>
+            <Link
+              href="/routes"
+              style={{
+                fontSize: "0.75rem", fontWeight: 700, color: "#DC2626", textDecoration: "none",
+                display: "inline-flex", alignItems: "center", gap: "0.25rem",
+                padding: "0.4rem 0.875rem", backgroundColor: "#FEE2E2", borderRadius: 6
+              }}
+            >
+              View All Routes <span className="material-symbols-outlined" style={{ fontSize: 14 }}>arrow_forward</span>
+            </Link>
+          </div>
+        )}
       </div>
     </AdminShell>
   );

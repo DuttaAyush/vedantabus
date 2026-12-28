@@ -227,7 +227,7 @@ export default function Topbar({ onToggleSidebar }) {
 
         {/* Notification Popover */}
         {notifOpen && (
-          <div style={{
+          <div className="admin-notif-popover" style={{
             position: "absolute", top: "calc(100% + 8px)", right: -10,
             width: 320,
             backgroundColor: "#FFFFFF",

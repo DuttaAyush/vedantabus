@@ -71,6 +71,10 @@ const isAllowedOrigin = (origin: string | undefined): boolean => {
   const domainPattern = /^https?:\/\/([a-z0-9-]+\.)*vedantabus\.(com|co\.in)(:[0-9]+)?$/i;
   if (domainPattern.test(normalizedOrigin)) return true;
 
+  // Allow HDFC SmartGateway / Juspay HTTPS origins (for browser form POST redirects to /api/payments/hdfc-return)
+  const hdfcPattern = /^https:\/\/([a-z0-9-]+\.)*(hdfc\.bank\.in|hdfcuat\.bank\.in|hdfcbank\.com|juspay\.in)$/i;
+  if (hdfcPattern.test(normalizedOrigin)) return true;
+
   // In development mode, allow intranet / local network IPs and dev hosts automatically
   if (process.env.NODE_ENV === 'development') {
     return true;

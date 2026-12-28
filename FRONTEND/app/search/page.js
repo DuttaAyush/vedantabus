@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, Suspense } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Header from '@/components/site/Header';
@@ -8,7 +8,7 @@ import Footer from '@/components/site/Footer';
 import DatePickerPopover from '@/components/ui/DatePickerPopover';
 import { apiFetch } from '@/lib/api';
 
-import { OPERATIONAL_CITIES, getFilteredCities } from '@/lib/data/citiesData';
+import { OPERATIONAL_CITIES, getFilteredCities, fetchDynamicCities } from '@/lib/data/citiesData';
 
 function getDefaultTomorrowLabel() {
   const now = new Date();
@@ -97,8 +97,20 @@ function SearchContent() {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
   const [isMobileSearchExpanded, setIsMobileSearchExpanded] = useState(false);
 
-  const searchFromCities = getFilteredCities(fromSearchQuery);
-  const searchToCities = getFilteredCities(toSearchQuery, fromCity);
+  const [citiesList, setCitiesList] = useState(OPERATIONAL_CITIES);
+
+  useEffect(() => {
+    let active = true;
+    fetchDynamicCities().then((list) => {
+      if (active && Array.isArray(list) && list.length > 0) {
+        setCitiesList(list);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  const searchFromCities = getFilteredCities(fromSearchQuery, '', citiesList);
+  const searchToCities = getFilteredCities(toSearchQuery, fromCity, citiesList);
 
   const activeFiltersCount =
     selectedTimeSlots.length +
@@ -341,7 +353,7 @@ function SearchContent() {
                           <p className="font-semibold text-slate-700">No cities found matching &quot;{fromSearchQuery}&quot;</p>
                           <p className="text-[10px] text-slate-400 mt-0.5">Popular departure cities:</p>
                           <div className="flex flex-wrap gap-1.5 justify-center mt-2">
-                            {OPERATIONAL_CITIES.slice(0, 5).map((c) => (
+                            {citiesList.slice(0, 5).map((c) => (
                               <button
                                 key={c.city}
                                 type="button"
@@ -418,7 +430,7 @@ function SearchContent() {
                           const isSelected = toCity.toLowerCase() === item.city.toLowerCase();
                           const isDirectRoute =
                             fromCity &&
-                            OPERATIONAL_CITIES.find(
+                            citiesList.find(
                               (c) => c.city.toLowerCase() === fromCity.toLowerCase().trim()
                             )?.connectsTo?.some(
                               (d) => d.toLowerCase() === item.city.toLowerCase()
@@ -465,7 +477,7 @@ function SearchContent() {
                           <p className="font-semibold text-slate-700">No cities found matching &quot;{toSearchQuery}&quot;</p>
                           <p className="text-[10px] text-slate-400 mt-0.5">Popular destination cities:</p>
                           <div className="flex flex-wrap gap-1.5 justify-center mt-2">
-                            {OPERATIONAL_CITIES.slice(0, 5).map((c) => (
+                            {citiesList.slice(0, 5).map((c) => (
                               <button
                                 key={c.city}
                                 type="button"

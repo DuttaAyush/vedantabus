@@ -385,6 +385,29 @@ body {
     grid-template-columns: repeat(1, 1fr) !important;
   }
 
+  div.trips-stats-grid[style*="grid-template-columns"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 0.5rem !important;
+  }
+
+  .admin-main-wrapper {
+    height: auto !important;
+    min-height: calc(100vh - 64px) !important;
+    overflow-y: auto !important;
+  }
+
+  .admin-main-wrapper > div[style*="height: 100%"],
+  .trips-page-root {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .admin-main-wrapper > div > div[style*="flex: 1"][style*="overflow: hidden"],
+  .trips-table-card {
+    flex: none !important;
+    min-height: 360px !important;
+  }
+
   div[style*="grid-template-columns: 1fr 340px"],
   div[style*="grid-template-columns: 1fr 360px"],
   div[style*="grid-template-columns: 1fr 380px"],
@@ -415,6 +438,29 @@ body {
   .user-stats-grid {
     grid-template-columns: repeat(2, 1fr) !important;
     gap: 0.5rem !important;
+  }
+
+  .trips-stat-card {
+    padding: 0.5rem 0.55rem !important;
+    gap: 0.45rem !important;
+  }
+
+  .trips-stat-card > div:first-child {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .trips-stat-card > div:first-child .material-symbols-outlined {
+    font-size: 16px !important;
+  }
+
+  .admin-notif-popover {
+    position: fixed !important;
+    top: 68px !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: calc(100vw - 24px) !important;
   }
 
   .dashboard-charts-grid {

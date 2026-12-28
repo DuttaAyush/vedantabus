@@ -75,7 +75,8 @@ router.get('/routes', async (_req: Request, res: Response) => {
 
     const routeMap: Record<string, { name: string; bookings: number; revenue: number }> = {};
     for (const b of routeBookings) {
-      const r = b.trip.route;
+      const r = b.trip?.route;
+      if (!r) continue;
       const key = r.id;
       if (!routeMap[key]) {
         routeMap[key] = { name: `${r.originCity} → ${r.destinationCity}`, bookings: 0, revenue: 0 };

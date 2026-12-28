@@ -1,0 +1,3 @@
+ALTER TABLE "BusBooking" DROP CONSTRAINT "BusBooking_tripId_fkey";
+ALTER TABLE "BusBooking" ALTER COLUMN "tripId" DROP NOT NULL;
+ALTER TABLE "BusBooking" ADD CONSTRAINT "BusBooking_tripId_fkey" FOREIGN KEY ("tripId") REFERENCES "Trip"("id") ON DELETE SET NULL ON UPDATE CASCADE;

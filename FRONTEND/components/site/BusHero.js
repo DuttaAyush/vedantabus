@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import DatePickerPopover from '@/components/ui/DatePickerPopover';
-import { OPERATIONAL_CITIES, getFilteredCities } from '@/lib/data/citiesData';
+import { OPERATIONAL_CITIES, getFilteredCities, fetchDynamicCities } from '@/lib/data/citiesData';
 
 export default function BusHero() {
   const router = useRouter();
@@ -32,9 +32,20 @@ export default function BusHero() {
   });
   const [fromCity, setFromCity] = useState('Nagpur');
   const [toCity, setToCity] = useState('Pune');
+  const [citiesList, setCitiesList] = useState(OPERATIONAL_CITIES);
 
-  const filteredFromCities = getFilteredCities(fromCity);
-  const filteredToCities = getFilteredCities(toCity, fromCity);
+  useEffect(() => {
+    let active = true;
+    fetchDynamicCities().then((list) => {
+      if (active && Array.isArray(list) && list.length > 0) {
+        setCitiesList(list);
+      }
+    });
+    return () => { active = false; };
+  }, []);
+
+  const filteredFromCities = getFilteredCities(fromCity, '', citiesList);
+  const filteredToCities = getFilteredCities(toCity, fromCity, citiesList);
 
   const handleSwap = () => {
     const nextFrom = toCity;

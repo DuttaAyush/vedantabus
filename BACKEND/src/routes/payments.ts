@@ -270,13 +270,15 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
           where: { id: current.busBookingId },
           select: { id: true, tripId: true, seatNumbers: true, status: true, offerCode: true, discountAmount: true },
         });
-        if (!booking || booking.status !== 'Pending') {
+        if (!booking || booking.status !== 'Pending' || !booking.tripId) {
           return tx.payment.update({
             where: { id: current.id },
             data: {
               ...update,
               status: 'REFUND_PENDING',
-              providerErrorMessage: 'Booking is no longer pending; manual refund required.',
+              providerErrorMessage: !booking?.tripId
+                ? 'Trip no longer exists; manual refund required.'
+                : 'Booking is no longer pending; manual refund required.',
             },
           });
         }

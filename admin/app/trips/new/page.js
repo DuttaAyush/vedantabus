@@ -11,6 +11,27 @@ const TIME_OPTIONS = [
   "01:30 PM", "02:30 PM", "05:00 PM", "06:45 PM", "08:30 PM", "09:30 PM", "10:30 PM", "11:15 PM"
 ];
 
+const WEEKDAYS = [
+  { day: 1, label: "Mon" },
+  { day: 2, label: "Tue" },
+  { day: 3, label: "Wed" },
+  { day: 4, label: "Thu" },
+  { day: 5, label: "Fri" },
+  { day: 6, label: "Sat" },
+  { day: 0, label: "Sun" },
+];
+
+function parseTimeTo24h(timeStr) {
+  const m = String(timeStr || "").trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return { hours: 20, minutes: 30 };
+  let hours = parseInt(m[1], 10);
+  const minutes = parseInt(m[2], 10);
+  const ampm = m[3].toUpperCase();
+  if (ampm === "PM" && hours !== 12) hours += 12;
+  if (ampm === "AM" && hours === 12) hours = 0;
+  return { hours, minutes };
+}
+
 // 36-Seat Sleeper Definitions (18 Lower + 18 Upper in 1+2 arrangement)
 const LOWER_DECK_SEATS = [
   { id: 'L1', name: 'L1', isSingle: true, row: 1 },
@@ -68,6 +89,9 @@ export default function ScheduleNewTripPage() {
   });
   const [departureTime, setDepartureTime] = useState("08:30 PM");
   const [arrivalTime, setArrivalTime] = useState("06:00 AM");
+  const [scheduleMode, setScheduleMode] = useState("single"); // "single" | "recurring"
+  const [selectedDays, setSelectedDays] = useState([1, 3, 6]); // Mon, Wed, Sat
+  const [recurringWeeks, setRecurringWeeks] = useState(4);
   const [isActive, setIsActive] = useState(true);
 
   // Seat Pricing Preset Configuration
@@ -227,14 +251,23 @@ export default function ScheduleNewTripPage() {
       setFeedbackMsg('Please ensure a valid route and bus are loaded from the backend before scheduling.');
       return;
     }
+    if (scheduleMode === 'recurring' && selectedDays.length === 0) {
+      setFeedbackType('error');
+      setFeedbackMsg('Please select at least one day of the week for recurring trips.');
+      return;
+    }
     setIsSubmitting(true);
     setFeedbackMsg('');
 
     try {
-      // Build ISO datetimes
-      const depDateObj = new Date(`${journeyDate}T12:00:00`);
-      const arrDateObj = new Date(depDateObj);
-      arrDateObj.setDate(arrDateObj.getDate() + 1);
+      const depParsed = parseTimeTo24h(departureTime);
+      const arrParsed = parseTimeTo24h(arrivalTime);
+      const pad = (n) => String(n).padStart(2, '0');
+      const depDateObj = new Date(`${journeyDate}T${pad(depParsed.hours)}:${pad(depParsed.minutes)}:00+05:30`);
+      const arrDateObj = new Date(`${journeyDate}T${pad(arrParsed.hours)}:${pad(arrParsed.minutes)}:00+05:30`);
+      if (arrDateObj <= depDateObj) {
+        arrDateObj.setDate(arrDateObj.getDate() + 1);
+      }
 
       const payload = {
         busId: currentBus.id,
@@ -249,6 +282,13 @@ export default function ScheduleNewTripPage() {
           _tier_single_premium: Number(singleWindowSurcharge),
         },
         seatStatuses: seatStatuses,
+        ...(scheduleMode === 'recurring'
+          ? {
+              daysOfWeek: selectedDays,
+              startDate: journeyDate,
+              weeks: Number(recurringWeeks) || 4,
+            }
+          : {}),
       };
 
       const res = await adminFetch('/api/admin/trips', {
@@ -262,8 +302,13 @@ export default function ScheduleNewTripPage() {
         throw new Error(resData?.message || `Failed to schedule trip (${res.status}).`);
       }
 
+      const createdCount = resData?.data?.createdCount;
       setFeedbackType('success');
-      setFeedbackMsg(`Trip Scheduled Successfully for ${currentRoute.name} (${currentBus.plate})!`);
+      setFeedbackMsg(
+        createdCount !== undefined
+          ? `Scheduled ${createdCount} recurring trip(s) for ${currentRoute.name} (${currentBus.plate})!`
+          : `Trip Scheduled Successfully for ${currentRoute.name} (${currentBus.plate})!`
+      );
       
       setTimeout(() => {
         router.push('/trips');
@@ -436,66 +481,172 @@ export default function ScheduleNewTripPage() {
             </div>
           </div>
 
-          {/* 3. Journey Timing & Date */}
-          <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 1fr", gap: "1rem", marginBottom: "1rem" }}>
-            
-            {/* Journey Date */}
-            <div style={CARD_SECTION}>
-              <label style={{ display: "block", fontSize: "0.8125rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
-                Journey Date <span style={{ color: "#B91C1C" }}>*</span>
-              </label>
-              <input
-                type="date"
-                required
-                value={journeyDate}
-                onChange={e => setJourneyDate(e.target.value)}
-                style={{
-                  width: "100%", padding: "0.65rem 0.75rem",
-                  border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
-                  color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
-                  fontWeight: 600
-                }}
-              />
+          {/* 3. Journey Timing & Date / Recurring Weekly Days */}
+          <div style={{ ...CARD_SECTION, marginBottom: "1rem" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem", marginBottom: "0.9rem" }}>
+              <div>
+                <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#0F172A" }}>
+                  Schedule Mode &amp; Journey Timing
+                </div>
+                <div style={{ fontSize: "0.72rem", color: "#64748B" }}>
+                  Schedule a single date or automatically generate trips for specific days of the week (e.g. Mon, Wed, Sat)
+                </div>
+              </div>
+              <div style={{ display: "inline-flex", backgroundColor: "#F1F5F9", borderRadius: 8, padding: 3, gap: 4 }}>
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("single")}
+                  style={{
+                    padding: "0.35rem 0.75rem",
+                    borderRadius: 6,
+                    border: "none",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    backgroundColor: scheduleMode === "single" ? "#fff" : "transparent",
+                    color: scheduleMode === "single" ? "#0F172A" : "#64748B",
+                    boxShadow: scheduleMode === "single" ? "0 1px 2px rgba(0,0,0,0.08)" : "none",
+                  }}
+                >
+                  Single Date
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScheduleMode("recurring")}
+                  style={{
+                    padding: "0.35rem 0.75rem",
+                    borderRadius: 6,
+                    border: "none",
+                    fontSize: "0.75rem",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                    backgroundColor: scheduleMode === "recurring" ? "#B91C1C" : "transparent",
+                    color: scheduleMode === "recurring" ? "#fff" : "#64748B",
+                  }}
+                >
+                  Weekly Days (Mon/Wed/Sat)
+                </button>
+              </div>
             </div>
 
-            {/* Departure */}
-            <div style={CARD_SECTION}>
-              <label style={{ display: "block", fontSize: "0.8125rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
-                Departure <span style={{ color: "#B91C1C" }}>*</span>
-              </label>
-              <select
-                value={departureTime}
-                onChange={e => setDepartureTime(e.target.value)}
-                style={{
-                  width: "100%", padding: "0.65rem 0.75rem",
-                  border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
-                  color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
-                  fontWeight: 600
-                }}
-              >
-                {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
+            <div style={{ display: "grid", gridTemplateColumns: scheduleMode === "recurring" ? "1.1fr 0.9fr 1fr 1fr" : "1.2fr 1fr 1fr", gap: "0.875rem" }}>
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
+                  {scheduleMode === "recurring" ? "Start Date" : "Journey Date"} <span style={{ color: "#B91C1C" }}>*</span>
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={journeyDate}
+                  onChange={e => setJourneyDate(e.target.value)}
+                  style={{
+                    width: "100%", padding: "0.65rem 0.75rem",
+                    border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
+                    color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
+                    fontWeight: 600
+                  }}
+                />
+              </div>
+
+              {scheduleMode === "recurring" && (
+                <div>
+                  <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
+                    Repeat For (Weeks)
+                  </label>
+                  <select
+                    value={recurringWeeks}
+                    onChange={e => setRecurringWeeks(Number(e.target.value))}
+                    style={{
+                      width: "100%", padding: "0.65rem 0.75rem",
+                      border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
+                      color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
+                      fontWeight: 600
+                    }}
+                  >
+                    {[1, 2, 3, 4, 6, 8, 12].map((w) => (
+                      <option key={w} value={w}>{w} {w === 1 ? "Week" : "Weeks"}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
+                  Departure <span style={{ color: "#B91C1C" }}>*</span>
+                </label>
+                <select
+                  value={departureTime}
+                  onChange={e => setDepartureTime(e.target.value)}
+                  style={{
+                    width: "100%", padding: "0.65rem 0.75rem",
+                    border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
+                    color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
+                    fontWeight: 600
+                  }}
+                >
+                  {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
+                  Arrival <span style={{ color: "#B91C1C" }}>*</span>
+                </label>
+                <select
+                  value={arrivalTime}
+                  onChange={e => setArrivalTime(e.target.value)}
+                  style={{
+                    width: "100%", padding: "0.65rem 0.75rem",
+                    border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
+                    color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
+                    fontWeight: 600
+                  }}
+                >
+                  {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
+                </select>
+              </div>
             </div>
 
-            {/* Arrival */}
-            <div style={CARD_SECTION}>
-              <label style={{ display: "block", fontSize: "0.8125rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.35rem" }}>
-                Arrival <span style={{ color: "#B91C1C" }}>*</span>
-              </label>
-              <select
-                value={arrivalTime}
-                onChange={e => setArrivalTime(e.target.value)}
-                style={{
-                  width: "100%", padding: "0.65rem 0.75rem",
-                  border: "1px solid #E2E8F0", borderRadius: 8, fontSize: "0.8125rem",
-                  color: "#0F172A", backgroundColor: "#fff", cursor: "pointer", outline: "none",
-                  fontWeight: 600
-                }}
-              >
-                {TIME_OPTIONS.map(t => <option key={t} value={t}>{t}</option>)}
-              </select>
-            </div>
-
+            {scheduleMode === "recurring" && (
+              <div style={{ marginTop: "0.9rem", paddingTop: "0.9rem", borderTop: "1px dashed #E2E8F0" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#0F172A", marginBottom: "0.45rem" }}>
+                  Operating Days of the Week
+                </label>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                  {WEEKDAYS.map((wd) => {
+                    const activeDay = selectedDays.includes(wd.day);
+                    return (
+                      <button
+                        key={wd.day}
+                        type="button"
+                        onClick={() =>
+                          setSelectedDays((prev) =>
+                            prev.includes(wd.day) ? prev.filter((d) => d !== wd.day) : [...prev, wd.day]
+                          )
+                        }
+                        style={{
+                          padding: "0.4rem 0.8rem",
+                          borderRadius: 999,
+                          border: activeDay ? "1.5px solid #B91C1C" : "1px solid #CBD5E1",
+                          backgroundColor: activeDay ? "#FEF2F2" : "#fff",
+                          color: activeDay ? "#B91C1C" : "#475569",
+                          fontSize: "0.75rem",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        {wd.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: "0.72rem", color: "#64748B", marginTop: "0.45rem" }}>
+                  {selectedDays.length > 0
+                    ? `Creates separate scheduled trips for every selected day (${WEEKDAYS.filter((w) => selectedDays.includes(w.day)).map((w) => w.label).join(", ")}) over ${recurringWeeks} week(s).`
+                    : "Select at least one day to generate trips."}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 4. 36-SEAT SLEEPER PRICING PRESET CONTROLS */}

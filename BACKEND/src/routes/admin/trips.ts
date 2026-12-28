@@ -142,6 +142,7 @@ router.get('/', async (req: Request, res: Response) => {
 
     const occupancyMap: Record<string, number> = {};
     for (const b of bookingSeats) {
+      if (!b.tripId) continue;
       occupancyMap[b.tripId] = (occupancyMap[b.tripId] || 0) + b.seatNumbers.length;
     }
 
@@ -173,7 +174,19 @@ router.get('/', async (req: Request, res: Response) => {
 // ── POST /api/admin/trips ─────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { busId, routeId, departureDatetime, arrivalDatetime, baseFare, seatPricingConfig, seatStatuses } = req.body;
+    const {
+      busId,
+      routeId,
+      departureDatetime,
+      arrivalDatetime,
+      baseFare,
+      seatPricingConfig,
+      seatStatuses,
+      daysOfWeek,
+      startDate,
+      endDate,
+      weeks,
+    } = req.body;
 
     if (!busId || !routeId || !departureDatetime || !arrivalDatetime || !baseFare) {
       return sendError(res, 'busId, routeId, departureDatetime, arrivalDatetime, and baseFare are required.', 400);
@@ -198,6 +211,96 @@ router.post('/', async (req: Request, res: Response) => {
     ]);
     if (!bus)   return sendError(res, 'Bus not found.', 404);
     if (!route) return sendError(res, 'Route not found.', 404);
+
+    // Recurring weekly multi-day schedule support (e.g. Mon, Wed, Sat)
+    if (Array.isArray(daysOfWeek) && daysOfWeek.length > 0) {
+      const validDays = Array.from(
+        new Set(daysOfWeek.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))
+      );
+      if (validDays.length === 0) {
+        return sendError(res, 'daysOfWeek must contain integers from 0 (Sun) to 6 (Sat).', 400);
+      }
+
+      const rangeStart = startDate ? new Date(`${String(startDate).slice(0, 10)}T00:00:00+05:30`) : new Date(dep);
+      if (isNaN(rangeStart.getTime())) {
+        return sendError(res, 'Invalid startDate.', 400);
+      }
+      const weekCount = Math.min(12, Math.max(1, Number(weeks) || 4));
+      const rangeEnd = endDate
+        ? new Date(`${String(endDate).slice(0, 10)}T23:59:59+05:30`)
+        : new Date(rangeStart.getTime() + (weekCount * 7 - 1) * 86_400_000);
+      if (isNaN(rangeEnd.getTime()) || rangeEnd < rangeStart) {
+        return sendError(res, 'endDate must be on or after startDate.', 400);
+      }
+      const maxSpanMs = 90 * 86_400_000;
+      if (rangeEnd.getTime() - rangeStart.getTime() > maxSpanMs) {
+        return sendError(res, 'Recurring schedule cannot exceed 90 days at once.', 400);
+      }
+
+      const durationMs = arr.getTime() - dep.getTime();
+      const istOffsetMs = 5.5 * 60 * 60 * 1000;
+      const depIst = new Date(dep.getTime() + istOffsetMs);
+      const depHours = depIst.getUTCHours();
+      const depMinutes = depIst.getUTCMinutes();
+
+      const candidateDepartures: Date[] = [];
+      const cursor = new Date(rangeStart.getTime());
+      while (cursor <= rangeEnd) {
+        const curIst = new Date(cursor.getTime() + istOffsetMs);
+        if (validDays.includes(curIst.getUTCDay())) {
+          const dUtc = new Date(
+            Date.UTC(curIst.getUTCFullYear(), curIst.getUTCMonth(), curIst.getUTCDate(), depHours, depMinutes, 0, 0) -
+              istOffsetMs
+          );
+          candidateDepartures.push(dUtc);
+        }
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+
+      if (candidateDepartures.length === 0) {
+        return sendError(res, 'No dates matched the selected days of the week in that range.', 400);
+      }
+
+      const existingTrips = await prisma.trip.findMany({
+        where: {
+          busId: String(busId),
+          routeId: String(routeId),
+          departureDatetime: { in: candidateDepartures },
+        },
+        select: { departureDatetime: true },
+      });
+      const existingTimes = new Set(existingTrips.map((t) => t.departureDatetime.getTime()));
+      const toCreate = candidateDepartures.filter((d) => !existingTimes.has(d.getTime()));
+
+      const createdTrips = await prisma.$transaction(
+        toCreate.map((d) =>
+          prisma.trip.create({
+            data: {
+              busId: String(busId),
+              routeId: String(routeId),
+              departureDatetime: d,
+              arrivalDatetime: new Date(d.getTime() + durationMs),
+              baseFare: Number(baseFare),
+              status: 'Scheduled',
+              seatPricingConfig: seatPricingConfig || undefined,
+              seatStatuses: seatStatuses || undefined,
+            },
+            include: { bus: true, route: true },
+          })
+        )
+      );
+
+      return sendSuccess(
+        res,
+        {
+          trips: createdTrips,
+          createdCount: createdTrips.length,
+          skippedCount: candidateDepartures.length - createdTrips.length,
+        },
+        `Scheduled ${createdTrips.length} recurring trip(s).`,
+        201
+      );
+    }
 
     const trip = await prisma.trip.create({
       data: {

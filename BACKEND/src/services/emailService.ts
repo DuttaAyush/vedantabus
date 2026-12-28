@@ -33,8 +33,12 @@ export function getEmailVendorConfig() {
     emailJsApiUrl: (process.env.EMAILJS_API_URL || 'https://api.emailjs.com/api/v1.0/email/send').trim(),
     emailJsServiceId: process.env.EMAILJS_SERVICE_ID || '',
     emailJsBookingServiceId: process.env.EMAILJS_BOOKING_SERVICE_ID || process.env.EMAILJS_SERVICE_ID || 'service_dei9fi5',
-    emailJsOtpTemplateId: process.env.EMAILJS_TEMPLATE_ID || '',
-    emailJsBookingTemplateId: process.env.EMAILJS_BOOKING_TEMPLATE_ID || 'order_confirmation',
+    emailJsOtpTemplateId: process.env.EMAILJS_TEMPLATE_ID_OTP || process.env.EMAILJS_TEMPLATE_ID || '',
+    emailJsBookingTemplateId:
+      process.env.EMAILJS_TEMPLATE_ID_ORDER ||
+      process.env.EMAILJS_TEMPLATE_ID_Order ||
+      process.env.EMAILJS_BOOKING_TEMPLATE_ID ||
+      'order_confirmation',
     emailJsPublicKey: process.env.EMAILJS_PUBLIC_KEY || '',
     emailJsPrivateKey: process.env.EMAILJS_PRIVATE_KEY || '',
     companyMail: process.env.EMAILJS_COMPANY_MAIL || 'support@vedantabus.co.in',
@@ -125,7 +129,7 @@ export async function sendEmail(message: EmailMessageRequest): Promise<EmailSend
   const templateId = message.templateIdOverride || cfg.emailJsOtpTemplateId;
   if (!serviceId || !templateId || !cfg.emailJsPublicKey) {
     console.warn(
-      '[EmailJS] Env not configured for email (missing EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, or EMAILJS_PUBLIC_KEY).'
+      '[EmailJS] Env not configured for email (missing EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID_OTP/ORDER, or EMAILJS_PUBLIC_KEY).'
     );
     return { success: false, provider: 'fallback' };
   }
