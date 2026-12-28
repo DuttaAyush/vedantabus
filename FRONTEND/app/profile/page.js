@@ -121,7 +121,7 @@ const formatTripTransactionTime = (trip) => {
     minute: '2-digit',
     hour12: true,
   });
-  const isFailed = isFailedTransaction(trip);
+  const isFailed = isFailedTrip(trip);
   const label = isFailed ? 'Failed at' : trip?.paidAt ? 'Paid at' : 'Booked at';
   return { label, formatted, isFailed };
 };
