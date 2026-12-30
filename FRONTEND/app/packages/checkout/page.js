@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch, generateIdempotencyKey } from '@/lib/api';
+import { apiFetch, generateIdempotencyKey, toUserFriendlyError } from '@/lib/api';
 import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
@@ -169,9 +169,9 @@ function PackageCheckoutContent() {
         }
         setLivePkg(fetched);
       })
-      .catch((err) => {
+      .catch(() => {
         setLivePkg(null);
-        setPkgError(err?.message || 'Unable to load tour package.');
+        setPkgError('Unable to load tour package right now. Please try again.');
       })
       .finally(() => {
         setPkgLoading(false);
@@ -379,7 +379,13 @@ function PackageCheckoutContent() {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-          setBookingError(data.message || 'Failed to book package. Please verify your details and try again.');
+          setBookingError(
+            toUserFriendlyError(
+              res.status,
+              data.message,
+              'Something went wrong while creating your booking. Please try again.'
+            )
+          );
           isSubmittingRef.current = false;
           setIsProcessing(false);
           return;
@@ -406,7 +412,13 @@ function PackageCheckoutContent() {
           pendingBookingIdRef.current = null;
         }
         paymentIdempotencyKeyRef.current = generateIdempotencyKey();
-        setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
+        setBookingError(
+          toUserFriendlyError(
+            paymentRes.status,
+            paymentData.message,
+            'Something went wrong while starting the payment. Please try again.'
+          )
+        );
         isSubmittingRef.current = false;
         setIsProcessing(false);
         return;
@@ -416,7 +428,7 @@ function PackageCheckoutContent() {
     } catch (err) {
       console.error('Failed to post package booking to API:', err);
       paymentIdempotencyKeyRef.current = generateIdempotencyKey();
-      setBookingError(err?.message || 'Network error while booking package. Please check connection and try again.');
+      setBookingError('Something went wrong while booking your package. Please check your connection and try again.');
       isSubmittingRef.current = false;
       setIsProcessing(false);
       return;

@@ -38,6 +38,9 @@ function extractAccessToken(req: Request): string | null {
   if (authHeader?.startsWith('Bearer ')) {
     return authHeader.split(' ')[1];
   }
+  if (req.originalUrl?.startsWith('/api/admin') && req.cookies?.yatra_admin_access) {
+    return req.cookies.yatra_admin_access as string;
+  }
   if (req.cookies?.yatra_access || req.cookies?.vedbus_access) {
     return (req.cookies.yatra_access || req.cookies.vedbus_access) as string;
   }

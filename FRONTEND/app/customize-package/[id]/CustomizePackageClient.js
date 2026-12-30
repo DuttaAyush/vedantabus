@@ -71,9 +71,9 @@ export default function CustomizePackageClient({ params }) {
         setPkg(normalized);
         setActiveAddons(normalized.addons);
       })
-      .catch((err) => {
+      .catch(() => {
         setPkg(null);
-        setLoadError(err?.message || 'Unable to load tour package.');
+        setLoadError('Unable to load tour package right now. Please try again.');
       })
       .finally(() => {
         setLoading(false);

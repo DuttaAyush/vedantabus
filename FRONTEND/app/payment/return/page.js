@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, toUserFriendlyError } from '@/lib/api';
 import FareBreakdownTable from '@/components/site/FareBreakdownTable';
 
 function getStatusPresentation(payment, fallbackError) {
@@ -24,7 +24,6 @@ function getStatusPresentation(payment, fallbackError) {
       icon: '!',
       heading: 'Booking not confirmed — Refund pending review',
       detail:
-        payment?.providerErrorMessage ||
         'Your payment was received after the reservation expired or changed, so no booking was confirmed. Our admin team has been notified for manual refund processing.',
       ctaHref: '/profile',
       ctaLabel: 'Check my bookings',
@@ -88,7 +87,6 @@ function getStatusPresentation(payment, fallbackError) {
     icon: '!',
     heading: status === 'FAILED' ? 'Payment failed' : 'Payment was not completed',
     detail:
-      payment?.providerErrorMessage ||
       fallbackError ||
       'No booking was confirmed. You can return to checkout and try again.',
     ctaHref: '/profile',
@@ -216,7 +214,12 @@ function PaymentReturnContent() {
         }
 
         if (!response.ok || !data.success) {
-          setState({ loading: false, payment: null, error: data.message || 'Unable to verify payment status.', verificationTimedOut: true });
+          setState({
+            loading: false,
+            payment: null,
+            error: toUserFriendlyError(response.status, data.message, 'Unable to verify payment status right now.'),
+            verificationTimedOut: true,
+          });
           return;
         }
 

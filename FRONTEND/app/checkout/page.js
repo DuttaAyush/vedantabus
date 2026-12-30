@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch, generateIdempotencyKey } from '@/lib/api';
+import { apiFetch, generateIdempotencyKey, toUserFriendlyError } from '@/lib/api';
 import { launchHdfcCheckout } from '@/lib/hdfcCheckout';
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser } from '@/lib/auth';
@@ -390,7 +390,13 @@ export default function CheckoutPage() {
         const data = await response.json();
         
         if (!response.ok || !data.success) {
-          setBookingError(data.message || 'Booking could not be confirmed. One or more selected seats may be locked or unavailable.');
+          setBookingError(
+            toUserFriendlyError(
+              response.status,
+              data.message,
+              'Booking could not be confirmed. One or more selected seats may be locked or unavailable.'
+            )
+          );
           isSubmittingRef.current = false;
           setIsProcessing(false);
           return;
@@ -418,7 +424,13 @@ export default function CheckoutPage() {
           pendingBookingIdRef.current = null;
         }
         paymentIdempotencyKeyRef.current = generateIdempotencyKey();
-        setBookingError(paymentData.message || 'Unable to start HDFC payment. Please try again.');
+        setBookingError(
+          toUserFriendlyError(
+            paymentResponse.status,
+            paymentData.message,
+            'Something went wrong while starting the payment. Please try again.'
+          )
+        );
         isSubmittingRef.current = false;
         setIsProcessing(false);
         return;
@@ -428,7 +440,7 @@ export default function CheckoutPage() {
     } catch (err) {
       console.error("Failed to call backend:", err);
       paymentIdempotencyKeyRef.current = generateIdempotencyKey();
-      setBookingError(err?.message || 'Network error while confirming booking. Please check connection and try again.');
+      setBookingError('Something went wrong while confirming your booking. Please check your connection and try again.');
       isSubmittingRef.current = false;
       setIsProcessing(false);
       return;

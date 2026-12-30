@@ -242,7 +242,7 @@ export default function CustomerProfilePage() {
       status: (isPackage ? pb?.status : b?.status) || statusMeta.label,
       paymentStatus: statusMeta.label,
       rawPaymentStatus: payment.status || '',
-      paymentErrorMessage: payment.providerErrorMessage || '',
+      paymentErrorMessage: '',
       isReceipt: true,
       operator: isPackage ? 'VedantaBus Tours' : trip?.bus?.busStyle === 'sleeper' ? 'Luxury Gold Express' : 'Express Fleet',
       busType: trip?.bus?.type || 'Volvo 9600 AC Sleeper',
@@ -349,9 +349,19 @@ export default function CustomerProfilePage() {
       setUserProfile(localUser);
     }
 
+    const getIstDateKey = (value) => {
+      if (!value) return null;
+      const d = new Date(value);
+      if (isNaN(d.getTime())) return null;
+      return d.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    };
+
     const isPastTrip = (t) => {
       if (t.status === 'Pending' || t.displayStatus === 'Payment Pending') return false;
       if (t.status === 'Completed') return true;
+      const todayKey = getIstDateKey(new Date());
+      const depKey = getIstDateKey(t.rawDepDate);
+      if (depKey && todayKey && depKey < todayKey) return true;
       if (t.isPackage && t.rawDepDate) {
         const d = new Date(t.rawDepDate);
         if (!isNaN(d.getTime()) && d.getTime() + 24 * 60 * 60 * 1000 < Date.now()) return true;
@@ -362,11 +372,16 @@ export default function CustomerProfilePage() {
         const d = new Date(cutoffDate);
         if (!isNaN(d.getTime()) && d.getTime() < Date.now()) return true;
       }
-      if (t.date && typeof t.date === 'string') {
-        const cleaned = t.date.replace(/^(Today|Tomorrow),\s*/i, '').trim();
+      const dateStr = t.date || t.depDate;
+      if (dateStr && typeof dateStr === 'string') {
+        const cleaned = dateStr.replace(/^(Today|Tomorrow),\s*/i, '').trim();
         const withYear = /\d{4}/.test(cleaned) ? cleaned : `${cleaned} ${new Date().getFullYear()}`;
         const d = new Date(withYear);
-        if (!isNaN(d.getTime()) && d.getFullYear() > 2020 && d.getTime() < Date.now()) return true;
+        if (!isNaN(d.getTime()) && d.getFullYear() > 2020) {
+          const parsedKey = getIstDateKey(d);
+          if (parsedKey && todayKey && parsedKey < todayKey) return true;
+          if (d.getTime() < Date.now()) return true;
+        }
       }
       return false;
     };
@@ -454,12 +469,12 @@ export default function CustomerProfilePage() {
           from: b.trip?.route?.originCity || 'Nagpur',
           fromStation: `${b.trip?.route?.originCity || 'Nagpur'} Terminal`,
           depTime: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '20:30',
-          depDate: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
+          depDate: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
           rawDepDate: b.trip?.departureDatetime || null,
           to: b.trip?.route?.destinationCity || 'Pune',
           toStation: `${b.trip?.route?.destinationCity || 'Pune'} Terminal`,
           arrTime: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '07:00',
-          arrDate: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
+          arrDate: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
           rawArrDate: b.trip?.arrivalDatetime || null,
           seats: b.seatNumbers || ['L1'],
           passengerCount: b.seatNumbers?.length || 1,
@@ -762,6 +777,8 @@ export default function CustomerProfilePage() {
     setTimeout(() => setShareToast(''), 3000);
   };
 
+  const successfulUpcomingCount = upcomingTrips.filter(isSuccessfulTrip).length;
+
   const filteredUpcomingTrips = upcomingTrips.filter((trip) => {
     const matchesStatus =
       upcomingFilter === 'successful'
@@ -934,7 +951,7 @@ export default function CustomerProfilePage() {
                   UPCOMING TRIPS
                 </span>
                 <span className="text-xs sm:text-sm font-black text-slate-900 block leading-tight">
-                  {upcomingTrips.length} {upcomingTrips.length === 1 ? 'Booking' : 'Bookings'}
+                  {successfulUpcomingCount} {successfulUpcomingCount === 1 ? 'Booking' : 'Bookings'}
                 </span>
               </div>
               <span className="material-symbols-outlined text-red-500 text-sm group-hover:translate-x-0.5 transition-transform ml-0.5">
@@ -971,7 +988,7 @@ export default function CustomerProfilePage() {
         <div className="w-full max-w-[1600px] mx-auto px-4 sm:px-10 lg:px-14 xl:px-16 relative z-20 pb-2">
           <div className="bg-white/95 backdrop-blur-xl rounded-2xl sm:rounded-full p-1.5 border border-slate-200/80 shadow-lg flex items-center justify-start sm:justify-between overflow-x-auto no-scrollbar touch-pan-x overscroll-x-contain gap-1 sm:gap-2">
             {[
-              { label: `Upcoming Trips (${upcomingTrips.length})`, key: 'upcoming', icon: 'confirmation_number' },
+              { label: `Upcoming Trips (${successfulUpcomingCount})`, key: 'upcoming', icon: 'confirmation_number' },
               { label: `Past Journeys (${pastTrips.length})`, key: 'past', icon: 'history' },
               { label: `Wallet & Payments`, key: 'wallet', icon: 'account_balance_wallet' },
               { label: `Saved Passengers (${savedPassengers.length})`, key: 'passengers', icon: 'group' },
@@ -1394,12 +1411,21 @@ export default function CustomerProfilePage() {
                         </p>
                         {(() => {
                           const txn = formatTripTransactionTime(trip);
-                          if (!txn) return null;
                           return (
-                            <p className={`text-[11px] font-semibold pt-0.5 flex items-center gap-1 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
-                              <span className="material-symbols-outlined text-[13px]">schedule</span>
-                              <span>{txn.label} {txn.formatted}</span>
-                            </p>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5">
+                              {txn && (
+                                <p className={`text-[11px] font-semibold flex items-center gap-1 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
+                                  <span className="material-symbols-outlined text-[13px]">schedule</span>
+                                  <span>{txn.label} {txn.formatted}</span>
+                                </p>
+                              )}
+                              {trip.depDate && (
+                                <p className="text-[11px] font-semibold text-slate-700 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[13px] text-brand-scarlet">event</span>
+                                  <span>Boarding: {trip.depDate}{trip.depTime ? ` at ${trip.depTime}` : ''}</span>
+                                </p>
+                              )}
+                            </div>
                           );
                         })()}
                       </div>
@@ -1484,8 +1510,9 @@ export default function CustomerProfilePage() {
                           <div className="text-xs text-slate-500 truncate max-w-[200px]" title={trip.fromStation}>
                             {trip.fromStation}
                           </div>
-                          <div className="text-xs font-semibold text-brand-scarlet">
-                            {trip.depDate}
+                          <div className="text-xs font-bold text-brand-scarlet flex items-center gap-1 pt-0.5">
+                            <span className="material-symbols-outlined text-[13px]">calendar_today</span>
+                            <span>Travel Date: {trip.depDate || trip.date || trip.departureDate || 'Scheduled'}</span>
                           </div>
                         </div>
                       </div>
@@ -1851,6 +1878,10 @@ export default function CustomerProfilePage() {
                         ) : (
                           <>
                             <div>
+                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Travel Date</span>
+                              <span className="font-semibold text-slate-800">{trip.depDate || trip.date || trip.departureDate || 'Scheduled'}</span>
+                            </div>
+                            <div>
                               <span className="text-[10px] uppercase font-bold text-slate-400 block">Timing</span>
                               <span className="font-semibold text-slate-800">{trip.depTime} → {trip.arrTime}</span>
                             </div>
@@ -1859,10 +1890,6 @@ export default function CustomerProfilePage() {
                               <span className="font-semibold text-slate-800">
                                 {Array.isArray(trip.seats) ? trip.seats.join(', ') : (trip.seats || 'L1')}
                               </span>
-                            </div>
-                            <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Coach</span>
-                              <span className="font-semibold text-slate-800 truncate block">{trip.busType || 'AC Sleeper'}</span>
                             </div>
                             <div>
                               <span className="text-[10px] uppercase font-bold text-slate-400 block">Bus Plate</span>
@@ -2060,6 +2087,17 @@ export default function CustomerProfilePage() {
                         minute: '2-digit',
                       })
                     : '—';
+                  const scheduledDateRaw = isPackage
+                    ? payment.packageBooking?.travelDate
+                    : payment.busBooking?.trip?.departureDatetime;
+                  const formattedScheduledDate = scheduledDateRaw
+                    ? new Date(scheduledDateRaw).toLocaleString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        ...(isPackage ? {} : { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }),
+                      })
+                    : null;
 
                   return (
                     <div
@@ -2100,11 +2138,27 @@ export default function CustomerProfilePage() {
                           {payment.paymentMethod && (
                             <span>Method: <strong className="text-slate-700">{payment.paymentMethod}</strong></span>
                           )}
+                          {formattedScheduledDate && (
+                            <span>
+                              {isPackage ? 'Travel Date' : 'Boarding'}:{' '}
+                              <strong className="text-slate-700">{formattedScheduledDate}</strong>
+                            </span>
+                          )}
                           <span>{formattedTime}</span>
                         </div>
 
-                        {payment.providerErrorMessage && payment.status !== 'SUCCESS' && (
-                          <p className="text-xs text-red-600 font-medium">{payment.providerErrorMessage}</p>
+                        {payment.status && !['SUCCESS', 'PENDING', 'CREATED'].includes(String(payment.status).toUpperCase()) && (
+                          <p className="text-xs text-red-600 font-medium">
+                            {payment.status === 'CANCELLED'
+                              ? 'Payment was cancelled before completion.'
+                              : payment.status === 'EXPIRED'
+                              ? 'Payment session expired.'
+                              : payment.status === 'REFUND_PENDING'
+                              ? 'Refund is being processed.'
+                              : payment.status === 'REFUNDED'
+                              ? 'Amount has been refunded.'
+                              : 'Payment could not be completed.'}
+                          </p>
                         )}
                       </div>
 

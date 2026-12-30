@@ -249,11 +249,12 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
               <div className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-800">
                 <div>From: <strong>{from}</strong> ({fromStation})</div>
                 <div>To: <strong>{to}</strong> ({toStation})</div>
+                <div>Travel Date: <strong>{depDate}</strong></div>
+                <div>Duration: <strong>{duration}</strong></div>
                 <div>Departure: <strong>{depDate} at {depTime}</strong></div>
                 <div>Arrival: <strong>{arrDate} at {arrTime}</strong></div>
                 <div>Coach: <strong>{busType}</strong></div>
                 <div>Bus Plate: <strong>{busPlate}</strong></div>
-                <div>Duration: <strong>{duration}</strong></div>
                 <div>Total Fare: <strong>₹{Number(totalFare).toLocaleString('en-IN')}</strong></div>
               </div>
             )}

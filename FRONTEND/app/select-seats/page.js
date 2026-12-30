@@ -166,8 +166,8 @@ function CinemaSeatBookingContent() {
           setSeatStatuses(data.data.seatStatuses);
         }
       })
-      .catch((err) => {
-        setSeatError(err?.message || 'Failed to load seat pricing from backend.');
+      .catch(() => {
+        setSeatError('Unable to load seat availability right now. Please try again.');
       })
       .finally(() => {
         setSeatLoading(false);

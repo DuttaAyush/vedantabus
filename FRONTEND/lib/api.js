@@ -16,6 +16,33 @@ function resolveApiBaseUrl() {
 export const API_BASE_URL = resolveApiBaseUrl();
 
 /**
+ * Maps raw API/network/gateway errors to safe, user-friendly messages so
+ * internal backend or token details are never leaked to customers.
+ */
+export function toUserFriendlyError(
+  status,
+  rawMessage,
+  fallbackMessage = 'Something went wrong. Please try again.'
+) {
+  const msg = String(rawMessage || '').trim();
+  if (status === 401 || status === 403 || /token|authorization|jwt|unauthorized/i.test(msg)) {
+    return 'Your session has expired. Please sign in again to continue.';
+  }
+  if (status >= 500) {
+    return fallbackMessage;
+  }
+  if (
+    !msg ||
+    /prisma|sql|database|hdfc request failed|not configured|gateway|socket|econn|timeout|fetch failed|stack|syntax|undefined/i.test(
+      msg
+    )
+  ) {
+    return fallbackMessage;
+  }
+  return msg;
+}
+
+/**
  * Generates a UUID v4 safely across both HTTPS secure contexts and HTTP LAN mobile browsers.
  */
 export function generateIdempotencyKey() {
@@ -33,34 +60,124 @@ export function generateIdempotencyKey() {
   return `idem_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
+let refreshPromise = null;
+
+function isCustomerJwt(token) {
+  if (!token || typeof token !== 'string') return false;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    return payload?.role === 'USER';
+  } catch {
+    return false;
+  }
+}
+
+async function refreshAccessToken() {
+  if (typeof window === 'undefined') return null;
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE_URL}/api/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json().catch(() => null);
+        const newToken = data?.data?.accessToken || data?.accessToken || null;
+        if (newToken && isCustomerJwt(newToken)) {
+          localStorage.setItem('auth_token', newToken);
+          localStorage.removeItem('token');
+          return newToken;
+        }
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('token');
+        return null;
+      })
+      .catch(() => null)
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+}
+
+function clearStaleClientSession() {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('auth_user');
+  localStorage.removeItem('auth_token');
+  localStorage.removeItem('token');
+  window.dispatchEvent(new Event('auth-change'));
+  window.dispatchEvent(new CustomEvent('open-auth-modal', { detail: { mode: 'login' } }));
+}
+
 /**
  * apiFetch — authenticated fetch for the customer frontend.
  *
  * Auth strategy (in priority order):
  * 1. httpOnly cookie sent automatically by the browser (credentials: 'include')
  * 2. Fallback: Bearer token from localStorage (for dev/compat)
+ * 3. On 401/403 token expiration, transparently refreshes via /api/auth/refresh and retries once.
  */
 export async function apiFetch(endpoint, options = {}) {
   const url = endpoint.startsWith('http') ? endpoint : `${API_BASE_URL}${endpoint}`;
+  const isAuthEndpoint =
+    endpoint.startsWith('/api/auth/login') ||
+    endpoint.startsWith('/api/auth/register') ||
+    endpoint.startsWith('/api/auth/refresh') ||
+    endpoint.startsWith('/api/auth/logout');
 
-  // Try reading token from localStorage as fallback (dev mode or if cookie is not set)
-  const token =
-    (typeof window !== 'undefined' &&
-      (localStorage.getItem('auth_token') || localStorage.getItem('token'))) ||
-    null;
-
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+  const buildHeaders = (overrideToken) => {
+    let token =
+      overrideToken ||
+      (typeof window !== 'undefined' &&
+        (localStorage.getItem('auth_token') || localStorage.getItem('token'))) ||
+      null;
+    if (token && !isCustomerJwt(token)) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('auth_token');
+        localStorage.removeItem('token');
+      }
+      token = null;
+    }
+    return {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    };
   };
 
   try {
-    return await fetch(url, {
+    const res = await fetch(url, {
       ...options,
-      headers,
+      headers: buildHeaders(),
       credentials: 'include', // sends httpOnly auth cookie automatically
     });
+
+    if ((res.status === 401 || res.status === 403) && !isAuthEndpoint && typeof window !== 'undefined') {
+      const cloned = res.clone();
+      const body = await cloned.json().catch(() => null);
+      const msg = String(body?.message || '');
+      const isTokenError =
+        res.status === 401 ||
+        /invalid or expired access token|authorization header missing/i.test(msg);
+
+      if (isTokenError) {
+        const refreshedToken = await refreshAccessToken();
+        if (refreshedToken) {
+          return await fetch(url, {
+            ...options,
+            headers: buildHeaders(refreshedToken),
+            credentials: 'include',
+          });
+        }
+        clearStaleClientSession();
+      }
+    }
+
+    return res;
   } catch (err) {
     console.warn(`[apiFetch] Network error for ${url}:`, err?.message || err);
     return {

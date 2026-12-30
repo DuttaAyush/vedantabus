@@ -251,6 +251,14 @@ router.post(['/', '/create'], authenticateJWT, async (req: AuthRequest, res: Res
 
     const userId = req.user!.id;
 
+    const customer = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true },
+    });
+    if (!customer) {
+      return sendError(res, 'Customer account not found. Please sign in with your customer account.', 401);
+    }
+
     if (!tripId && !busId) {
       return sendError(res, 'tripId or busId is required.', 400);
     }

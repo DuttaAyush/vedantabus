@@ -76,6 +76,33 @@ describe('Unit: Auth Middleware & Token Helpers (src/middleware/auth.ts)', () =>
       }
     });
 
+    it('authenticates /api/admin routes via yatra_admin_access without leaking to customer routes', () => {
+      const adminToken = generateAccessToken('admin-1', 'ADMIN');
+      const userToken = generateAccessToken('user-1', 'USER');
+
+      const adminReq = {
+        originalUrl: '/api/admin/bookings',
+        headers: {},
+        cookies: { yatra_admin_access: adminToken, yatra_access: userToken },
+      } as unknown as AuthRequest;
+      const adminRes = createMockRes();
+      const adminNext = jest.fn() as NextFunction;
+      authenticateJWT(adminReq, adminRes, adminNext);
+      expect(adminNext).toHaveBeenCalledTimes(1);
+      expect(adminReq.user).toEqual(expect.objectContaining({ id: 'admin-1', role: 'ADMIN' }));
+
+      const customerReq = {
+        originalUrl: '/api/bookings',
+        headers: {},
+        cookies: { yatra_admin_access: adminToken },
+      } as unknown as AuthRequest;
+      const customerRes = createMockRes();
+      const customerNext = jest.fn() as NextFunction;
+      authenticateJWT(customerReq, customerRes, customerNext);
+      expect(customerRes.status).toHaveBeenCalledWith(401);
+      expect(customerNext).not.toHaveBeenCalled();
+    });
+
     it('returns 403 for invalid Bearer token', () => {
       const req = {
         headers: { authorization: 'Bearer malformed.token.value' },

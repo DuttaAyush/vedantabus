@@ -16,6 +16,8 @@ const router = Router();
 const otpStore = new Map<string, { otp: string; expiresAt: number; lastSentAt?: number }>();
 
 const REFRESH_COOKIE = 'yatra_refresh';
+const ADMIN_REFRESH_COOKIE = 'yatra_admin_refresh';
+const ADMIN_ACCESS_COOKIE = 'yatra_admin_access';
 const isProd = process.env.NODE_ENV === 'production';
 const COOKIE_OPTIONS = {
   httpOnly: true,
@@ -158,8 +160,8 @@ router.post('/login', async (req: Request, res: Response) => {
     const accessToken  = generateAccessToken(user.id, user.role);
     const refreshToken = generateRefreshToken(user.id, user.role);
 
-    res.cookie(REFRESH_COOKIE, refreshToken, COOKIE_OPTIONS);
-    res.cookie('yatra_access', accessToken, COOKIE_OPTIONS);
+    res.cookie(ADMIN_REFRESH_COOKIE, refreshToken, COOKIE_OPTIONS);
+    res.cookie(ADMIN_ACCESS_COOKIE, accessToken, COOKIE_OPTIONS);
 
     return sendSuccess(
       res,
@@ -306,8 +308,8 @@ router.post('/admin/verify-otp', async (req: Request, res: Response) => {
     const accessToken = generateAccessToken(adminUser.id, adminUser.role);
     const refreshToken = generateRefreshToken(adminUser.id, adminUser.role);
 
-    res.cookie(REFRESH_COOKIE, refreshToken, COOKIE_OPTIONS);
-    res.cookie('yatra_access', accessToken, COOKIE_OPTIONS);
+    res.cookie(ADMIN_REFRESH_COOKIE, refreshToken, COOKIE_OPTIONS);
+    res.cookie(ADMIN_ACCESS_COOKIE, accessToken, COOKIE_OPTIONS);
 
     return sendSuccess(
       res,
@@ -431,6 +433,8 @@ router.post('/admin/reset-password', async (req: Request, res: Response) => {
 router.post('/logout', (req: Request, res: Response) => {
   res.clearCookie('yatra_access', CLEAR_COOKIE_OPTIONS);
   res.clearCookie('yatra_refresh', CLEAR_COOKIE_OPTIONS);
+  res.clearCookie(ADMIN_ACCESS_COOKIE, CLEAR_COOKIE_OPTIONS);
+  res.clearCookie(ADMIN_REFRESH_COOKIE, CLEAR_COOKIE_OPTIONS);
   res.clearCookie('vedbus_access', CLEAR_COOKIE_OPTIONS);
   res.clearCookie('vedbus_refresh', CLEAR_COOKIE_OPTIONS);
   return sendSuccess(res, null, 'Logged out successfully.');
@@ -445,7 +449,12 @@ router.post('/refresh', (req: Request, res: Response) => {
   }
 
   try {
-    const payload     = verifyRefreshToken(token);
+    const payload = verifyRefreshToken(token);
+    if (payload.role !== 'USER') {
+      res.clearCookie('yatra_access', CLEAR_COOKIE_OPTIONS);
+      res.clearCookie(REFRESH_COOKIE, CLEAR_COOKIE_OPTIONS);
+      return sendError(res, 'Customer session required. Please login again.', 401);
+    }
     const accessToken = generateAccessToken(payload.id, payload.role);
     res.cookie('yatra_access', accessToken, COOKIE_OPTIONS);
     return sendSuccess(res, { accessToken }, 'Token refreshed.');
