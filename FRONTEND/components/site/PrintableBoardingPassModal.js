@@ -1,10 +1,13 @@
 ﻿'use client';
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import FareBreakdownTable from '@/components/site/FareBreakdownTable';
+import { apiFetch } from '@/lib/api';
 
 export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData }) {
   const printRef = useRef(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
 
   if (!isOpen || !ticketData) return null;
 
@@ -89,27 +92,70 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
       ? 'Private AC Sedan'
       : busType || 'AC Luxury Coach';
 
-  const handlePrint = () => {
-    if (typeof window !== 'undefined') {
-      window.print();
+  const fetchPdfBlob = async () => {
+    const targetId = String(id || bookingId || '');
+    const res = await apiFetch(
+      `/api/users/bookings/${encodeURIComponent(targetId)}/pdf?type=${isPackage ? 'package' : 'bus'}`
+    );
+    if (!res.ok) throw new Error('PDF download failed');
+    return res.blob();
+  };
+
+  const triggerBlobDownload = (blob, filename) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const handlePrint = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const blob = await fetchPdfBlob();
+      const shortId = String(bookingId || id || 'booking').slice(-8);
+      triggerBlobDownload(blob, `VedantaBus-${isPackage ? 'Voucher' : 'Ticket'}-${shortId}.pdf`);
+    } catch {
+      if (typeof window !== 'undefined') window.print();
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
-  const handleShare = () => {
-    const text = isPackage
-      ? `VedantaBus Booking #${bookingId}\nPackage: ${packageTitle || to}\nDate: ${depDate}\nDuration: ${duration}\nTravellers: ${travelerCount}\nStatus: ${status}\nAmount: ₹${Number(totalFare).toLocaleString('en-IN')}`
-      : `VedantaBus Ticket #${bookingId}\nRoute: ${from} -> ${to}\nDate: ${depDate} at ${depTime}\nSeats: ${Array.isArray(seats) ? seats.join(', ') : seats}\nStatus: ${status}\nAmount: ₹${Number(totalFare).toLocaleString('en-IN')}`;
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      navigator
-        .share({
-          title: `Booking #${bookingId}`,
-          text,
-          url: typeof window !== 'undefined' ? window.location.origin : '',
-        })
-        .catch(() => {});
-    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      navigator.clipboard.writeText(text);
-      alert('Booking details copied to clipboard!');
+  const handleShare = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const targetId = String(id || bookingId || '');
+      const res = await apiFetch(
+        `/api/users/bookings/${encodeURIComponent(targetId)}/share-token?type=${isPackage ? 'package' : 'bus'}`
+      );
+      const json = res.ok ? await res.json().catch(() => null) : null;
+      const sharePath = json?.data?.sharePath;
+      if (!sharePath) throw new Error('Share link unavailable');
+
+      const shareUrl = `${window.location.origin}${sharePath}`;
+      const shareTitle = isPackage ? `VedantaBus Tour Voucher #${bookingId}` : `VedantaBus Ticket #${bookingId}`;
+      const shareText = isPackage
+        ? `View & download my VedantaBus package voucher (${packageTitle || to}): ${shareUrl}`
+        : `View & download my VedantaBus ticket (${from} → ${to}): ${shareUrl}`;
+
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share({ title: shareTitle, text: shareText, url: shareUrl }).catch(() => {});
+      } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        await navigator.clipboard.writeText(shareUrl);
+        setShareCopied(true);
+        setTimeout(() => setShareCopied(false), 3000);
+      }
+    } catch {
+      // Fallback: download PDF directly if share-token cannot be generated
+      await handlePrint();
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -162,19 +208,21 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
             <button
               type="button"
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-scarlet hover:bg-brand-hover text-white text-xs font-semibold cursor-pointer"
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-brand-scarlet hover:bg-brand-hover text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[16px]">print</span>
-              <span>Print / Save PDF</span>
+              <span className="material-symbols-outlined text-[16px]">download</span>
+              <span>{downloadingPdf ? 'Downloading...' : 'Download PDF'}</span>
             </button>
 
             <button
               type="button"
               onClick={handleShare}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 cursor-pointer"
+              disabled={downloadingPdf}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold border border-slate-300 cursor-pointer disabled:opacity-60"
             >
-              <span className="material-symbols-outlined text-[16px]">share</span>
-              <span>Share</span>
+              <span className="material-symbols-outlined text-[16px]">{shareCopied ? 'check' : 'share'}</span>
+              <span>{shareCopied ? 'Link Copied!' : 'Share'}</span>
             </button>
 
             <button

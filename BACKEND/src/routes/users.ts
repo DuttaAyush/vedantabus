@@ -1,10 +1,12 @@
 import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
-import { authenticateJWT, AuthRequest } from '../middleware/auth';
+import { authenticateJWT, AuthRequest, ACCESS_SECRET } from '../middleware/auth';
 import { sendSuccess, sendError, sendRouteError } from '../utils/response';
 import { expireOverduePendingPayments, reconcilePaymentStatus } from './payments';
 import { resolvePublicImageUrl } from '../utils/imageProcessor';
+import { streamBookingPdfResponse } from '../services/bookingPdf';
 
 const router = Router();
 
@@ -350,6 +352,66 @@ router.delete('/passengers/:id', async (req: AuthRequest, res: Response) => {
   } catch (err) {
     console.error('[users/passengers DELETE]', err);
     return sendError(res, 'Failed to delete passenger.', 500);
+  }
+});
+
+// ── GET /api/users/bookings/:id/pdf ───────────────────────────────
+// Streams a downloadable PDF Boarding Pass / Tour Voucher for the authenticated user's booking
+router.get('/bookings/:id/pdf', async (req: AuthRequest, res: Response) => {
+  try {
+    await streamBookingPdfResponse({
+      id: String(req.params.id),
+      typeHint: String(req.query.type || ''),
+      userId: req.user!.id,
+      res,
+    });
+  } catch (err) {
+    console.error('[users/bookings/:id/pdf]', err);
+    return sendError(res, 'Failed to generate booking PDF.', 500);
+  }
+});
+
+// ── GET /api/users/bookings/:id/share-token ───────────────────────
+// Generates a stateless signed token so a shared link can download this booking's PDF without login
+router.get('/bookings/:id/share-token', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const typeHint = String(req.query.type || '').toLowerCase();
+
+    let resolvedType: 'bus' | 'package' | null = null;
+    if (typeHint !== 'package') {
+      const busBooking = await prisma.busBooking.findFirst({
+        where: { id, userId: req.user!.id },
+        select: { id: true },
+      });
+      if (busBooking) resolvedType = 'bus';
+    }
+    if (!resolvedType) {
+      const pkgBooking = await prisma.packageBooking.findFirst({
+        where: { id, userId: req.user!.id },
+        select: { id: true },
+      });
+      if (pkgBooking) resolvedType = 'package';
+    }
+
+    if (!resolvedType) {
+      return sendError(res, 'Booking not found.', 404);
+    }
+
+    const token = jwt.sign(
+      { bid: id, type: resolvedType, scope: 'ticket_share' },
+      ACCESS_SECRET,
+      { expiresIn: '30d' }
+    );
+
+    return sendSuccess(res, {
+      token,
+      type: resolvedType,
+      sharePath: `/ticket?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token)}`,
+    });
+  } catch (err) {
+    console.error('[users/bookings/:id/share-token]', err);
+    return sendError(res, 'Failed to generate share link.', 500);
   }
 });
 

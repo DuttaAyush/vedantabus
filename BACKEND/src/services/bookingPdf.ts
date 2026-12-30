@@ -1,4 +1,7 @@
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import type { Response } from 'express';
+import { prisma } from '../prisma';
+import { sendError } from '../utils/response';
 
 export interface BookingPassengerItem {
   name?: string;
@@ -195,4 +198,121 @@ export async function generateBookingPdfBuffer(details: BookingConfirmationEmail
 
   const bytes = await pdfDoc.save({ useObjectStreams: true });
   return Buffer.from(bytes);
+}
+
+/**
+ * Fetches a bus or package booking (optionally scoped to userId) and streams its PDF.
+ */
+export async function streamBookingPdfResponse(opts: {
+  id: string;
+  typeHint?: string;
+  userId: string | null;
+  res: Response;
+}): Promise<void> {
+  const { id, typeHint = '', userId, res } = opts;
+  const normalizedHint = String(typeHint || '').toLowerCase();
+
+  if (normalizedHint !== 'package') {
+    const busBooking = await prisma.busBooking.findFirst({
+      where: userId ? { id, userId } : { id },
+      include: {
+        user: { select: { name: true, email: true } },
+        trip: { include: { route: true, bus: true } },
+        payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+
+    if (busBooking) {
+      const pay = busBooking.payments?.[0];
+      const route = busBooking.trip?.route;
+      const depDt = busBooking.trip?.departureDatetime;
+      const arrDt = busBooking.trip?.arrivalDatetime;
+      const travelDateLabel = (depDt || busBooking.bookingDate).toLocaleDateString('en-IN', {
+        day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+      });
+      const departureLabel = depDt
+        ? depDt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+        : undefined;
+      const arrivalLabel = arrDt
+        ? arrDt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' })
+        : undefined;
+      const seats = Array.isArray(busBooking.seatNumbers) ? busBooking.seatNumbers : [];
+
+      const pdfBuffer = await generateBookingPdfBuffer({
+        toEmail: busBooking.user?.email || '',
+        customerName: busBooking.user?.name || 'Passenger',
+        bookingType: 'BUS',
+        bookingId: busBooking.id,
+        status: busBooking.status,
+        title: route ? `${route.originCity} -> ${route.destinationCity}` : 'Intercity Bus Ticket',
+        subtitle: busBooking.trip?.bus?.type || 'Luxury AC Coach',
+        travelDateLabel,
+        departureLabel,
+        arrivalLabel,
+        coachOrTransportLabel: busBooking.trip?.bus?.type || 'Luxury AC Coach',
+        busPlate: busBooking.trip?.bus?.plateNumber || undefined,
+        seatsOrCountLabel: seats.join(', ') || 'Assigned',
+        passengers: Array.isArray(busBooking.passengerDetails) ? (busBooking.passengerDetails as any[]) : [],
+        fareBreakdown: (busBooking.fareBreakdown as any) || null,
+        totalAmount: Number(busBooking.totalAmount || 0),
+        currency: pay?.currency || 'INR',
+        merchantOrderId: pay?.merchantOrderId || busBooking.id,
+        providerTransactionId: pay?.providerTransactionId || null,
+        paymentMethod: pay?.paymentMethod || null,
+        paidAt: pay?.paidAt || null,
+      });
+
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="VedantaBus-Ticket-${busBooking.id.slice(-8)}.pdf"`);
+      res.send(pdfBuffer);
+      return;
+    }
+  }
+
+  const pkgBooking = await prisma.packageBooking.findFirst({
+    where: userId ? { id, userId } : { id },
+    include: {
+      user: { select: { name: true, email: true } },
+      package: true,
+      payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+    },
+  });
+
+  if (!pkgBooking) {
+    sendError(res, 'Booking not found.', 404);
+    return;
+  }
+
+  const pay = pkgBooking.payments?.[0];
+  const fb: any = pkgBooking.fareBreakdown || {};
+  const travelDateLabel = pkgBooking.travelDate.toLocaleDateString('en-IN', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata',
+  });
+
+  const pdfBuffer = await generateBookingPdfBuffer({
+    toEmail: pkgBooking.user?.email || '',
+    customerName: pkgBooking.user?.name || 'Traveller',
+    bookingType: 'PACKAGE',
+    bookingId: pkgBooking.id,
+    status: pkgBooking.status,
+    title: pkgBooking.package?.title || 'Holiday Tour Package',
+    subtitle: pkgBooking.package?.category || 'Curated Tour',
+    travelDateLabel,
+    durationLabel: pkgBooking.package?.durationDays ? `${pkgBooking.package.durationDays} Days` : undefined,
+    accommodationLabel: fb.hotelTier === '5star' ? '5-Star Luxury Resort' : fb.hotelTier === '4star' ? '4-Star Deluxe Resort' : '3-Star Standard Hotel',
+    coachOrTransportLabel: fb.transportMode === 'private-suv' ? 'Private SUV' : fb.transportMode === 'private-sedan' ? 'Private Sedan' : 'BharatBenz AC Coach',
+    seatsOrCountLabel: `${pkgBooking.travelersCount || 1} Guest(s)`,
+    passengers: Array.isArray(pkgBooking.passengerDetails) ? (pkgBooking.passengerDetails as any[]) : [],
+    fareBreakdown: fb || null,
+    totalAmount: Number(pkgBooking.totalAmount || 0),
+    currency: pay?.currency || 'INR',
+    merchantOrderId: pay?.merchantOrderId || pkgBooking.id,
+    providerTransactionId: pay?.providerTransactionId || null,
+    paymentMethod: pay?.paymentMethod || null,
+    paidAt: pay?.paidAt || null,
+  });
+
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="VedantaBus-Voucher-${pkgBooking.id.slice(-8)}.pdf"`);
+  res.send(pdfBuffer);
 }

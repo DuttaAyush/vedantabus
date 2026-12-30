@@ -1,7 +1,9 @@
 ﻿import { Router, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
+import jwt from 'jsonwebtoken';
 import { prisma } from '../prisma';
-import { authenticateJWT, AuthRequest } from '../middleware/auth';
+import { authenticateJWT, AuthRequest, ACCESS_SECRET } from '../middleware/auth';
+import { streamBookingPdfResponse } from '../services/bookingPdf';
 import { sendSuccess, sendError } from '../utils/response';
 import { tryHoldSeats, releaseSeats, forceReleaseSeats, getHeldSeats, verifySeatLocks, SEAT_HOLD_DURATION_SECONDS } from '../utils/seatLock';
 import { getIstDayBounds, getIstHoursMinutes, setIstTime, parseFlexibleDate } from '../utils/istDate';
@@ -10,6 +12,39 @@ import { evaluateOfferDiscount } from '../utils/offerPricing';
 import { closeOpenPaymentsForCancelledBooking, createCancellationRefundRequestTicket } from '../utils/refundNotification';
 
 const router = Router();
+
+// ── GET /api/bookings/shared/:id/pdf ──────────────────────────────
+// Public endpoint: verifies a signed ticket_share JWT and streams the booking PDF without login
+router.get('/shared/:id/pdf', async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const token = String(req.query.token || '');
+    if (!token) {
+      return sendError(res, 'Share token is required.', 401);
+    }
+
+    let decoded: any;
+    try {
+      decoded = jwt.verify(token, ACCESS_SECRET);
+    } catch {
+      return sendError(res, 'Invalid or expired share link.', 403);
+    }
+
+    if (decoded?.scope !== 'ticket_share' || decoded?.bid !== id) {
+      return sendError(res, 'Invalid share token for this booking.', 403);
+    }
+
+    await streamBookingPdfResponse({
+      id,
+      typeHint: String(decoded.type || ''),
+      userId: null,
+      res,
+    });
+  } catch (err) {
+    console.error('[bookings/shared/:id/pdf]', err);
+    return sendError(res, 'Failed to download shared booking PDF.', 500);
+  }
+});
 
 // ── GET /api/bookings/seats ───────────────────────────────────────
 // Returns booked + temporarily held seat IDs for a trip
