@@ -142,6 +142,20 @@ function PackageCheckoutContent() {
             localStorage.setItem(passengersKey, JSON.stringify(selfPassenger));
           }
         }
+
+        // Sync saved passengers from DB if available
+        apiFetch('/api/users/passengers')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((json) => {
+            const dbList = Array.isArray(json?.data) ? json.data : null;
+            if (dbList && dbList.length > 0) {
+              setSavedPassengersList(dbList);
+              try {
+                localStorage.setItem(passengersKey, JSON.stringify(dbList));
+              } catch {}
+            }
+          })
+          .catch(() => {});
       } catch (err) {
         console.error('Failed to load pending package from localStorage:', err);
       }
@@ -662,7 +676,7 @@ function PackageCheckoutContent() {
                   Customized Add-ons &amp; Travel Preferences
                 </h3>
                 <Link
-                  href={`/customize-package/${pkg.id || packageId}`}
+                  href={`/customize-package?id=${encodeURIComponent(pkg.id || packageId)}`}
                   className="text-xs font-bold text-brand-scarlet hover:underline flex items-center gap-1"
                 >
                   <span>Edit Customization</span>

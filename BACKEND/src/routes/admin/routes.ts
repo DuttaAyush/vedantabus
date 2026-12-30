@@ -21,7 +21,7 @@ router.get('/', async (_req: Request, res: Response) => {
 // ── POST /api/admin/routes ────────────────────────────────────────
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { originCity, destinationCity, waypoints, distanceKm } = req.body;
+    const { originCity, destinationCity, waypoints, distanceKm, fareRange, description } = req.body;
 
     if (!originCity || !destinationCity || !distanceKm) {
       return sendError(res, 'originCity, destinationCity, and distanceKm are required.', 400);
@@ -39,6 +39,8 @@ router.post('/', async (req: Request, res: Response) => {
         destinationCity: destinationCity.trim(),
         waypoints:       Array.isArray(waypoints) ? waypoints : [],
         distanceKm:      Number(distanceKm),
+        ...(typeof fareRange === 'string' && fareRange.trim() ? { fareRange: fareRange.trim() } : {}),
+        ...(typeof description === 'string' && description.trim() ? { description: description.trim() } : {}),
       },
     });
 
@@ -77,7 +79,7 @@ router.get('/:id', async (req: Request, res: Response) => {
 router.patch('/:id', async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
-    const { originCity, destinationCity, waypoints, distanceKm } = req.body;
+    const { originCity, destinationCity, waypoints, distanceKm, fareRange, description } = req.body;
 
     const route = await prisma.route.findUnique({ where: { id } });
     if (!route) return sendError(res, 'Route not found.', 404);
@@ -89,6 +91,8 @@ router.patch('/:id', async (req: Request, res: Response) => {
         ...(destinationCity && { destinationCity: destinationCity.trim() }),
         ...(waypoints       && { waypoints: Array.isArray(waypoints) ? waypoints : [] }),
         ...(distanceKm      && { distanceKm: Number(distanceKm) }),
+        ...(fareRange !== undefined && { fareRange: typeof fareRange === 'string' && fareRange.trim() ? fareRange.trim() : null }),
+        ...(description !== undefined && { description: typeof description === 'string' && description.trim() ? description.trim() : null }),
       },
     });
 

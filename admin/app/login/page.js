@@ -12,9 +12,12 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [step, setStep] = useState("credentials"); // "credentials" | "otp" | "forgot-email" | "forgot-reset"
   const [otpSentMessage, setOtpSentMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -426,7 +429,7 @@ export default function LoginPage() {
                     lock
                   </span>
                   <input
-                    type="password"
+                    type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
@@ -434,7 +437,7 @@ export default function LoginPage() {
                     style={{
                       width: "100%",
                       paddingLeft: 38,
-                      paddingRight: 12,
+                      paddingRight: 38,
                       paddingTop: 10,
                       paddingBottom: 10,
                       border: "1px solid #CBD5E1",
@@ -448,6 +451,28 @@ export default function LoginPage() {
                     onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
                     onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    style={{
+                      position: "absolute",
+                      right: 10,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      background: "none",
+                      border: "none",
+                      padding: 2,
+                      cursor: "pointer",
+                      color: "#64748B",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                      {showPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
                 </div>
               </div>
             </>
@@ -671,7 +696,7 @@ export default function LoginPage() {
                     lock
                   </span>
                   <input
-                    type="password"
+                    type={showNewPassword ? "text" : "password"}
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="At least 8 characters"
@@ -679,7 +704,7 @@ export default function LoginPage() {
                     style={{
                       width: "100%",
                       paddingLeft: 38,
-                      paddingRight: 12,
+                      paddingRight: 38,
                       paddingTop: 10,
                       paddingBottom: 10,
                       border: "1px solid #CBD5E1",
@@ -693,6 +718,28 @@ export default function LoginPage() {
                     onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
                     onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    aria-label={showNewPassword ? "Hide new password" : "Show new password"}
+                    style={{
+                      position: "absolute",
+                      right: 10,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      background: "none",
+                      border: "none",
+                      padding: 2,
+                      cursor: "pointer",
+                      color: "#64748B",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                      {showNewPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
                 </div>
               </div>
 
@@ -724,7 +771,7 @@ export default function LoginPage() {
                     lock_reset
                   </span>
                   <input
-                    type="password"
+                    type={showConfirmPassword ? "text" : "password"}
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"
@@ -732,7 +779,7 @@ export default function LoginPage() {
                     style={{
                       width: "100%",
                       paddingLeft: 38,
-                      paddingRight: 12,
+                      paddingRight: 38,
                       paddingTop: 10,
                       paddingBottom: 10,
                       border: "1px solid #CBD5E1",
@@ -746,6 +793,28 @@ export default function LoginPage() {
                     onFocus={(e) => (e.target.style.borderColor = "#B91C1C")}
                     onBlur={(e) => (e.target.style.borderColor = "#CBD5E1")}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                    style={{
+                      position: "absolute",
+                      right: 10,
+                      top: "50%",
+                      transform: "translateY(-50%)",
+                      background: "none",
+                      border: "none",
+                      padding: 2,
+                      cursor: "pointer",
+                      color: "#64748B",
+                      display: "flex",
+                      alignItems: "center",
+                    }}
+                  >
+                    <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                      {showConfirmPassword ? "visibility_off" : "visibility"}
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>

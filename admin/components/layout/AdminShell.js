@@ -8,6 +8,7 @@ import Topbar from "./Topbar";
 export default function AdminShell({ children, noScroll = false }) {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
   const [authorized, setAuthorized] = useState(false);
   const [checking, setChecking] = useState(true);
 
@@ -22,6 +23,14 @@ export default function AdminShell({ children, noScroll = false }) {
       }
     }
   }, [router]);
+
+  const handleToggleSidebar = () => {
+    if (typeof window !== "undefined" && window.innerWidth <= 1024) {
+      setSidebarOpen((v) => !v);
+    } else {
+      setDesktopCollapsed((v) => !v);
+    }
+  };
 
   if (checking || !authorized) {
     return (
@@ -39,11 +48,11 @@ export default function AdminShell({ children, noScroll = false }) {
 
   return (
     <div style={{ display: "flex", height: "100vh", maxHeight: "100vh", overflow: "hidden" }}>
-      <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      {!desktopCollapsed && <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />}
       <div
         className="admin-main-content"
         style={{
-          marginLeft: 220,
+          marginLeft: desktopCollapsed ? 0 : 220,
           flex: 1,
           display: "flex",
           flexDirection: "column",
@@ -51,10 +60,10 @@ export default function AdminShell({ children, noScroll = false }) {
           maxHeight: "100vh",
           overflow: "hidden",
           transition: "margin-left 250ms ease-in-out",
-          width: "calc(100% - 220px)",
+          width: desktopCollapsed ? "100%" : "calc(100% - 220px)",
         }}
       >
-        <Topbar onToggleSidebar={() => setSidebarOpen(!sidebarOpen)} />
+        <Topbar onToggleSidebar={handleToggleSidebar} />
         <main
           className="admin-main-wrapper"
           style={{

@@ -21,6 +21,7 @@ import adminRoutes    from './routes/admin/index';
 import paymentRoutes, { processHdfcWebhook } from './routes/payments';
 import { attachOptionalUser } from './middleware/auth';
 import { prisma }     from './prisma';
+import { isDbPoolExhaustedError } from './utils/response';
 
 export const app = express();
 
@@ -194,6 +195,16 @@ app.use((_req: Request, res: Response) => {
 // ── Global error handler ──────────────────────────────────────────
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+  if (isDbPoolExhaustedError(err)) {
+    console.error(`[error][DB_POOL_EXHAUSTED] ${err.message}`);
+    res.set('Retry-After', '5');
+    res.status(503).json({
+      success: false,
+      code: 'DB_POOL_EXHAUSTED',
+      message: 'Database connections are temporarily busy. Please retry in a few seconds.',
+    });
+    return;
+  }
   const statusCode: number = err.statusCode || err.status || 500;
   console.error(`[error] ${err.message}`);
   const safeMessage =

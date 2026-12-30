@@ -1,6 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
-import { sendSuccess, sendError } from '../../utils/response';
+import { sendSuccess, sendError, sendRouteError } from '../../utils/response';
 
 const router = Router();
 
@@ -167,7 +167,7 @@ router.get('/', async (req: Request, res: Response) => {
     });
   } catch (err) {
     console.error('[admin/trips GET]', err);
-    return sendError(res, 'Failed to fetch trips.', 500);
+    return sendRouteError(res, err, 'Failed to fetch trips.', 500);
   }
 });
 
@@ -342,7 +342,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     return sendSuccess(res, trip);
   } catch (err) {
     console.error('[admin/trips/:id GET]', err);
-    return sendError(res, 'Failed to fetch trip.', 500);
+    return sendRouteError(res, err, 'Failed to fetch trip.', 500);
   }
 });
 

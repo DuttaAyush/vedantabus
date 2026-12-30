@@ -29,7 +29,7 @@ export default function BusBookingsPage() {
     }
   }, []);
   const [bookings, setBookings] = useState([]);
-  const [activeTab, setActiveTab] = useState("All");
+  const [activeTab, setActiveTab] = useState("Confirmed");
   const [search, setSearch] = useState("");
   const [routeFilter, setRouteFilter] = useState("All Routes");
   const [currentPage, setCurrentPage] = useState(1);

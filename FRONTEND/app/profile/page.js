@@ -4,7 +4,15 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, API_BASE_URL } from '@/lib/api';
+
+const resolvePackageImageUrl = (raw) => {
+  if (!raw || typeof raw !== 'string') return '/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_9.jpg';
+  if (raw.startsWith('/uploads/')) {
+    return `${API_BASE_URL.replace(/\/+$/, '')}${raw}`;
+  }
+  return raw;
+};
 import AuthGuard from '@/components/auth/AuthGuard';
 import { getStoredUser, getUserAvatar } from '@/lib/auth';
 import PrintableBoardingPassModal from '@/components/site/PrintableBoardingPassModal';
@@ -442,6 +450,20 @@ export default function CustomerProfilePage() {
       } catch {}
     }
 
+    // Fetch user saved passengers from DB (syncing with localStorage cache)
+    apiFetch('/api/users/passengers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const dbList = Array.isArray(data?.data) ? data.data : null;
+        if (dbList && dbList.length > 0) {
+          setSavedPassengers(dbList);
+          try {
+            localStorage.setItem(passengersKey, JSON.stringify(dbList));
+          } catch {}
+        }
+      })
+      .catch(() => {});
+
     // Fetch user profile from DB
     apiFetch('/api/users/profile')
       .then(res => res.ok ? res.json() : null)
@@ -468,13 +490,17 @@ export default function CustomerProfilePage() {
           busPlate: b.trip?.bus?.plateNumber || 'MH-12-QZ-8812',
           from: b.trip?.route?.originCity || 'Nagpur',
           fromStation: `${b.trip?.route?.originCity || 'Nagpur'} Terminal`,
-          depTime: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '20:30',
-          depDate: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
-          rawDepDate: b.trip?.departureDatetime || null,
+          depTime: b.trip?.departureDatetime ? new Date(b.trip.departureDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '08:30 PM',
+          depDate: (b.trip?.departureDatetime || b.bookingDate || b.payments?.[0]?.paidAt || b.payments?.[0]?.createdAt)
+            ? new Date(b.trip?.departureDatetime || b.bookingDate || b.payments?.[0]?.paidAt || b.payments?.[0]?.createdAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+            : 'Past Trip',
+          rawDepDate: b.trip?.departureDatetime || b.bookingDate || null,
           to: b.trip?.route?.destinationCity || 'Pune',
           toStation: `${b.trip?.route?.destinationCity || 'Pune'} Terminal`,
-          arrTime: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }) : '07:00',
-          arrDate: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : 'Scheduled',
+          arrTime: b.trip?.arrivalDatetime ? new Date(b.trip.arrivalDatetime).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '07:00 AM',
+          arrDate: (b.trip?.arrivalDatetime || b.trip?.departureDatetime || b.bookingDate)
+            ? new Date(b.trip?.arrivalDatetime || b.trip?.departureDatetime || b.bookingDate).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+            : 'Past Trip',
           rawArrDate: b.trip?.arrivalDatetime || null,
           seats: b.seatNumbers || ['L1'],
           passengerCount: b.seatNumbers?.length || 1,
@@ -510,7 +536,7 @@ export default function CustomerProfilePage() {
             subtitle: pb.package?.category || 'Holiday',
             category: pb.package?.category || 'Spiritual',
             duration: `${pb.package?.durationDays || 5} Days`,
-            image: pb.package?.itinerary?.image || '/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_9.jpg',
+            image: resolvePackageImageUrl(pb.package?.itinerary?.image),
             itinerary: pb.package?.itinerary || null,
             route: pb.package?.itinerary?.route || '',
             date: new Date(pb.travelDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -704,9 +730,10 @@ export default function CustomerProfilePage() {
     }
   };
 
-  const handleDeleteSelectedPassenger = () => {
+  const handleDeleteSelectedPassenger = async () => {
     if (selectedPassengerIds.length === 0) return;
-    const updated = savedPassengers.filter((p) => !selectedPassengerIds.includes(p.id));
+    const toDelete = [...selectedPassengerIds];
+    const updated = savedPassengers.filter((p) => !toDelete.includes(p.id));
     setSavedPassengers(updated);
     setSelectedPassengerIds([]);
     const localUser = getStoredUser();
@@ -716,9 +743,14 @@ export default function CustomerProfilePage() {
         localStorage.setItem(passengersKey, JSON.stringify(updated));
       } catch {}
     }
+    await Promise.all(
+      toDelete
+        .filter((pid) => typeof pid === 'string' && pid.includes('-'))
+        .map((pid) => apiFetch(`/api/users/passengers/${encodeURIComponent(pid)}`, { method: 'DELETE' }).catch(() => {}))
+    );
   };
 
-  const handleDeletePassenger = (id) => {
+  const handleDeletePassenger = async (id) => {
     const updated = savedPassengers.filter((p) => p.id !== id);
     setSavedPassengers(updated);
     setSelectedPassengerIds(selectedPassengerIds.filter((pId) => pId !== id));
@@ -729,38 +761,60 @@ export default function CustomerProfilePage() {
         localStorage.setItem(passengersKey, JSON.stringify(updated));
       } catch {}
     }
+    if (typeof id === 'string' && id.includes('-')) {
+      apiFetch(`/api/users/passengers/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    }
   };
 
-  const handleSavePassenger = (e) => {
+  const handleSavePassenger = async (e) => {
     e.preventDefault();
     if (!passengerFormData.name.trim() || !passengerFormData.age) return;
 
+    const payload = {
+      name: passengerFormData.name.trim(),
+      age: parseInt(passengerFormData.age, 10),
+      gender: passengerFormData.gender,
+      relation: passengerFormData.relation.trim() || 'Traveler',
+    };
+
     let updated = [];
     if (editingPassenger) {
+      const isDbId = typeof editingPassenger.id === 'string' && editingPassenger.id.includes('-');
+      let savedRecord = null;
+      try {
+        const res = await apiFetch(
+          isDbId ? `/api/users/passengers/${encodeURIComponent(editingPassenger.id)}` : '/api/users/passengers',
+          { method: isDbId ? 'PUT' : 'POST', body: JSON.stringify(payload) }
+        );
+        if (res.ok) {
+          const json = await res.json();
+          savedRecord = json?.data || null;
+        }
+      } catch {}
+
       updated = savedPassengers.map((p) =>
         p.id === editingPassenger.id
-          ? {
-              ...p,
-              name: passengerFormData.name.trim(),
-              age: parseInt(passengerFormData.age, 10),
-              gender: passengerFormData.gender,
-              relation: passengerFormData.relation.trim(),
-            }
+          ? (savedRecord || { ...p, ...payload })
           : p
       );
       setSavedPassengers(updated);
     } else {
-      const newId = Date.now();
-      const newPassenger = {
-        id: newId,
-        name: passengerFormData.name.trim(),
-        age: parseInt(passengerFormData.age, 10),
-        gender: passengerFormData.gender,
-        relation: passengerFormData.relation.trim() || 'Traveler',
-      };
+      let savedRecord = null;
+      try {
+        const res = await apiFetch('/api/users/passengers', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          savedRecord = json?.data || null;
+        }
+      } catch {}
+
+      const newPassenger = savedRecord || { id: Date.now(), ...payload };
       updated = [...savedPassengers, newPassenger];
       setSavedPassengers(updated);
-      setSelectedPassengerIds([...selectedPassengerIds, newId]);
+      setSelectedPassengerIds([...selectedPassengerIds, newPassenger.id]);
     }
     const localUser = getStoredUser();
     const passengersKey = localUser?.id ? `saved_passengers_${localUser.id}` : (localUser?.phone ? `saved_passengers_${localUser.phone}` : 'saved_passengers');
@@ -1016,14 +1070,10 @@ export default function CustomerProfilePage() {
         {/* TAB 1: UPCOMING TRIPS WITH ASSIGNED BUS PLATE & LIVE GPS TRACKING */}
         {activeTab === 'upcoming' && (
           <div className="space-y-6">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h2 className="text-xl font-serif font-bold text-slate-900">All Upcoming Bookings</h2>
-                <span className="text-xs text-slate-500 font-medium">Assigned Bus Plates Locked</span>
-              </div>
+            <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <h2 className="text-xl font-serif font-bold text-slate-900 shrink-0">All Upcoming Bookings</h2>
 
-              {/* Sub-filters for Upcoming Trips transactions + booking type dropdown */}
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                 <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
                   {[
                     {
@@ -1061,23 +1111,18 @@ export default function CustomerProfilePage() {
                     </button>
                   ))}
                 </div>
-
-                <div className="relative shrink-0 self-start sm:self-auto">
-                  <select
-                    aria-label="Filter upcoming bookings by type"
-                    value={upcomingTypeFilter}
-                    onChange={(e) => setUpcomingTypeFilter(e.target.value)}
-                    className="appearance-none bg-white border border-slate-200 hover:border-slate-400 focus:border-brand-scarlet rounded-full pl-3.5 pr-8 py-1.5 text-xs font-bold text-slate-700 outline-none shadow-xs cursor-pointer transition-colors"
-                  >
-                    <option value="all">All</option>
-                    <option value="package">Package</option>
-                    <option value="bus">Bus</option>
-                  </select>
-                  <span className="material-symbols-outlined text-[16px] text-slate-500 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
-                    expand_more
-                  </span>
-                </div>
               </div>
+
+              <select
+                aria-label="Filter upcoming bookings by type"
+                value={upcomingTypeFilter}
+                onChange={(e) => setUpcomingTypeFilter(e.target.value)}
+                className="bg-white border border-slate-200 hover:border-slate-400 focus:border-brand-scarlet rounded-full pl-3.5 pr-8 py-1.5 text-xs font-bold text-slate-700 outline-none shadow-xs cursor-pointer transition-colors shrink-0 self-start lg:self-auto"
+              >
+                <option value="all">All</option>
+                <option value="package">Package</option>
+                <option value="bus">Bus</option>
+              </select>
             </div>
 
             {upcomingTrips.length === 0 ? (
@@ -1153,210 +1198,221 @@ export default function CustomerProfilePage() {
               {filteredUpcomingTrips.map((trip) => {
                 if (trip.isPackage) {
                   const isSpiritual = trip.category?.toLowerCase().includes('spiritual') || trip.category?.toLowerCase().includes('pilgrimage');
+                  const badge = getStatusBadgeMeta(trip);
+                  const toneCls =
+                    badge.tone === 'emerald'
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      : badge.tone === 'amber'
+                      ? 'text-amber-700 bg-amber-50 border-amber-200'
+                      : badge.tone === 'purple'
+                      ? 'text-purple-700 bg-purple-50 border-purple-200'
+                      : 'text-red-700 bg-red-50 border-red-200';
+                  const txn = formatTripTransactionTime(trip);
+                  const guestsCount = trip.travelerCount || (trip.travelers && trip.travelers.length) || 1;
+                  const hotelText = trip.hotelTier === '5star' ? '5★ Luxury Resort' : trip.hotelTier === '4star' ? '4★ Deluxe Resort' : '3★ Standard Hotel';
+                  const vehicleText = trip.transportMode === 'private-suv' ? 'Private Innova Crysta SUV' : trip.transportMode === 'private-sedan' ? 'Private AC Sedan' : 'BharatBenz AC Pushback Coach';
+
                   return (
                     <div
                       key={trip.id}
                       className="bg-white rounded-3xl border border-slate-200/90 shadow-[0_2px_12px_rgba(0,0,0,0.04)] overflow-hidden transition-all hover:shadow-md"
                     >
-                      <div className="p-5 sm:px-7 sm:py-6 space-y-4">
-                        {/* TOP HEADER BAND */}
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-                          <div>
-                            <div className="flex items-center gap-2 mb-1">
-                              <span className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${
-                                isSpiritual
-                                  ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                  : 'bg-teal-100 text-teal-800 border-teal-300'
-                              }`}>
-                                {isSpiritual ? '🛕 DEVSTHAN PILGRIMAGE CIRCUIT' : '🏖️ CURATED HOLIDAY PACKAGE'}
-                              </span>
-                              <span className="text-xs font-mono font-bold text-slate-500">#{trip.bookingId || trip.id}</span>
+                      <div className="p-5 sm:p-6 flex flex-col sm:flex-row sm:items-stretch gap-5">
+                        {/* LEFT IMAGE WITH DURATION OVERLAY */}
+                        <div className="relative w-full sm:w-48 h-48 sm:h-auto sm:min-h-[196px] rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
+                          {trip.image ? (
+                            <img
+                              src={resolvePackageImageUrl(trip.image)}
+                              alt={trip.title}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <div className="w-full h-full flex items-center justify-center text-slate-400">
+                              <span className="material-symbols-outlined text-[40px]">luggage</span>
                             </div>
-                            <h3 className="text-lg font-serif font-bold text-slate-900">{trip.title}</h3>
-                            <p className="text-xs text-slate-500 font-semibold">{trip.subtitle || trip.category}</p>
-                            {(() => {
-                              const txn = formatTripTransactionTime(trip);
-                              if (!txn) return null;
-                              return (
-                                <p className={`text-[11px] font-semibold mt-1 flex items-center gap-1 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
-                                  <span className="material-symbols-outlined text-[13px]">schedule</span>
-                                  <span>{txn.label} {txn.formatted}</span>
-                                </p>
-                              );
-                            })()}
-                          </div>
-
-                          {/* CATEGORY DURATION PILL */}
-                          <div className="p-3 rounded-2xl bg-slate-900 text-white flex items-center gap-3 shadow-md shrink-0">
-                            <span className="material-symbols-outlined text-[24px] text-amber-400">
+                          )}
+                          <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-slate-900/80 backdrop-blur-sm text-white text-xs font-bold flex items-center gap-1.5 shadow-sm">
+                            <span className="material-symbols-outlined text-[14px] text-amber-300">
                               {isSpiritual ? 'temple_hindu' : 'luggage'}
                             </span>
-                            <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-widest">
-                                TOUR DURATION
-                              </span>
-                              <span className="text-sm font-extrabold text-amber-300">
-                                {trip.duration}
-                              </span>
-                            </div>
+                            <span>{trip.duration}</span>
                           </div>
                         </div>
 
-                        {/* PACKAGE DETAILS & CUSTOMIZATION SNAPSHOT */}
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center py-2">
-                          {/* Package Thumbnail & Dates */}
-                          <div className="md:col-span-4 flex items-center gap-3">
-                            {trip.image && (
-                              <img
-                                src={trip.image}
-                                alt={trip.title}
-                                className="w-20 h-20 rounded-2xl object-cover shadow-sm border border-slate-200 shrink-0"
-                              />
-                            )}
-                            <div className="space-y-1">
-                              <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">Departure Date</span>
-                              <div className="text-sm font-bold text-slate-900">{trip.date || trip.departureDate || 'Scheduled in 7 Days'}</div>
-                              {(() => {
-                                const badge = getStatusBadgeMeta(trip);
-                                const toneCls =
-                                  badge.tone === 'emerald'
-                                    ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                                    : badge.tone === 'amber'
-                                    ? 'text-amber-700 bg-amber-50 border-amber-200'
-                                    : badge.tone === 'purple'
-                                    ? 'text-purple-700 bg-purple-50 border-purple-200'
-                                    : 'text-red-700 bg-red-50 border-red-200';
-                                return (
-                                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-md border ${toneCls}`}>
-                                    <span className="material-symbols-outlined text-[13px]">{badge.icon}</span>
-                                    {badge.pkgLabel}
-                                  </span>
-                                );
-                              })()}
-                            </div>
-                          </div>
-
-                          {/* Custom Inclusions / Upgrades */}
-                          <div className="md:col-span-5 space-y-1.5 text-xs text-slate-600">
-                            <div className="flex items-center gap-1.5">
-                              <span className="material-symbols-outlined text-[16px] text-brand-scarlet">hotel</span>
-                              <span>Stay: <strong>{trip.hotelTier === '5star' ? '5★ Luxury Resort' : trip.hotelTier === '4star' ? '4★ Deluxe Resort' : '3★ Standard Hotel'}</strong></span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="material-symbols-outlined text-[16px] text-brand-scarlet">directions_bus</span>
-                              <span>Vehicle: <strong>{trip.transportMode === 'private-suv' ? 'Private Innova Crysta SUV' : trip.transportMode === 'private-sedan' ? 'Private AC Sedan' : 'BharatBenz AC Pushback Coach'}</strong></span>
-                            </div>
-                            {trip.selectedAddons && trip.selectedAddons.length > 0 && (
-                              <div className="flex items-center gap-1.5">
-                                <span className="material-symbols-outlined text-[16px] text-amber-600">tune</span>
-                                <span>Add-ons: <strong>{trip.selectedAddons.map(a => a.label).join(', ')}</strong></span>
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Price & Travelers */}
-                          <div className="md:col-span-3 text-left md:text-right space-y-1">
-                            <span className="text-[10px] font-extrabold uppercase text-slate-400 tracking-wider">
-                              {trip.travelerCount || (trip.travelers && trip.travelers.length) || 1} Traveler(s)
-                            </span>
-                            <div className="text-xl font-black text-slate-900">
-                              ₹{(trip.totalAmount || trip.paidAmount || 0).toLocaleString('en-IN')}
-                            </div>
-                            {(() => {
-                              const badge = getStatusBadgeMeta(trip);
-                              const toneCls =
-                                badge.tone === 'emerald'
-                                  ? 'text-emerald-600 bg-emerald-50 border-emerald-200'
-                                  : badge.tone === 'amber'
-                                  ? 'text-amber-700 bg-amber-50 border-amber-200'
-                                  : badge.tone === 'purple'
-                                  ? 'text-purple-700 bg-purple-50 border-purple-200'
-                                  : 'text-red-700 bg-red-50 border-red-200';
-                              return (
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${toneCls}`}>
-                                  {badge.paidLabel}
+                        {/* RIGHT CONTENT */}
+                        <div className="flex-1 min-w-0 flex flex-col justify-between gap-4">
+                          {/* TOP HEADER */}
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
+                                  isSpiritual
+                                    ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                    : 'bg-teal-50 text-teal-800 border-teal-200'
+                                }`}>
+                                  {isSpiritual ? '🛕 DEVSTHAN PILGRIMAGE CIRCUIT' : '🏖️ CURATED HOLIDAY PACKAGE'}
                                 </span>
-                              );
-                            })()}
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">
+                                  {trip.category || trip.subtitle || 'Holiday'}
+                                </span>
+                                <span className="text-xs font-mono font-bold text-slate-500">#{trip.bookingId || trip.id}</span>
+                              </div>
+                              <h3 className="text-xl font-serif font-bold text-slate-900 truncate">{trip.title}</h3>
+                              {txn && (
+                                <p className={`text-xs font-medium mt-1 flex items-center gap-1.5 ${txn.isFailed ? 'text-red-600' : 'text-slate-500'}`}>
+                                  <span className="material-symbols-outlined text-[14px]">schedule</span>
+                                  <span>{txn.label} {txn.formatted}</span>
+                                </p>
+                              )}
+                            </div>
+
+                            <span className={`inline-flex items-center gap-1 text-xs font-bold px-3 py-1 rounded-full border shrink-0 ${toneCls}`}>
+                              <span className="material-symbols-outlined text-[14px]">{badge.icon}</span>
+                              <span>{badge.pkgLabel}</span>
+                            </span>
+                          </div>
+
+                          {/* MIDDLE SOFT STRIP: 4 DETAILS + PRICE */}
+                          <div className="rounded-2xl bg-slate-50/90 border border-slate-100 px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-2.5 flex-1">
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[13px]">calendar_today</span>
+                                  DEPARTURE
+                                </span>
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 block">
+                                  {trip.date || trip.departureDate || 'Scheduled'}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[13px]">group</span>
+                                  TRAVELLERS
+                                </span>
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 block">
+                                  {guestsCount} Guest{guestsCount > 1 ? 's' : ''}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[13px] text-rose-500">hotel</span>
+                                  STAY
+                                </span>
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 block truncate">
+                                  {hotelText}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-[13px] text-rose-500">directions_bus</span>
+                                  VEHICLE
+                                </span>
+                                <span className="text-xs sm:text-sm font-bold text-slate-900 mt-0.5 block truncate">
+                                  {vehicleText}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="xl:border-l xl:border-slate-200/80 xl:pl-6 text-left xl:text-right shrink-0">
+                              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block">
+                                {badge.tone === 'emerald' ? `TOTAL PAID (${guestsCount} GUEST${guestsCount > 1 ? 'S' : ''})` : `TOTAL (${guestsCount} GUEST${guestsCount > 1 ? 'S' : ''})`}
+                              </span>
+                              <div className="text-2xl font-black text-slate-900 leading-tight mt-0.5">
+                                ₹{(trip.totalAmount || trip.paidAmount || 0).toLocaleString('en-IN')}
+                              </div>
+                              <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full border mt-1 ${toneCls}`}>
+                                <span className="w-1.5 h-1.5 rounded-full bg-current" />
+                                {badge.paidLabel}
+                              </span>
+                            </div>
                           </div>
                         </div>
                       </div>
 
-                      {/* BOTTOM ROW: INCLUSION + ACTION BUTTONS (MATCHES BUS TICKET STYLING) */}
-                      <div className="bg-slate-50/70 border-t border-slate-100 px-5 sm:px-7 py-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-xs text-slate-600">
-                          <span className="material-symbols-outlined text-[16px] text-emerald-600">verified_user</span>
-                          <span>Instant Confirmation • All-Inclusive Guide &amp; Permits</span>
-                        </div>
+                      {/* BOTTOM FOOTER BAR */}
+                      <div className="bg-slate-50/60 border-t border-slate-100 px-5 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                        {badge.tone === 'red' || badge.tone === 'purple' ? (
+                          <div className="flex items-center gap-2 text-xs text-red-700 font-medium">
+                            <span className="material-symbols-outlined text-[16px] text-red-600">warning</span>
+                            <span>{badge.label} • Retry payment or book again to confirm your trip</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+                            <span className="material-symbols-outlined text-[16px] text-emerald-600">verified_user</span>
+                            <span>Instant Confirmation</span>
+                          </div>
+                        )}
 
-                        <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
-                          {(() => {
-                            const badge = getStatusBadgeMeta(trip);
-                            if (badge.tone === 'red' || badge.tone === 'purple') {
-                              return (
-                                <>
-                                  <span className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-red-100 text-red-700 font-bold text-[11px] sm:text-xs border border-red-200 flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
-                                    <span className="material-symbols-outlined text-[15px] shrink-0">{badge.icon}</span>
-                                    <span className="truncate">{badge.label === 'Cancelled' ? 'Package Cancelled' : badge.label}</span>
-                                  </span>
-                                  <Link
-                                    href="/packages"
-                                    className="justify-center px-2.5 sm:px-4 py-2 rounded-full bg-brand-scarlet hover:bg-brand-hover text-white font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm whitespace-nowrap"
-                                  >
-                                    <span className="material-symbols-outlined text-[15px] shrink-0">refresh</span>
-                                    <span>Book Again</span>
-                                  </Link>
-                                </>
-                              );
-                            }
-                            return (
-                              <>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          {badge.tone === 'red' || badge.tone === 'purple' ? (
+                            <>
+                              <Link
+                                href="/contact"
+                                className="px-3 py-2 rounded-xl text-red-700 hover:bg-red-50 font-bold text-xs transition-colors whitespace-nowrap"
+                              >
+                                Contact Support
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => openBoardingPassModal(trip)}
+                                className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer whitespace-nowrap"
+                              >
+                                <span className="material-symbols-outlined text-[15px] text-slate-600">info</span>
+                                <span>View Details</span>
+                              </button>
+                              <Link
+                                href={trip.pkgId ? `/customize-package?id=${trip.pkgId}` : '/packages'}
+                                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs whitespace-nowrap"
+                              >
+                                <span>Retry Payment</span>
+                                <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                              </Link>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openCancelModal(trip)}
+                                className="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                Cancel Package
+                              </button>
+                              {(trip.displayStatus || trip.status) === 'Confirmed' && (
                                 <button
                                   type="button"
-                                  onClick={() => openCancelModal(trip)}
-                                  className="justify-center px-2.5 sm:px-4 py-2 rounded-full border border-red-300 text-red-600 bg-white hover:bg-red-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
+                                  onClick={() => {
+                                    const shareText = `🎉 Confirmed Package #${trip.bookingId || trip.id}\nPackage: ${trip.title}\nDuration: ${trip.duration}\nHotel: ${trip.hotelTier === '5star' ? '5★ Luxury' : trip.hotelTier === '4star' ? '4★ Deluxe' : '3★ Standard'}\nAmount: ₹${(trip.totalAmount || trip.paidAmount || 0).toLocaleString('en-IN')}`;
+                                    if (typeof navigator !== 'undefined' && navigator.share) {
+                                      navigator.share({
+                                        title: `Confirmed Package #${trip.bookingId || trip.id}`,
+                                        text: shareText,
+                                        url: typeof window !== 'undefined' ? window.location.origin + '/packages' : '',
+                                      }).catch(() => {});
+                                    } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                                      navigator.clipboard.writeText(shareText);
+                                      setShareToast('Tour package details copied to clipboard!');
+                                      setTimeout(() => setShareToast(''), 3000);
+                                    } else {
+                                      setShareToast('Tour package details copied to clipboard!');
+                                      setTimeout(() => setShareToast(''), 3000);
+                                    }
+                                  }}
+                                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer whitespace-nowrap"
+                                  title="Share Tour Package"
                                 >
-                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-red-500 shrink-0">cancel</span>
-                                  <span>Cancel Package</span>
+                                  <span className="material-symbols-outlined text-[15px] text-slate-600">share</span>
+                                  <span>Share</span>
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openBoardingPassModal(trip)}
-                                  className="justify-center px-2.5 sm:px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-[11px] sm:text-xs flex items-center gap-1 sm:gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                                >
-                                  <span className="material-symbols-outlined text-[15px] sm:text-[16px] text-brand-scarlet shrink-0">visibility</span>
-                                  <span>View Booking</span>
-                                </button>
-                              </>
-                            );
-                          })()}
-
-                          {(trip.displayStatus || trip.status) === 'Confirmed' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const shareText = `🎉 Confirmed Package #${trip.bookingId || trip.id}\nPackage: ${trip.title}\nDuration: ${trip.duration}\nHotel: ${trip.hotelTier === '5star' ? '5★ Luxury' : trip.hotelTier === '4star' ? '4★ Deluxe' : '3★ Standard'}\nAmount: ₹${(trip.totalAmount || trip.paidAmount || 0).toLocaleString('en-IN')}`;
-                              if (typeof navigator !== 'undefined' && navigator.share) {
-                                navigator.share({
-                                  title: `Confirmed Package #${trip.bookingId || trip.id}`,
-                                  text: shareText,
-                                  url: typeof window !== 'undefined' ? window.location.origin + '/packages' : '',
-                                }).catch(() => {});
-                              } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
-                                navigator.clipboard.writeText(shareText);
-                                setShareToast('Tour package details copied to clipboard!');
-                                setTimeout(() => setShareToast(''), 3000);
-                              } else {
-                                setShareToast('Tour package details copied to clipboard!');
-                                setTimeout(() => setShareToast(''), 3000);
-                              }
-                            }}
-                            className="px-4 py-2 rounded-full border border-slate-200 text-slate-700 bg-white hover:bg-slate-50 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm cursor-pointer active:scale-95 whitespace-nowrap"
-                            title="Share Tour Package"
-                          >
-                            <span className="material-symbols-outlined text-[16px] text-slate-600">share</span>
-                            <span>Share</span>
-                          </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openBoardingPassModal(trip)}
+                                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer whitespace-nowrap"
+                              >
+                                <span>View Booking</span>
+                                <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -1679,7 +1735,6 @@ export default function CustomerProfilePage() {
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <h2 className="text-xl font-serif font-bold text-slate-900">Past Journeys &amp; Booking History</h2>
-                <span className="text-xs text-slate-500 font-medium">Click any card to view ticket or details</span>
               </div>
 
               {pastTrips.length > 0 && (
@@ -1722,21 +1777,16 @@ export default function CustomerProfilePage() {
                     ))}
                   </div>
 
-                  <div className="relative shrink-0 self-start sm:self-auto">
-                    <select
-                      aria-label="Filter past journeys by type"
-                      value={pastTypeFilter}
-                      onChange={(e) => setPastTypeFilter(e.target.value)}
-                      className="appearance-none bg-white border border-slate-200 hover:border-slate-400 focus:border-brand-scarlet rounded-full pl-3.5 pr-8 py-1.5 text-xs font-bold text-slate-700 outline-none shadow-xs cursor-pointer transition-colors"
-                    >
-                      <option value="all">All</option>
-                      <option value="package">Package</option>
-                      <option value="bus">Bus</option>
-                    </select>
-                    <span className="material-symbols-outlined text-[16px] text-slate-500 pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">
-                      expand_more
-                    </span>
-                  </div>
+                  <select
+                    aria-label="Filter past journeys by type"
+                    value={pastTypeFilter}
+                    onChange={(e) => setPastTypeFilter(e.target.value)}
+                    className="bg-white border border-slate-200 hover:border-slate-400 focus:border-brand-scarlet rounded-full pl-3.5 pr-8 py-1.5 text-xs font-bold text-slate-700 outline-none shadow-xs cursor-pointer transition-colors shrink-0 self-start sm:self-auto"
+                  >
+                    <option value="all">All</option>
+                    <option value="package">Package</option>
+                    <option value="bus">Bus</option>
+                  </select>
                 </div>
               )}
             </div>
@@ -1802,6 +1852,29 @@ export default function CustomerProfilePage() {
                       ? '4★ Deluxe'
                       : '3★ Standard';
 
+                  const format12h = (t, fallback) => {
+                    if (!t) return fallback;
+                    if (/[ap]m/i.test(t)) return t;
+                    const m = String(t).match(/^(\d{1,2}):(\d{2})/);
+                    if (!m) return t;
+                    let hr = parseInt(m[1], 10);
+                    const min = m[2];
+                    const ampm = hr >= 12 ? 'PM' : 'AM';
+                    hr = hr % 12 || 12;
+                    return `${String(hr).padStart(2, '0')}:${min} ${ampm}`;
+                  };
+
+                  const resolvedTravelDate =
+                    trip.depDate && trip.depDate !== 'Scheduled'
+                      ? trip.depDate
+                      : trip.date && trip.date !== 'Scheduled'
+                      ? trip.date
+                      : trip.departureDate && trip.departureDate !== 'Scheduled'
+                      ? trip.departureDate
+                      : trip.rawDepDate || trip.bookingDate || trip.bookedAt
+                      ? new Date(trip.rawDepDate || trip.bookingDate || trip.bookedAt).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+                      : 'Past Date';
+
                   return (
                     <div
                       key={trip.id}
@@ -1814,11 +1887,11 @@ export default function CustomerProfilePage() {
                           openBoardingPassModal(trip);
                         }
                       }}
-                      className="bg-white rounded-2xl p-5 border border-slate-200/90 shadow-xs hover:shadow-md hover:border-slate-300 transition-all cursor-pointer grid grid-cols-1 lg:grid-cols-12 gap-4 items-center"
+                      className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-xs hover:shadow-md hover:border-slate-300 transition-all cursor-pointer grid grid-cols-1 lg:grid-cols-12 items-center gap-4"
                     >
-                      {/* LEFT: CATEGORY, ID, STATUS & TITLE */}
-                      <div className="lg:col-span-5 space-y-1.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
+                      {/* LEFT: Badges + Route/Title */}
+                      <div className="lg:col-span-3 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                               trip.isPackage
@@ -1832,84 +1905,81 @@ export default function CustomerProfilePage() {
                           >
                             {trip.isPackage ? `${pkgCategory} Package` : 'Bus Ticket'}
                           </span>
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${toneCls}`}>
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${toneCls}`}>
                             <span className="material-symbols-outlined text-[13px]">{badge.icon}</span>
                             <span>{displayLabel}</span>
                           </span>
                           <span className="text-xs font-mono font-bold text-slate-500">#{trip.bookingId || trip.id}</span>
                         </div>
-                        <h3 className="text-base font-serif font-bold text-slate-900 truncate">
-                          {trip.isPackage ? trip.title || 'Tour Package' : `${trip.from} ➔ ${trip.to}`}
+                        <h3 className="text-base sm:text-lg font-serif font-bold text-slate-900 truncate">
+                          {trip.isPackage ? trip.title || 'Tour Package' : `${trip.from} → ${trip.to}`}
                         </h3>
-                        <p className="text-xs text-slate-500 truncate">
+                        <p className="text-xs text-slate-500 truncate mt-0.5">
                           {trip.isPackage
-                            ? `${trip.subtitle || pkgCategory} • ${trip.date || 'Past Date'}`
-                            : `${trip.operator || 'Vedanta Express Fleet'} • ${trip.depDate || 'Past Date'}`}
+                            ? `${trip.subtitle || pkgCategory} • ${resolvedTravelDate}`
+                            : `${trip.busType || trip.operator || 'Vedanta Express Fleet'} • ${resolvedTravelDate}`}
                         </p>
                       </div>
 
-                      {/* MIDDLE: STRUCTURED JOURNEY / PACKAGE SUMMARY */}
-                      <div className="lg:col-span-4 grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs text-slate-600 border-t lg:border-t-0 lg:border-l border-slate-100 pt-3 lg:pt-0 lg:pl-4">
+                      {/* MIDDLE: CLEAN ONE-LINE JOURNEY DETAILS BETWEEN ROUTE AND PRICE/ACTIONS */}
+                      <div className="lg:col-span-6 grid grid-cols-2 sm:grid-cols-[1fr_1.55fr_0.85fr_1fr] gap-x-4 gap-y-2 px-1 text-sm text-slate-600">
                         {trip.isPackage ? (
                           <>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Duration</span>
-                              <span className="font-semibold text-slate-800">{trip.duration || '5 Days'}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Travel Date</span>
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">{resolvedTravelDate}</span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Travellers</span>
-                              <span className="font-semibold text-slate-800">{trip.travelerCount || 1} Guest{(trip.travelerCount || 1) > 1 ? 's' : ''}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Duration</span>
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">{trip.duration || '5 Days'}</span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Accommodation</span>
-                              <span className="font-semibold text-slate-800">{hotelLabel}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Travellers</span>
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">{trip.travelerCount || 1} Guest{(trip.travelerCount || 1) > 1 ? 's' : ''}</span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Vehicle</span>
-                              <span className="font-semibold text-slate-800">
-                                {trip.transportMode === 'private-suv'
-                                  ? 'Private SUV'
-                                  : trip.transportMode === 'private-sedan'
-                                  ? 'Private Sedan'
-                                  : 'AC Luxury Coach'}
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Vehicle &amp; Stay</span>
+                              <span className="font-semibold text-slate-800 truncate block">
+                                {hotelLabel} • {trip.transportMode === 'private-suv' ? 'SUV' : trip.transportMode === 'private-sedan' ? 'Sedan' : 'AC Coach'}
                               </span>
                             </div>
                           </>
                         ) : (
                           <>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Travel Date</span>
-                              <span className="font-semibold text-slate-800">{trip.depDate || trip.date || trip.departureDate || 'Scheduled'}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Travel Date</span>
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">{resolvedTravelDate}</span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Timing</span>
-                              <span className="font-semibold text-slate-800">{trip.depTime} → {trip.arrTime}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Timing</span>
+                              <span className="font-semibold text-slate-800 whitespace-nowrap">
+                                {format12h(trip.depTime, '08:30 PM')} → {format12h(trip.arrTime, '07:00 AM')}
+                              </span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Seats</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Seats</span>
                               <span className="font-semibold text-slate-800">
                                 {Array.isArray(trip.seats) ? trip.seats.join(', ') : (trip.seats || 'L1')}
                               </span>
                             </div>
                             <div>
-                              <span className="text-[10px] uppercase font-bold text-slate-400 block">Bus Plate</span>
-                              <span className="font-mono font-semibold text-slate-800">{trip.busPlate || 'Assigned'}</span>
+                              <span className="text-[11px] uppercase font-bold text-slate-400 block">Bus Plate</span>
+                              <span className="font-mono font-semibold text-slate-800 whitespace-nowrap">{trip.busPlate || 'Assigned'}</span>
                             </div>
                           </>
                         )}
                       </div>
 
-                      {/* RIGHT: AMOUNT + VIEW DETAILS / BOOKING + BOOK AGAIN */}
-                      <div className="lg:col-span-3 flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-2.5 border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100">
+                      {/* RIGHT: PRICE + VIEW BOOKING + BOOK AGAIN */}
+                      <div className="lg:col-span-3 flex flex-wrap lg:flex-col items-center lg:items-end justify-between gap-2.5">
                         <div className="lg:text-right">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                             {trip.paymentMethod ? `Via ${trip.paymentMethod}` : 'Total Amount'}
                           </span>
-                          <span className="text-lg font-black text-slate-900">
+                          <span className="text-xl font-black text-slate-900">
                             ₹{(trip.totalAmount || trip.totalFare || trip.paidAmount || 0).toLocaleString('en-IN')}
                           </span>
                         </div>
-
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
@@ -2350,8 +2420,14 @@ export default function CustomerProfilePage() {
 
       {/* SIMULATED LIVE GPS BUS TRACKING MODAL */}
       {isGpsModalOpen && selectedTrackBus && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn">
-          <div className="bg-slate-900 rounded-3xl max-w-2xl w-full p-6 text-white border border-slate-800 shadow-2xl space-y-4">
+        <div
+          onClick={() => setIsGpsModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-slate-900 rounded-3xl max-w-2xl w-full p-6 text-white border border-slate-800 shadow-2xl space-y-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div>
                 <span className="text-xs font-bold text-emerald-400 uppercase tracking-widest block">
@@ -2420,8 +2496,14 @@ export default function CustomerProfilePage() {
 
       {/* ADD / EDIT PASSENGER MODAL */}
       {isPassengerModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 text-slate-800 shadow-2xl space-y-5 border border-slate-100">
+        <div
+          onClick={() => setIsPassengerModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-md animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 text-slate-800 shadow-2xl space-y-5 border border-slate-100"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-xl font-serif font-bold text-slate-900">
                 {editingPassenger ? 'Edit Passenger Details' : 'Add New Passenger'}
@@ -2741,8 +2823,14 @@ export default function CustomerProfilePage() {
 
       {/* CANCEL TICKET CONFIRMATION MODAL */}
       {isCancelModalOpen && cancelModalTrip && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 relative">
+        <div
+          onClick={() => setIsCancelModalOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 relative"
+          >
             <button
               onClick={() => setIsCancelModalOpen(false)}
               className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-all"

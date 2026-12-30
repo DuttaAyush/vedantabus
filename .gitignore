@@ -13,6 +13,12 @@
 **/.env
 **/.env*
 !**/.env.example
+check_db.sh
+check_db.js
+checkdb.sh
+checkdb.js
+**/checkdb.sh
+**/checkdb.js
 
 # ==============================================================================
 # 2. DEPENDENCIES & PACKAGE MANAGERS
@@ -135,3 +141,7 @@ BACKEND.md
 ADMIN.md
 VedBus_Admin_Panel_Blueprint.pdf
 frontend_only/
+AITA Certificate.pdf
+iota_certificate.pdf
+TOUR_PACKAGES_CATALOGUE.md
+tool-packages-catalog.md

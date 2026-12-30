@@ -28,6 +28,24 @@ model User {
   busBookings     BusBooking[]
   packageBookings PackageBooking[]
   supportTickets  SupportTicket[]
+  savedPassengers SavedPassenger[]
+}
+
+model SavedPassenger {
+  id        String   @id @default(uuid())
+  userId    String
+  name      String
+  age       Int
+  gender    String
+  relation  String?  @default("Co-Traveller")
+  idType    String?  @default("Aadhaar")
+  idNumber  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 enum AdminRole {
@@ -72,6 +90,8 @@ model Route {
   destinationCity String
   waypoints      String[]
   distanceKm     Int
+  fareRange      String?
+  description    String?
 
   trips          Trip[]
 
@@ -188,6 +208,7 @@ model PackageBooking {
   packageId      String
   travelersCount Int
   travelDate     DateTime
+  bookingDate    DateTime      @default(now())
   totalAmount    Decimal       @db.Decimal(10, 2)
   status         BookingStatus @default(Pending)
   paymentExpiresAt DateTime?

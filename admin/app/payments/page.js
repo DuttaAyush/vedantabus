@@ -264,13 +264,11 @@ export default function AdminPaymentsPage() {
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
-                  <th style={TH}>Order / HDFC Txn</th>
-                  <th style={TH}>Channel</th>
-                  <th style={TH}>Booking</th>
                   <th style={TH}>Customer</th>
-                  <th style={TH}>Amount</th>
-                  <th style={TH}>Method</th>
+                  <th style={TH}>Transaction ID</th>
+                  <th style={TH}>Amount &amp; Method</th>
                   <th style={TH}>Status</th>
+                  <th style={TH}>Booking</th>
                   <th style={TH}>Date</th>
                   <th style={{ ...TH, textAlign: "center" }}>Actions</th>
                 </tr>
@@ -278,13 +276,13 @@ export default function AdminPaymentsPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: "3rem", textAlign: "center", color: "#94A3B8" }}>
+                    <td colSpan={7} style={{ padding: "3rem", textAlign: "center", color: "#94A3B8" }}>
                       Loading payments...
                     </td>
                   </tr>
                 ) : payments.length === 0 ? (
                   <tr>
-                    <td colSpan={9} style={{ padding: "3rem", textAlign: "center", color: "#64748B" }}>
+                    <td colSpan={7} style={{ padding: "3rem", textAlign: "center", color: "#64748B" }}>
                       No payments found matching these filters.
                     </td>
                   </tr>
@@ -302,50 +300,74 @@ export default function AdminPaymentsPage() {
                       ? `${p.busBooking.trip.route.originCity} → ${p.busBooking.trip.route.destinationCity}`
                       : "Bus Ticket";
                     const dt = p.paidAt || p.createdAt;
-                    const formattedDate = dt
-                      ? new Date(dt).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+                    const formattedDay = dt
+                      ? new Date(dt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                       : "—";
+                    const formattedTime = dt
+                      ? new Date(dt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+                      : "";
 
                     return (
                       <tr key={p.id} style={{ borderBottom: idx < payments.length - 1 ? "1px solid #F1F5F9" : "none" }}>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.78rem" }}>
-                          <div style={{ fontWeight: 700, fontFamily: "monospace", color: "#0F172A" }}>{p.merchantOrderId}</div>
-                          <div style={{ fontSize: "0.6875rem", fontFamily: "monospace", color: "#64748B" }}>
+                        {/* 1. Customer */}
+                        <td style={{ padding: "0.75rem 0.75rem", fontSize: "0.78rem" }}>
+                          <div style={{ fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap" }}>{user?.name || "Unknown"}</div>
+                          <div style={{ fontSize: "0.6875rem", color: "#64748B", maxWidth: 165, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={user?.email || user?.phone || ""}>
+                            {user?.email || user?.phone || "—"}
+                          </div>
+                        </td>
+
+                        {/* 2. Transaction ID */}
+                        <td style={{ padding: "0.75rem 0.75rem", fontSize: "0.75rem" }}>
+                          <div style={{ fontWeight: 700, fontFamily: "monospace", color: "#0F172A", maxWidth: 175, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p.merchantOrderId}>
+                            {p.merchantOrderId}
+                          </div>
+                          <div style={{ fontSize: "0.68rem", fontFamily: "monospace", color: "#64748B", maxWidth: 175, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p.providerTransactionId || p.id}>
                             {p.providerTransactionId || p.id.slice(0, 12)}
                           </div>
                         </td>
-                        <td style={{ padding: "0.75rem 0.875rem" }}>
-                          <span style={{ display: "inline-flex", alignItems: "center", gap: "0.25rem", padding: "0.22rem 0.55rem", borderRadius: 4, backgroundColor: ch.bg, color: ch.color, fontSize: "0.72rem", fontWeight: 600, whiteSpace: "nowrap" }}>
-                            <span className="material-symbols-outlined" style={{ fontSize: 13 }}>{ch.icon}</span>
-                            {channelKey}
-                          </span>
-                        </td>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.78rem" }}>
-                          <div style={{ fontWeight: 700, color: "#B91C1C", fontFamily: "monospace" }}>{bookingId || "—"}</div>
-                          <div style={{ fontSize: "0.7rem", color: "#64748B", maxWidth: 210, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }} title={subtitle}>
-                            {subtitle}
+
+                        {/* 3. Amount & Method */}
+                        <td style={{ padding: "0.75rem 0.75rem", whiteSpace: "nowrap" }}>
+                          <div style={{ fontSize: "0.875rem", fontWeight: 700, color: "#0F172A" }}>
+                            ₹ {Number(p.amount || 0).toLocaleString("en-IN")}
+                          </div>
+                          <div style={{ fontSize: "0.6875rem", fontWeight: 600, color: "#64748B", marginTop: 1 }}>
+                            {p.paymentMethod || "—"}
                           </div>
                         </td>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.78rem" }}>
-                          <div style={{ fontWeight: 600, color: "#0F172A" }}>{user?.name || "Unknown"}</div>
-                          <div style={{ fontSize: "0.6875rem", color: "#64748B" }}>{user?.email || user?.phone || "—"}</div>
-                        </td>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", whiteSpace: "nowrap" }}>
-                          ₹ {Number(p.amount || 0).toLocaleString("en-IN")}
-                        </td>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.75rem", fontWeight: 600, color: "#475569" }}>
-                          {p.paymentMethod || "—"}
-                        </td>
-                        <td style={{ padding: "0.75rem 0.875rem" }}>
+
+                        {/* 4. Status */}
+                        <td style={{ padding: "0.75rem 0.75rem" }}>
                           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem", padding: "0.2rem 0.55rem", borderRadius: 6, backgroundColor: st.bg, color: st.color, fontSize: "0.72rem", fontWeight: 700, whiteSpace: "nowrap" }}>
                             <span style={{ width: 6, height: 6, borderRadius: "50%", backgroundColor: st.dot }} />
                             {st.label}
                           </span>
                         </td>
-                        <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.75rem", color: "#64748B", whiteSpace: "nowrap" }}>
-                          {formattedDate}
+
+                        {/* 5. Booking */}
+                        <td style={{ padding: "0.75rem 0.75rem", fontSize: "0.78rem" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                            <span style={{ fontWeight: 700, color: "#B91C1C", fontFamily: "monospace" }}>{bookingId || "—"}</span>
+                            <span style={{ padding: "0.1rem 0.35rem", borderRadius: 4, backgroundColor: ch.bg, color: ch.color, fontSize: "0.65rem", fontWeight: 700 }}>
+                              {channelKey}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: "0.7rem", color: "#64748B", maxWidth: 170, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", marginTop: 1 }} title={subtitle}>
+                            {subtitle}
+                          </div>
                         </td>
-                        <td style={{ padding: "0.75rem 0.875rem", textAlign: "center" }}>
+
+                        {/* 6. Date (2 lines) */}
+                        <td style={{ padding: "0.75rem 0.75rem", fontSize: "0.75rem", color: "#475569", whiteSpace: "nowrap" }}>
+                          <div style={{ fontWeight: 600 }}>{formattedDay}</div>
+                          {formattedTime && (
+                            <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>{formattedTime}</div>
+                          )}
+                        </td>
+
+                        {/* 7. Actions */}
+                        <td style={{ padding: "0.75rem 0.75rem", textAlign: "center" }}>
                           {bookingId ? (
                             <button
                               type="button"
@@ -354,7 +376,7 @@ export default function AdminPaymentsPage() {
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: "0.25rem",
-                                padding: "0.35rem 0.7rem",
+                                padding: "0.35rem 0.65rem",
                                 borderRadius: 6,
                                 border: "1px solid #E2E8F0",
                                 background: "#fff",
@@ -362,6 +384,7 @@ export default function AdminPaymentsPage() {
                                 fontSize: "0.75rem",
                                 fontWeight: 600,
                                 cursor: "pointer",
+                                whiteSpace: "nowrap",
                               }}
                             >
                               <span className="material-symbols-outlined" style={{ fontSize: 14 }}>visibility</span>

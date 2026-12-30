@@ -294,11 +294,13 @@ export default function PackagesPage() {
           return (
             <div
               key={pkg.id}
+              onClick={() => setEditingPackage(pkg)}
               style={{
                 background: "#fff", borderRadius: 12,
                 border: "1px solid #F1F5F9",
                 boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
                 overflow: "hidden", display: "flex", flexDirection: "column",
+                cursor: "pointer",
                 transition: "transform 150ms ease, box-shadow 150ms ease",
               }}
               onMouseEnter={e => {
@@ -366,17 +368,6 @@ export default function PackagesPage() {
                   <span className="material-symbols-outlined" style={{ fontSize: 12 }}>{cat.icon}</span>
                   {pkg.category}
                 </span>
-
-                {/* Favorite Heart top-right */}
-                <button style={{
-                  position: "absolute", top: 10, right: 10,
-                  width: 28, height: 28, borderRadius: "50%",
-                  backgroundColor: "rgba(0,0,0,0.25)", border: "none",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  cursor: "pointer", color: "#fff", zIndex: 2
-                }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 16 }}>favorite_border</span>
-                </button>
               </div>
 
               {/* Package Content Info */}
@@ -428,7 +419,10 @@ export default function PackagesPage() {
                 </div>
 
                 {/* 3 Action Buttons Footer */}
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.375rem", marginTop: "0.875rem" }}>
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "0.375rem", marginTop: "0.875rem" }}
+                >
                   <button
                     type="button"
                     onClick={() => setEditingPackage(pkg)}

@@ -476,13 +476,27 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
                 <button
                   type="button"
                   onClick={() => handleApplyStatus("Refunded")}
-                  disabled={isUpdating || status === "Refunded"}
+                  disabled={
+                    isUpdating ||
+                    status !== "Confirmed" ||
+                    ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                  }
                   style={{
                     padding: "0.45rem", border: "1px solid #DDD6FE", borderRadius: 6,
                     backgroundColor: "#F5F3FF", color: "#7C3AED", fontSize: "0.72rem",
-                    fontWeight: 600, cursor: isUpdating || status === "Refunded" ? "not-allowed" : "pointer",
+                    fontWeight: 600,
+                    cursor:
+                      isUpdating ||
+                      status !== "Confirmed" ||
+                      ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                        ? "not-allowed"
+                        : "pointer",
                     display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
-                    opacity: status === "Refunded" ? 0.5 : 1
+                    opacity:
+                      status !== "Confirmed" ||
+                      ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                        ? 0.45
+                        : 1
                   }}
                 >
                   <span className="material-symbols-outlined" style={{ fontSize: 14 }}>restart_alt</span>
@@ -492,14 +506,47 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
 
               <button
                 type="button"
-                onClick={() => {
-                  showToast("Package voucher and itinerary sent to customer email and WhatsApp");
+                disabled={
+                  isUpdating ||
+                  status !== "Confirmed" ||
+                  ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                }
+                onClick={async () => {
+                  setIsUpdating(true);
+                  try {
+                    const res = await adminFetch(`/api/admin/package-bookings/${encodeURIComponent(bookingId)}/send-itinerary`, {
+                      method: "POST",
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (res.ok && data.success) {
+                      showToast(data.message || "Package itinerary sent to customer email");
+                    } else {
+                      showToast(data.message || "Failed to send package itinerary email");
+                    }
+                  } catch {
+                    showToast("Network error while sending itinerary");
+                  } finally {
+                    setIsUpdating(false);
+                  }
                 }}
                 style={{
                   width: "100%", padding: "0.5rem", border: "1px solid #E2E8F0", borderRadius: 6,
                   backgroundColor: "#fff", color: "#0F172A", fontSize: "0.75rem",
-                  fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center",
-                  justifyContent: "center", gap: "0.25rem", marginBottom: "0.5rem"
+                  fontWeight: 600,
+                  cursor:
+                    isUpdating ||
+                    status !== "Confirmed" ||
+                    ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                      ? "not-allowed"
+                      : "pointer",
+                  display: "flex", alignItems: "center",
+                  justifyContent: "center", gap: "0.25rem", marginBottom: "0.5rem",
+                  opacity:
+                    isUpdating ||
+                    status !== "Confirmed" ||
+                    ["FAILED", "CANCELLED", "EXPIRED"].includes(String(booking?.payments?.[0]?.status || "").toUpperCase())
+                      ? 0.45
+                      : 1
                 }}
               >
                 <span className="material-symbols-outlined" style={{ fontSize: 15 }}>send</span>

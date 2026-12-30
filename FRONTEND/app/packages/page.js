@@ -244,7 +244,7 @@ export default function CuratedPackagesMasterPage() {
                     : 'bg-white/10 text-white hover:bg-white/20'
                 }`}
               >
-                India Local
+                Domenstic
               </button>
             </div>
           </div>

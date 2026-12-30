@@ -1,7 +1,7 @@
 ﻿import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../../prisma';
-import { authenticateJWT, isSuperAdmin, AuthRequest } from '../../middleware/auth';
+import { authenticateJWT, isSuperAdmin, AuthRequest, invalidateAdminAuthCache } from '../../middleware/auth';
 import { sendSuccess, sendError } from '../../utils/response';
 
 const router = Router();
@@ -112,6 +112,7 @@ router.patch('/:id', async (req: AuthRequest, res: Response) => {
       data: updateData,
       select: { id: true, name: true, email: true, phone: true, role: true, isActive: true },
     });
+    invalidateAdminAuthCache(id);
 
     return sendSuccess(res, updated, 'Admin updated successfully.');
   } catch (err) {
@@ -140,6 +141,7 @@ router.patch('/:id/toggle', async (req: AuthRequest, res: Response) => {
       data: { isActive: !target.isActive },
       select: { id: true, name: true, isActive: true },
     });
+    invalidateAdminAuthCache(id);
 
     const msg = updated.isActive ? 'Admin account enabled.' : 'Admin account disabled.';
     return sendSuccess(res, updated, msg);
@@ -165,6 +167,7 @@ router.delete('/:id', async (req: AuthRequest, res: Response) => {
     }
 
     await prisma.admin.delete({ where: { id } });
+    invalidateAdminAuthCache(id);
     return sendSuccess(res, { id }, 'Admin deleted successfully.');
   } catch (err) {
     console.error('[admin/admins DELETE]', err);

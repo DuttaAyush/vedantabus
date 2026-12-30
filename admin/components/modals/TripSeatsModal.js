@@ -52,7 +52,7 @@ const INITIAL_UPPER_36 = [
   { id: "U18", number: "U18", row: 6, col: "right-window", type: "double", isWindow: true, deck: "upper", price: 650, status: "available" },
 ];
 
-export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTripId, onUpdated }) {
+export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTripId, onUpdated, onEditTrip }) {
   const tripId = propTripId || "";
   const [activeDeck, setActiveDeck] = useState("lower"); // 'lower' | 'upper'
   const [lowerSeats, setLowerSeats] = useState(INITIAL_LOWER_36);
@@ -191,7 +191,7 @@ export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTri
         body: JSON.stringify({ seatPricingConfig, seatStatuses }),
       });
       if (res.ok) {
-        showToast("Trip Seat Pricing & Quotas successfully saved to Database!");
+        showToast("Seats pricing updated");
       } else {
         const err = await res.json();
         showToast(err.message || "Failed to save trip seat configuration.");
@@ -206,16 +206,16 @@ export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTri
   const rows = [1, 2, 3, 4, 5, 6];
 
   return (
-    <AdminModal isOpen={isOpen} onClose={onClose} title={`Seat Map & Pricing — ${tripId || ""}`} subtitle={"Inspect live booked seats, block berths, mark ladies-only seats, and configure per-seat fares."}>
+    <AdminModal isOpen={isOpen} onClose={onClose} title="Seat Map & Pricing" subtitle={"Inspect live booked seats, block berths, mark ladies-only seats, and configure per-seat fares."}>
       <div style={{ maxWidth: 1200, margin: "0 auto", padding: "1.5rem" }}>
         
         {/* Breadcrumb & Header */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1.25rem" }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.8125rem", color: "#64748B", marginBottom: "0.25rem" }}>
-              <Link href="/trips" style={{ color: "#B91C1C", textDecoration: "none", fontWeight: 600 }}>Trips</Link>
+              <button type="button" onClick={() => onClose?.()} style={{ color: "#B91C1C", background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 600, fontSize: "inherit" }}>Trips</button>
               <span>/</span>
-              <span style={{ fontWeight: 600 }}>Trip #{tripInfo?.busPlate ? `${tripId} (${tripInfo.busPlate})` : (tripId || 'Seat Map')}</span>
+              <span style={{ fontWeight: 600 }}>{tripInfo?.busPlate ? `Bus ${tripInfo.busPlate}` : "Seat Map"}</span>
               <span>/</span>
               <span>Seat Pricing &amp; Map Editor</span>
             </div>
@@ -225,18 +225,38 @@ export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTri
           </div>
 
           <div style={{ display: "flex", gap: "0.75rem" }}>
-            <Link
-              href="/trips"
+            <button
+              type="button"
+              onClick={() => onClose?.()}
               style={{
                 display: "inline-flex", alignItems: "center", gap: "0.35rem",
                 padding: "0.6rem 1rem", border: "1px solid #E2E8F0",
                 borderRadius: 10, backgroundColor: "#fff", color: "#475569",
-                fontSize: "0.8125rem", fontWeight: 600, textDecoration: "none"
+                fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer"
               }}
             >
               <span className="material-symbols-outlined" style={{ fontSize: 16 }}>arrow_back</span>
               Back to Trips
-            </Link>
+            </button>
+
+            {onEditTrip && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose?.();
+                  onEditTrip(tripId);
+                }}
+                style={{
+                  display: "inline-flex", alignItems: "center", gap: "0.35rem",
+                  padding: "0.6rem 1rem", border: "1px solid #DBEAFE",
+                  borderRadius: 10, backgroundColor: "#EFF6FF", color: "#1D4ED8",
+                  fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer"
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 16 }}>edit</span>
+                Edit Trip Details
+              </button>
+            )}
 
             <button
               type="button"

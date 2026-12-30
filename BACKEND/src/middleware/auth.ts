@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { sendError } from '../utils/response';
+import { prisma } from '../prisma';
+import { sendError, sendRouteError } from '../utils/response';
 
 // ── Validate secrets or fail fast in production ───────────────────
 if (
@@ -118,28 +119,102 @@ export const authenticateJWT = (
   }
 };
 
-// ── Middleware: require ADMIN or SUPER_ADMIN role ─────────────────
-export const isAdmin = (
+// ── Short-TTL Admin Session Cache (prevents DB hit on every call, evicted on admin update/delete) ──
+const ADMIN_AUTH_CACHE_TTL_MS = 20 * 1000; // 20 seconds
+const adminAuthCache = new Map<
+  string,
+  { role: string; isActive: boolean; exists: boolean; checkedAt: number }
+>();
+
+export function invalidateAdminAuthCache(adminId?: string): void {
+  if (adminId) {
+    adminAuthCache.delete(adminId);
+  } else {
+    adminAuthCache.clear();
+  }
+}
+
+async function getAdminAuthState(adminId: string) {
+  const cached = adminAuthCache.get(adminId);
+  const now = Date.now();
+  if (cached && now - cached.checkedAt < ADMIN_AUTH_CACHE_TTL_MS) {
+    return cached;
+  }
+
+  const admin = await prisma.admin.findUnique({
+    where: { id: adminId },
+    select: { id: true, role: true, isActive: true },
+  });
+
+  const state = admin
+    ? { role: admin.role, isActive: admin.isActive, exists: true, checkedAt: now }
+    : { role: '', isActive: false, exists: false, checkedAt: now };
+
+  adminAuthCache.set(adminId, state);
+  return state;
+}
+
+// ── Middleware: require ADMIN or SUPER_ADMIN role (cached DB check) ─
+export const isAdmin = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   if (!req.user || (req.user.role !== 'ADMIN' && req.user.role !== 'SUPER_ADMIN')) {
     sendError(res, 'Access denied. Admins only.', 403);
     return;
   }
-  next();
+
+  try {
+    const admin = await getAdminAuthState(req.user.id);
+
+    if (!admin.exists) {
+      sendError(res, 'Admin account no longer exists. Please sign in again.', 401);
+      return;
+    }
+    if (!admin.isActive) {
+      sendError(res, 'Your admin access has been revoked. Please contact the administrator.', 403);
+      return;
+    }
+    if (admin.role !== 'ADMIN' && admin.role !== 'SUPER_ADMIN') {
+      sendError(res, 'Access denied. Admins only.', 403);
+      return;
+    }
+
+    req.user.role = admin.role;
+    next();
+  } catch (err) {
+    console.error('[auth/isAdmin]', err);
+    sendRouteError(res, err, 'Failed to verify admin session.', 500);
+  }
 };
 
-// ── Middleware: require SUPER_ADMIN role only ─────────────────────
-export const isSuperAdmin = (
+// ── Middleware: require SUPER_ADMIN role only (cached DB check) ────
+export const isSuperAdmin = async (
   req: AuthRequest,
   res: Response,
   next: NextFunction
-): void => {
+): Promise<void> => {
   if (!req.user || req.user.role !== 'SUPER_ADMIN') {
     sendError(res, 'Access denied. Super Admins only.', 403);
     return;
   }
-  next();
+
+  try {
+    const admin = await getAdminAuthState(req.user.id);
+
+    if (!admin.exists) {
+      sendError(res, 'Admin account no longer exists. Please sign in again.', 401);
+      return;
+    }
+    if (!admin.isActive || admin.role !== 'SUPER_ADMIN') {
+      sendError(res, 'Access denied. Super Admins only.', 403);
+      return;
+    }
+
+    next();
+  } catch (err) {
+    console.error('[auth/isSuperAdmin]', err);
+    sendRouteError(res, err, 'Failed to verify super admin session.', 500);
+  }
 };

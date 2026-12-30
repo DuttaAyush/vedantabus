@@ -10,40 +10,40 @@ export default function AdminBoardingPassModal({ isOpen, onClose, ticketData }) 
   const {
     id = "YB-20261015-0042",
     bookingId = id,
-    customerName = "Rajesh Kumar",
-    customerPhone = "+91-8208024895",
-    customerEmail = "rajesh.kumar@gmail.com",
-    operator = "Luxury Gold Express",
-    busType = "Volvo B11R Multi-Axle AC Sleeper (2+1)",
-    busPlate = "MH 12 QZ 8812",
+    customerName = "Passenger",
+    operator = "VedantaBus",
+    busType = "Volvo 9600 Multi-Axle AC Sleeper",
+    busPlate = "MH-12-QZ-8812",
     from = "Nagpur",
-    fromStation = "Central Hub, Dharampeth",
+    fromStation = "Central Terminal",
     to = "Pune",
-    toStation = "Swargate Lounge, Pune",
-    depTime = "06:00 AM",
-    depDate = "15 Sep 2026",
-    arrTime = "12:30 PM",
-    arrDate = "15 Sep 2026",
-    duration = "6h 30m",
-    seats = ["L1", "L2"],
+    toStation = "Main Terminal",
+    depTime = "20:30",
+    depDate = "Scheduled Journey",
+    arrTime = "07:00",
+    arrDate = "Next Morning",
+    duration = "9h 45m",
+    seats = ["L1"],
     passengers = [],
-    totalAmount = "₹ 2,570",
-    driverName = "Sunil Sharma (Verified Captain)",
-    driverPhone = "+91-8208024895",
+    totalAmount = "₹ 850",
+    driverName = "Assigned Fleet Captain",
+    driverPhone = "Shared on departure",
     status = "Confirmed",
     isPackage = false,
     packageTitle = "",
+    category = "",
+    travelerCount = 1,
   } = ticketData;
 
-  const displayPassengers = passengers && passengers.length > 0
-    ? passengers
-    : (Array.isArray(seats) ? seats : [seats]).map((s, idx) => ({
-        name: idx === 0 ? customerName : `Co-Passenger ${idx + 1}`,
-        age: idx === 0 ? 42 : 28,
-        gender: idx === 0 ? "Male" : "Female",
-        seat: s,
-        relation: idx === 0 ? "Self" : "Family",
-      }));
+  const displayPassengers =
+    passengers && passengers.length > 0
+      ? passengers
+      : (Array.isArray(seats) ? seats : [seats]).map((s, idx) => ({
+          name: idx === 0 ? customerName : `Traveller ${idx + 1}`,
+          age: "",
+          gender: "",
+          seat: s,
+        }));
 
   const handlePrint = () => {
     if (typeof window !== "undefined") {
@@ -52,13 +52,20 @@ export default function AdminBoardingPassModal({ isOpen, onClose, ticketData }) 
   };
 
   return (
-    <div style={{
-      position: "fixed", inset: 0, zIndex: 9999,
-      display: "flex", alignItems: "center", justifyContent: "center",
-      backgroundColor: "rgba(15, 23, 42, 0.75)", backdropFilter: "blur(6px)",
-      padding: "1rem", overflowY: "auto"
-    }}>
-      {/* Print Specific CSS */}
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9999,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: "rgba(15, 23, 42, 0.45)",
+        backdropFilter: "blur(4px)",
+        padding: "1rem",
+        overflowY: "auto",
+      }}
+    >
       <style jsx global>{`
         @media print {
           body * {
@@ -87,29 +94,37 @@ export default function AdminBoardingPassModal({ isOpen, onClose, ticketData }) 
         }
       `}</style>
 
-      {/* Modal Card */}
-      <div style={{
-        position: "relative", width: "100%", maxWidth: 760,
-        backgroundColor: "#fff", borderRadius: 20, boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-        border: "1px solid #E2E8F0", overflow: "hidden", maxHeight: "94vh",
-        display: "flex", flexDirection: "column"
-      }}>
-        
-        {/* Top Control Bar */}
-        <div className="admin-no-print" style={{
-          backgroundColor: "#0F172A", color: "#fff", padding: "0.875rem 1.25rem",
-          display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-            <span className="material-symbols-outlined" style={{ fontSize: 20, color: "#FBBF24" }}>confirmation_number</span>
-            <div>
-              <span style={{ fontSize: "0.6875rem", textTransform: "uppercase", fontWeight: 700, color: "#FBBF24", display: "block" }}>
-                Admin Boarding Pass Dispatch
-              </span>
-              <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#fff" }}>
-                Ticket #{bookingId}
-              </span>
-            </div>
+      <div
+        style={{
+          position: "relative",
+          width: "100%",
+          maxWidth: 740,
+          backgroundColor: "#fff",
+          borderRadius: 16,
+          boxShadow: "0 20px 45px rgba(15, 23, 42, 0.22)",
+          border: "1px solid #E2E8F0",
+          overflow: "hidden",
+          maxHeight: "92vh",
+          display: "flex",
+          flexDirection: "column",
+        }}
+      >
+        {/* Top Action Bar (matches user PrintableBoardingPassModal) */}
+        <div
+          className="admin-no-print"
+          style={{
+            backgroundColor: "#fff",
+            color: "#0F172A",
+            padding: "0.875rem 1.25rem",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            borderBottom: "1px solid #E2E8F0",
+            flexShrink: 0,
+          }}
+        >
+          <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "#0F172A" }}>
+            {isPackage ? "Booking Voucher" : "Boarding Pass"} — #{bookingId}
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
@@ -117,273 +132,231 @@ export default function AdminBoardingPassModal({ isOpen, onClose, ticketData }) 
               type="button"
               onClick={handlePrint}
               style={{
-                display: "inline-flex", alignItems: "center", gap: "0.35rem",
-                padding: "0.45rem 0.875rem", borderRadius: 8, backgroundColor: "#B91C1C",
-                color: "#fff", fontSize: "0.75rem", fontWeight: 700, border: "none", cursor: "pointer",
-                boxShadow: "0 2px 4px rgba(185,28,28,0.3)"
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "0.35rem",
+                padding: "0.45rem 0.9rem",
+                borderRadius: 8,
+                backgroundColor: "#B91C1C",
+                color: "#fff",
+                fontSize: "0.75rem",
+                fontWeight: 600,
+                border: "none",
+                cursor: "pointer",
               }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>print</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                print
+              </span>
               Print / Save PDF
             </button>
 
             <button
               type="button"
               onClick={onClose}
+              title="Close"
               style={{
-                width: 32, height: 32, borderRadius: "50%", backgroundColor: "#1E293B",
-                border: "none", color: "#94A3B8", display: "flex", alignItems: "center",
-                justifyContent: "center", cursor: "pointer"
+                width: 32,
+                height: 32,
+                borderRadius: "50%",
+                backgroundColor: "#fff",
+                border: "1px solid #E2E8F0",
+                color: "#475569",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
               }}
             >
-              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
+              <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
+                close
+              </span>
             </button>
           </div>
         </div>
 
-        {/* Scrollable Pass Area */}
-        <div style={{ overflowY: "auto", padding: "1.25rem" }}>
-          
+        {/* Plain Printable Document */}
+        <div style={{ overflowY: "auto", padding: "1.25rem", backgroundColor: "#fff" }}>
           <div
             id="admin-printable-pass"
             ref={printRef}
             style={{
-              backgroundColor: "#fff", borderRadius: 14, border: "2px solid #0F172A",
-              overflow: "hidden", color: "#0F172A"
+              backgroundColor: "#fff",
+              borderRadius: 12,
+              border: "1px solid #CBD5E1",
+              color: "#0F172A",
+              fontSize: "0.8125rem",
+              lineHeight: 1.5,
             }}
           >
-            {/* Pass Header */}
-            <div style={{
-              backgroundColor: "#0F172A", color: "#fff", padding: "1.25rem",
-              display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem"
-            }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                <div style={{
-                  width: 44, height: 44, borderRadius: 10, backgroundColor: "#B91C1C",
-                  color: "#fff", display: "flex", alignItems: "center", justifyContent: "center",
-                  fontWeight: 900, fontSize: "1.25rem", fontFamily: "serif"
-                }}>
-                  YB
+            {/* Header */}
+            <div
+              style={{
+                padding: "1.125rem 1.25rem",
+                borderBottom: "1px solid #E2E8F0",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: "0.75rem",
+              }}
+            >
+              <div>
+                <div style={{ fontSize: "1rem", fontWeight: 700, color: "#0F172A" }}>VedantaBus</div>
+                <div style={{ fontSize: "0.75rem", color: "#475569" }}>
+                  {isPackage ? packageTitle || "Tour Package Booking" : operator}
+                </div>
+              </div>
+              <div style={{ textAlign: "right", fontSize: "0.75rem", color: "#334155" }}>
+                <div>
+                  Booking ID: <strong>#{bookingId}</strong>
                 </div>
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                    <span style={{ fontSize: "1.125rem", fontWeight: 800, letterSpacing: "0.03em" }}>
-                      YATRA<span style={{ color: "#FBBF24" }}>BUS</span>
-                    </span>
-                    <span style={{
-                      fontSize: "0.625rem", fontWeight: 800, padding: "0.15rem 0.5rem",
-                      borderRadius: 999, backgroundColor: "#10B981", color: "#0F172A"
-                    }}>
-                      {status.toUpperCase()}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: "0.75rem", color: "#94A3B8" }}>{operator}</div>
-                </div>
-              </div>
-
-              <div style={{ textAlign: "right" }}>
-                <div style={{ fontSize: "0.6875rem", textTransform: "uppercase", color: "#94A3B8", fontWeight: 700 }}>
-                  PNR / TICKET ID
-                </div>
-                <div style={{ fontSize: "1.125rem", fontWeight: 900, fontFamily: "monospace", color: "#FBBF24" }}>
-                  #{bookingId}
-                </div>
-                <div style={{ fontSize: "0.75rem", color: "#E2E8F0" }}>
-                  Coach Plate: <strong style={{ color: "#fff" }}>{busPlate}</strong>
+                  Status: <strong>{status}</strong>
                 </div>
               </div>
             </div>
 
-            {/* Route & Times */}
-            <div style={{
-              backgroundColor: "#F8FAFC", padding: "1.25rem", borderBottom: "1px dashed #CBD5E1",
-              display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "1rem"
-            }}>
-              {/* Origin */}
-              <div>
-                <span style={{ fontSize: "0.6875rem", fontWeight: 800, color: "#64748B", textTransform: "uppercase" }}>BOARDING</span>
-                <div style={{ fontSize: "1.5rem", fontWeight: 900, color: "#0F172A" }}>{from}</div>
-                <div style={{ fontSize: "0.75rem", color: "#475569" }}>{fromStation}</div>
-                <div style={{
-                  marginTop: "0.35rem", display: "inline-block", padding: "0.2rem 0.6rem",
-                  borderRadius: 6, backgroundColor: "#FEE2E2", color: "#B91C1C", fontSize: "0.75rem", fontWeight: 700
-                }}>
-                  {depDate} • {depTime}
+            {/* Journey / Package Summary */}
+            {isPackage ? (
+              <div
+                style={{
+                  padding: "1.125rem 1.25rem",
+                  borderBottom: "1px solid #E2E8F0",
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "0.65rem 1rem",
+                  fontSize: "0.75rem",
+                  color: "#1E293B",
+                }}
+              >
+                <div>
+                  Package: <strong>{packageTitle || to}</strong>
+                </div>
+                <div>
+                  Category: <strong>{category || "Tour Package"}</strong>
+                </div>
+                <div>
+                  Travel Date: <strong>{depDate}</strong>
+                </div>
+                <div>
+                  Duration: <strong>{duration}</strong>
+                </div>
+                <div>
+                  Transport: <strong>{busType}</strong>
+                </div>
+                <div>
+                  Travellers: <strong>{travelerCount}</strong>
+                </div>
+                <div>
+                  Total Amount: <strong>{totalAmount}</strong>
                 </div>
               </div>
-
-              {/* Journey Duration */}
-              <div style={{ textAlign: "center" }}>
-                <span style={{ fontSize: "0.6875rem", fontWeight: 700, color: "#64748B" }}>{duration}</span>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: "#B91C1C", margin: "0.25rem 0" }}>
-                  <span style={{ width: 24, borderTop: "2px dashed #CBD5E1" }} />
-                  <span className="material-symbols-outlined" style={{ fontSize: 20 }}>directions_bus</span>
-                  <span style={{ width: 24, borderTop: "2px dashed #CBD5E1" }} />
+            ) : (
+              <div
+                style={{
+                  padding: "1.125rem 1.25rem",
+                  borderBottom: "1px solid #E2E8F0",
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "0.65rem 1rem",
+                  fontSize: "0.75rem",
+                  color: "#1E293B",
+                }}
+              >
+                <div>
+                  From: <strong>{from}</strong> ({fromStation})
                 </div>
-                <span style={{ fontSize: "0.6875rem", fontFamily: "monospace", color: "#64748B" }}>{busType}</span>
-              </div>
-
-              {/* Destination */}
-              <div style={{ textAlign: "right" }}>
-                <span style={{ fontSize: "0.6875rem", fontWeight: 800, color: "#64748B", textTransform: "uppercase" }}>DROPPING</span>
-                <div style={{ fontSize: "1.5rem", fontWeight: 900, color: "#0F172A" }}>{to}</div>
-                <div style={{ fontSize: "0.75rem", color: "#475569" }}>{toStation}</div>
-                <div style={{
-                  marginTop: "0.35rem", display: "inline-block", padding: "0.2rem 0.6rem",
-                  borderRadius: 6, backgroundColor: "#E2E8F0", color: "#0F172A", fontSize: "0.75rem", fontWeight: 700
-                }}>
-                  {arrDate} • {arrTime}
+                <div>
+                  To: <strong>{to}</strong> ({toStation})
+                </div>
+                <div>
+                  Travel Date: <strong>{depDate}</strong>
+                </div>
+                <div>
+                  Duration: <strong>{duration}</strong>
+                </div>
+                <div>
+                  Departure: <strong>{depDate} at {depTime}</strong>
+                </div>
+                <div>
+                  Arrival: <strong>{arrDate} at {arrTime}</strong>
+                </div>
+                <div>
+                  Coach: <strong>{busType}</strong>
+                </div>
+                <div>
+                  Bus Plate: <strong>{busPlate}</strong>
+                </div>
+                <div>
+                  Total Fare: <strong>{totalAmount}</strong>
                 </div>
               </div>
-            </div>
+            )}
 
-            {/* Passenger & Berth Allocation Table */}
-            <div style={{ padding: "1.25rem", borderBottom: "1px solid #E2E8F0" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
-                <span style={{ fontSize: "0.75rem", fontWeight: 800, textTransform: "uppercase", color: "#334155" }}>
-                  Passenger Manifest &amp; Berth Allocation
-                </span>
-                <span style={{
-                  fontSize: "0.75rem", fontWeight: 700, color: "#B91C1C",
-                  backgroundColor: "#FEE2E2", padding: "0.15rem 0.6rem", borderRadius: 999
-                }}>
-                  {displayPassengers.length} Reserved Berth(s)
-                </span>
+            {/* Passenger Details */}
+            <div style={{ padding: "1.125rem 1.25rem", borderBottom: "1px solid #E2E8F0" }}>
+              <div
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  color: "#475569",
+                  marginBottom: "0.625rem",
+                }}
+              >
+                {isPackage ? "Traveller Details" : "Passenger Details"}
               </div>
-
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8125rem" }}>
-                <thead>
-                  <tr style={{ backgroundColor: "#F1F5F9", borderBottom: "1px solid #E2E8F0", textAlign: "left", fontSize: "0.6875rem", textTransform: "uppercase", color: "#475569" }}>
-                    <th style={{ padding: "0.5rem 0.75rem" }}>#</th>
-                    <th style={{ padding: "0.5rem 0.75rem" }}>Traveler Name</th>
-                    <th style={{ padding: "0.5rem 0.75rem" }}>Age / Gender</th>
-                    <th style={{ padding: "0.5rem 0.75rem", textAlign: "center" }}>Allocated Berth</th>
-                    <th style={{ padding: "0.5rem 0.75rem", textAlign: "right" }}>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {displayPassengers.map((p, idx) => (
-                    <tr key={idx} style={{ borderBottom: "1px solid #F8FAFC" }}>
-                      <td style={{ padding: "0.625rem 0.75rem", color: "#94A3B8", fontWeight: 700 }}>{idx + 1}</td>
-                      <td style={{ padding: "0.625rem 0.75rem", fontWeight: 700, color: "#0F172A" }}>{p.name}</td>
-                      <td style={{ padding: "0.625rem 0.75rem", color: "#475569" }}>{p.age} Yrs / {p.gender}</td>
-                      <td style={{ padding: "0.625rem 0.75rem", textAlign: "center" }}>
-                        <span style={{
-                          display: "inline-block", padding: "0.2rem 0.6rem", borderRadius: 6,
-                          backgroundColor: "#FEF2F2", color: "#B91C1C", fontWeight: 900, fontFamily: "monospace",
-                          border: "1px solid #FCA5A5", fontSize: "0.75rem"
-                        }}>
-                          {p.seat}
-                        </span>
-                      </td>
-                      <td style={{ padding: "0.625rem 0.75rem", textAlign: "right", color: "#16A34A", fontWeight: 700 }}>
-                        Confirmed
-                      </td>
+              <div style={{ border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left", fontSize: "0.75rem" }}>
+                  <thead>
+                    <tr style={{ backgroundColor: "#F8FAFC", borderBottom: "1px solid #E2E8F0", color: "#475569" }}>
+                      <th style={{ padding: "0.5rem 0.75rem" }}>#</th>
+                      <th style={{ padding: "0.5rem 0.75rem" }}>Name</th>
+                      <th style={{ padding: "0.5rem 0.75rem" }}>Age / Gender</th>
+                      <th style={{ padding: "0.5rem 0.75rem" }}>{isPackage ? "Allocation" : "Seat"}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* QR Code and Contact info */}
-            <div style={{
-              padding: "1.25rem", backgroundColor: "#F8FAFC",
-              display: "grid", gridTemplateColumns: "130px 1fr", gap: "1.25rem", alignItems: "center"
-            }}>
-              {/* QR Code Box */}
-              <div style={{
-                backgroundColor: "#fff", padding: "0.5rem", borderRadius: 10,
-                border: "1px solid #CBD5E1", textAlign: "center"
-              }}>
-                <div style={{ width: 100, height: 100, margin: "0 auto", position: "relative" }}>
-                  <svg viewBox="0 0 100 100" style={{ width: "100%", height: "100%", color: "#0F172A" }} fill="currentColor">
-                    <path d="M0,0 h30 v30 h-30 z M6,6 v18 h18 v-18 z M10,10 h10 v10 h-10 z" />
-                    <path d="M70,0 h30 v30 h-30 z M76,6 v18 h18 v-18 z M80,10 h10 v10 h-10 z" />
-                    <path d="M0,70 h30 v30 h-30 z M6,76 v18 h18 v-18 z M10,80 h10 v10 h-10 z" />
-                    <rect x="40" y="5" width="8" height="15" />
-                    <rect x="52" y="10" width="8" height="20" />
-                    <rect x="5" y="40" width="15" height="8" />
-                    <rect x="25" y="45" width="12" height="12" />
-                    <rect x="42" y="42" width="16" height="16" />
-                    <rect x="65" y="40" width="10" height="25" />
-                    <rect x="80" y="45" width="15" height="8" />
-                    <rect x="40" y="70" width="12" height="20" />
-                    <rect x="60" y="75" width="20" height="10" />
-                    <rect x="85" y="70" width="10" height="25" />
-                  </svg>
-                  <div style={{
-                    position: "absolute", inset: 0, margin: "auto", width: 22, height: 22,
-                    borderRadius: 4, backgroundColor: "#B91C1C", color: "#fff", display: "flex",
-                    alignItems: "center", justifyContent: "center", fontSize: "0.6rem", fontWeight: 800
-                  }}>
-                    YB
-                  </div>
-                </div>
-                <div style={{ fontSize: "0.625rem", fontWeight: 800, color: "#475569", marginTop: "0.25rem" }}>
-                  RTO QR VERIFIED
-                </div>
-              </div>
-
-              {/* Guidelines & Driver info */}
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", fontSize: "0.75rem", color: "#475569" }}>
-                <div>
-                  <strong style={{ color: "#0F172A" }}>Customer:</strong> {customerName} ({customerPhone}) • {customerEmail}
-                </div>
-                <div>
-                  <strong style={{ color: "#0F172A" }}>Captain on Duty:</strong> {driverName} ({driverPhone})
-                </div>
-                <div>
-                  <strong style={{ color: "#0F172A" }}>Reporting Note:</strong> Passengers should report at {fromStation} 30 minutes prior to departure with Govt ID.
-                </div>
+                  </thead>
+                  <tbody>
+                    {displayPassengers.map((p, idx) => {
+                      const ageGender =
+                        p.age || p.gender
+                          ? [p.age ? `${p.age} Yrs` : "", p.gender || ""].filter(Boolean).join(" / ")
+                          : "—";
+                      return (
+                        <tr key={idx} style={{ borderTop: idx > 0 ? "1px solid #E2E8F0" : "none" }}>
+                          <td style={{ padding: "0.5rem 0.75rem" }}>{idx + 1}</td>
+                          <td style={{ padding: "0.5rem 0.75rem", fontWeight: 600 }}>
+                            {p.name || `Traveller ${idx + 1}`}
+                          </td>
+                          <td style={{ padding: "0.5rem 0.75rem" }}>{ageGender}</td>
+                          <td style={{ padding: "0.5rem 0.75rem" }}>
+                            {p.seat || (Array.isArray(seats) ? seats[idx] : seats) || `Seat ${idx + 1}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             </div>
 
-            {/* Bottom Fare Band */}
-            <div style={{
-              backgroundColor: "#0F172A", color: "#fff", padding: "0.75rem 1.25rem",
-              display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.8125rem"
-            }}>
+            {/* Boarding Notes & Support */}
+            <div style={{ padding: "1rem 1.25rem", fontSize: "0.75rem", color: "#475569", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
               <div>
-                Total Amount Paid: <strong style={{ color: "#10B981" }}>{totalAmount}</strong>
+                <strong style={{ color: "#0F172A" }}>Driver / Crew:</strong> {driverName} ({driverPhone})
               </div>
-              <div style={{ fontSize: "0.6875rem", color: "#94A3B8" }}>
-                256-Bit SSL Verified Official E-Ticket • Official Admin Concierge
+              <div>
+                Please arrive at the boarding point at least 30 minutes before departure with a valid government photo ID.
+              </div>
+              <div>
+                For assistance, contact VedantaBus Support: <strong>+91-8208024895</strong> |{" "}
+                <strong>support@vedantabus.co.in</strong>
               </div>
             </div>
-
           </div>
-
-          {/* Action buttons at bottom */}
-          <div className="admin-no-print" style={{
-            display: "flex", justifyContent: "flex-end", gap: "0.75rem", marginTop: "1rem"
-          }}>
-            <button
-              type="button"
-              onClick={onClose}
-              style={{
-                padding: "0.5rem 1rem", borderRadius: 8, border: "1px solid #CBD5E1",
-                backgroundColor: "#fff", color: "#475569", fontSize: "0.8125rem", fontWeight: 600, cursor: "pointer"
-              }}
-            >
-              Close
-            </button>
-            <button
-              type="button"
-              onClick={handlePrint}
-              style={{
-                padding: "0.5rem 1.25rem", borderRadius: 8, border: "none",
-                backgroundColor: "#B91C1C", color: "#fff", fontSize: "0.8125rem", fontWeight: 700,
-                cursor: "pointer", display: "flex", alignItems: "center", gap: "0.35rem",
-                boxShadow: "0 2px 4px rgba(185,28,28,0.3)"
-              }}
-            >
-              <span className="material-symbols-outlined" style={{ fontSize: 16 }}>download</span>
-              Download / Print PDF Ticket
-            </button>
-          </div>
-
         </div>
-
       </div>
     </div>
   );

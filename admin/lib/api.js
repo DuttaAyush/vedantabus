@@ -31,13 +31,26 @@ export async function adminFetch(endpoint, options = {}) {
       headers,
       credentials: 'include',
     });
-    // Auto-clean stale or expired tokens from localStorage on 401/403
+    // Auto-clean stale, revoked, or expired tokens from localStorage on 401/403
     if (typeof window !== 'undefined' && (res.status === 401 || res.status === 403)) {
       try {
         const cloned = res.clone();
         const data = await cloned.json();
-        if (data?.message && (data.message.includes('expired') || data.message.includes('Invalid access token') || data.message.includes('malformed'))) {
+        const msg = String(data?.message || '').toLowerCase();
+        if (
+          res.status === 401 ||
+          msg.includes('revoked') ||
+          msg.includes('no longer exists') ||
+          msg.includes('deactivated') ||
+          msg.includes('expired') ||
+          msg.includes('invalid access token') ||
+          msg.includes('malformed')
+        ) {
           localStorage.removeItem('admin_token');
+          localStorage.removeItem('admin_user');
+          if (window.location.pathname !== '/login') {
+            window.location.href = '/login';
+          }
         }
       } catch {}
     }

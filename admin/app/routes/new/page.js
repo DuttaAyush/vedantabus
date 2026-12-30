@@ -1,29 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
-
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-const AMENITIES = [
-  { id: "ac",       label: "AC",            icon: "ac_unit" },
-  { id: "wifi",     label: "Wi-Fi",         icon: "wifi" },
-  { id: "charging", label: "Charging Port", icon: "bolt" },
-  { id: "blanket",  label: "Blanket",       icon: "king_bed" },
-  { id: "water",    label: "Water Bottle",  icon: "water_drop" },
-  { id: "snacks",   label: "Snacks",        icon: "restaurant" },
-  { id: "gps",      label: "GPS Tracking",  icon: "gps_fixed" },
-];
-
-const CITIES   = ["Nagpur", "Pune", "Mumbai", "Delhi", "Bangalore", "Hyderabad", "Chennai", "Kolkata", "Ahmedabad", "Jaipur", "Varanasi", "Surat"];
-const BUSES    = ["MH 31 AB 1234", "MH 04 CD 5678", "DL 01 EF 9012", "GJ 05 AB 3456"];
-const BUS_TYPES = ["Volvo AC (Semi Sleeper)", "BharatBenz AC Sleeper 2+1", "Seater Recliner", "Non-AC Sleeper"];
-const DRIVERS  = ["Suresh Patil", "Ramesh Kumar", "Vijay Singh", "Arun Sharma"];
 
 // ── Shared style helpers ──────────────────────────────────────────────────────
 
@@ -40,16 +23,6 @@ const inputStyle = (withIcon) => ({
   backgroundColor: "#fff",
   outline: "none",
   boxSizing: "border-box",
-});
-
-const selectStyle = (withIcon) => ({
-  ...inputStyle(withIcon),
-  appearance: "none",
-  cursor: "pointer",
-  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24'%3E%3Cpath fill='%2394A3B8' d='M7 10l5 5 5-5z'/%3E%3C/svg%3E")`,
-  backgroundRepeat: "no-repeat",
-  backgroundPosition: "right 10px center",
-  paddingRight: 28,
 });
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -107,26 +80,33 @@ export default function NewRoutePage() {
   const router = useRouter();
   const [isSubmitting,      setIsSubmitting]      = useState(false);
   const [errorMsg,          setErrorMsg]          = useState("");
-  const [activeDays,       setActiveDays]       = useState(new Set(["Mon", "Tue", "Wed", "Thu", "Fri"]));
-  const [stops,            setStops]            = useState(["Wardha", "Amravati", "Akola", "Shegaon"]);
+  const [stops,            setStops]            = useState([]);
   const [stopSearch,       setStopSearch]       = useState("");
-  const [selectedAmenities,setSelectedAmenities]= useState(new Set(["ac", "wifi", "charging"]));
   const [notes,            setNotes]            = useState("");
   const [form,             setForm]             = useState({
-    fromCity:  "Nagpur",
-    toCity:    "Pune",
-    routeName: "Nagpur - Pune Express",
-    routeCode: "RT001",
-    distance:  "710",
-    duration:  "12h 30m",
-    fareMin:   "800",
-    fareMax:   "1,200",
-    busNumber: "MH 31 AB 1234",
-    busType:   "Volvo AC (Semi Sleeper)",
-    driver:    "Suresh Patil",
+    fromCity:  "",
+    toCity:    "",
+    routeName: "",
+    routeCode: "RT-001",
+    distance:  "",
+    duration:  "",
+    fareMin:   "",
+    fareMax:   "",
   });
 
-  const toggleDay       = (d)  => setActiveDays(s  => { const n = new Set(s); n.has(d)  ? n.delete(d)  : n.add(d);  return n; });
+  useEffect(() => {
+    adminFetch("/api/admin/routes")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const list = Array.isArray(data) ? data : data?.data || [];
+        if (Array.isArray(list)) {
+          const nextCode = `RT-${String(list.length + 1).padStart(3, "0")}`;
+          setForm((f) => ({ ...f, routeCode: nextCode }));
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const toggleAmenity   = (id) => setSelectedAmenities(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const removeStop      = (st) => setStops(s => s.filter(x => x !== st));
   const addStop         = ()   => {
@@ -154,6 +134,10 @@ export default function NewRoutePage() {
 
     setIsSubmitting(true);
     try {
+      const fareRangeStr =
+        form.fareMin.trim() || form.fareMax.trim()
+          ? `₹${form.fareMin.trim() || "0"} - ₹${form.fareMax.trim() || "—"}`
+          : "";
       const res = await adminFetch("/api/admin/routes", {
         method: "POST",
         body: JSON.stringify({
@@ -161,6 +145,8 @@ export default function NewRoutePage() {
           destinationCity: form.toCity.trim(),
           distanceKm: dist,
           waypoints: stops,
+          fareRange: fareRangeStr || undefined,
+          description: notes.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -215,9 +201,13 @@ export default function NewRoutePage() {
                 <Label required>From City</Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="location_on" />
-                  <select value={form.fromCity} onChange={setField("fromCity")} style={selectStyle(true)}>
-                    {CITIES.map(c => <option key={c}>{c}</option>)}
-                  </select>
+                  <input
+                    type="text"
+                    value={form.fromCity}
+                    onChange={setField("fromCity")}
+                    placeholder="e.g. Nagpur"
+                    style={inputStyle(true)}
+                  />
                 </div>
               </div>
               {/* To City */}
@@ -225,16 +215,20 @@ export default function NewRoutePage() {
                 <Label required>To City</Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="location_on" />
-                  <select value={form.toCity} onChange={setField("toCity")} style={selectStyle(true)}>
-                    {CITIES.map(c => <option key={c}>{c}</option>)}
-                  </select>
+                  <input
+                    type="text"
+                    value={form.toCity}
+                    onChange={setField("toCity")}
+                    placeholder="e.g. Pune"
+                    style={inputStyle(true)}
+                  />
                 </div>
               </div>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
               {/* Route Name */}
               <div>
-                <Label required>Route Name</Label>
+                <Label>Route Name <span style={{ fontSize: "0.75rem", color: "#94A3B8", fontWeight: 400 }}>(Optional)</span></Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="directions_bus" />
                   <input value={form.routeName} onChange={setField("routeName")} placeholder="e.g. Nagpur - Pune Express" style={inputStyle(true)} />
@@ -242,10 +236,10 @@ export default function NewRoutePage() {
               </div>
               {/* Route Code */}
               <div>
-                <Label>Route Code / ID <span style={{ fontSize: "0.75rem", color: "#94A3B8", fontWeight: 400 }}>(Optional)</span></Label>
+                <Label>Route Code / ID <span style={{ fontSize: "0.75rem", color: "#94A3B8", fontWeight: 400 }}>(Auto-generated)</span></Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="tag" />
-                  <input value={form.routeCode} onChange={setField("routeCode")} placeholder="e.g. RT001" style={inputStyle(true)} />
+                  <input value={form.routeCode} onChange={setField("routeCode")} placeholder="e.g. RT-001" style={inputStyle(true)} />
                 </div>
               </div>
             </div>
@@ -304,11 +298,11 @@ export default function NewRoutePage() {
                 <Label required>Distance (km)</Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="straighten" />
-                  <input value={form.distance} onChange={setField("distance")} type="number" style={inputStyle(true)} />
+                  <input value={form.distance} onChange={setField("distance")} type="number" placeholder="e.g. 710" style={inputStyle(true)} />
                 </div>
               </div>
               <div>
-                <Label required>Estimated Duration</Label>
+                <Label>Estimated Duration</Label>
                 <div style={{ position: "relative" }}>
                   <FieldIcon icon="schedule" />
                   <input value={form.duration} onChange={setField("duration")} placeholder="e.g. 12h 30m" style={inputStyle(true)} />
@@ -325,66 +319,6 @@ export default function NewRoutePage() {
                   <input value={form.fareMax} onChange={setField("fareMax")} placeholder="Max" style={{ ...inputStyle(false), flex: 1 }} />
                 </div>
               </div>
-            </div>
-          </SectionCard>
-
-          {/* Section 3: Bus & Driver Details */}
-          <SectionCard icon="directions_bus" title="Bus & Driver Details" subtitle="Assign bus and driver for this route">
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1rem" }}>
-              <div>
-                <Label required>Bus Number</Label>
-                <div style={{ position: "relative" }}>
-                  <FieldIcon icon="directions_bus" />
-                  <select value={form.busNumber} onChange={setField("busNumber")} style={selectStyle(true)}>
-                    {BUSES.map(b => <option key={b}>{b}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <Label>Bus Type</Label>
-                <div style={{ position: "relative" }}>
-                  <FieldIcon icon="airline_seat_recline_extra" />
-                  <select value={form.busType} onChange={setField("busType")} style={selectStyle(true)}>
-                    {BUS_TYPES.map(t => <option key={t}>{t}</option>)}
-                  </select>
-                </div>
-              </div>
-              <div>
-                <Label required>Driver</Label>
-                <div style={{ position: "relative" }}>
-                  <FieldIcon icon="person" />
-                  <select value={form.driver} onChange={setField("driver")} style={selectStyle(true)}>
-                    {DRIVERS.map(d => <option key={d}>{d}</option>)}
-                  </select>
-                </div>
-              </div>
-            </div>
-          </SectionCard>
-
-          {/* Section 4: Services & Amenities */}
-          <SectionCard icon="settings" title="Services & Amenities" subtitle="Select amenities available on this route">
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.625rem" }}>
-              {AMENITIES.map(a => {
-                const on = selectedAmenities.has(a.id);
-                return (
-                  <button
-                    key={a.id}
-                    onClick={() => toggleAmenity(a.id)}
-                    style={{
-                      display: "inline-flex", alignItems: "center", gap: "0.375rem",
-                      padding: "0.4rem 0.875rem", borderRadius: 20,
-                      border: on ? "none" : "1px solid #E2E8F0",
-                      backgroundColor: on ? "#FEE2E2" : "#fff",
-                      color: on ? "#B91C1C" : "#64748B",
-                      fontSize: "0.8125rem", fontWeight: on ? 600 : 400,
-                      cursor: "pointer", transition: "all 150ms",
-                    }}
-                  >
-                    <span className="material-symbols-outlined" style={{ fontSize: 15 }}>{a.icon}</span>
-                    {a.label}
-                  </button>
-                );
-              })}
             </div>
           </SectionCard>
 
@@ -462,28 +396,6 @@ export default function NewRoutePage() {
         {/* ── RIGHT COLUMN ── */}
         <div style={{ width: 300, flexShrink: 0, position: "sticky", top: 80 }}>
 
-          {/* Operating Days */}
-          <SideCard icon="calendar_today" title="Operating Days" subtitle="Select the days this route runs">
-            <div style={{ display: "flex", gap: "0.375rem", flexWrap: "wrap" }}>
-              {DAYS.map(d => {
-                const on = activeDays.has(d);
-                return (
-                  <button
-                    key={d}
-                    onClick={() => toggleDay(d)}
-                    style={{
-                      width: 36, height: 36, borderRadius: "50%", border: "none",
-                      backgroundColor: on ? "#B91C1C" : "#F1F5F9",
-                      color: on ? "#fff" : "#94A3B8",
-                      fontSize: "0.6875rem", fontWeight: 700, cursor: "pointer",
-                      transition: "all 150ms",
-                    }}
-                  >{d}</button>
-                );
-              })}
-            </div>
-          </SideCard>
-
           {/* Route Preview */}
           <SideCard icon="route" title="Route Preview" subtitle="Visual representation of the route">
             <div style={{ display: "flex", gap: "1rem" }}>
@@ -521,10 +433,9 @@ export default function NewRoutePage() {
               {/* Stats */}
               <div style={{ display: "flex", flexDirection: "column", gap: "0.875rem", flexShrink: 0 }}>
                 {[
-                  { icon: "straighten",      label: "Distance",       value: `${form.distance} km` },
-                  { icon: "schedule",        label: "Duration",       value: form.duration },
-                  { icon: "currency_rupee",  label: "Estimated Fare", value: `₹${form.fareMin} - ${form.fareMax}` },
-                  { icon: "directions_bus",  label: "Bus Type",       value: form.busType.split("(")[0].trim() },
+                  { icon: "straighten",      label: "Distance",       value: form.distance ? `${form.distance} km` : "—" },
+                  { icon: "schedule",        label: "Duration",       value: form.duration || "—" },
+                  { icon: "currency_rupee",  label: "Estimated Fare", value: form.fareMin || form.fareMax ? `₹${form.fareMin || 0} - ${form.fareMax || "—"}` : "—" },
                   { icon: "transit_enterexit", label: "Total Stops",   value: String(stops.length) },
                 ].map(s => (
                   <div key={s.label}>

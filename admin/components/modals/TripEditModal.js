@@ -72,7 +72,7 @@ const UPPER_DECK_SEATS = [
 ];
 
 export default function TripEditModal({ isOpen = true, onClose, tripId: propTripId, onOpenSeats, onUpdated }) {
-  const tripId = propTripId || "TRP1001";
+  const tripId = propTripId || null;
   const router = useRouter();
 
   const [routesList, setRoutesList] = useState(DEFAULT_ROUTES);
@@ -104,10 +104,13 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState('');
   const [feedbackType, setFeedbackType] = useState('success');
+  const [tripStatus, setTripStatus] = useState('Scheduled');
+  const [actualRevenue, setActualRevenue] = useState(0);
 
-  // Load existing trip data if available
+  // Load existing trip data only when modal is open with a valid tripId
   useEffect(() => {
-    adminFetch(`/api/admin/trips/${tripId}`)
+    if (!isOpen || !tripId) return;
+    adminFetch(`/api/admin/trips/${encodeURIComponent(tripId)}`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data?.data) {
@@ -117,10 +120,19 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
           if (t.seatPricingConfig) setSeatPricingConfig(t.seatPricingConfig);
           if (t.seatStatuses) setSeatStatuses(t.seatStatuses);
           if (t.baseFare) setLowerDeckBaseFare(Number(t.baseFare));
+          if (t.status) setTripStatus(t.status);
+          if (Array.isArray(t.bookings)) {
+            const actual = t.bookings
+              .filter(b => b.status === 'Confirmed' || b.status === 'Pending')
+              .reduce((sum, b) => sum + Number(b.totalAmount || 0), 0);
+            setActualRevenue(actual);
+          } else {
+            setActualRevenue(0);
+          }
         }
       })
       .catch(() => {});
-  }, [tripId]);
+  }, [isOpen, tripId]);
 
   const currentRoute = routesList.find(r => r.id === selectedRouteId) || routesList[0];
   const currentBus = busesList.find(b => b.plate === selectedBusPlate) || busesList[0];
@@ -246,21 +258,21 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
   };
 
   return (
-    <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Trip ${tripId || ""}`} subtitle={"Update trip schedule, vehicle assignment, and deck pricing overrides."}>
+    <AdminModal isOpen={isOpen} onClose={onClose} title="Edit Trip & Seat Pricing" subtitle={"Update trip schedule, vehicle assignment, and deck pricing overrides."}>
       {/* Breadcrumb */}
       <div style={{ display: "flex", alignItems: "center", gap: "0.375rem", marginBottom: "0.625rem", fontSize: "0.8125rem" }}>
         <Link href="/dashboard" style={{ color: "#64748B", textDecoration: "none" }}>Dashboard</Link>
         <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
         <Link href="/trips" style={{ color: "#64748B", textDecoration: "none" }}>Trips</Link>
         <span className="material-symbols-outlined" style={{ fontSize: 14, color: "#94A3B8" }}>chevron_right</span>
-        <span style={{ color: "#0F172A", fontWeight: 600 }}>Edit Trip #{tripId}</span>
+        <span style={{ color: "#0F172A", fontWeight: 600 }}>Edit Trip</span>
       </div>
 
       {/* Header */}
       <div style={{ marginBottom: "1.25rem", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}>
         <div>
           <h1 style={{ fontFamily: "var(--font-inter, 'Inter', sans-serif)", fontSize: "1.875rem", fontWeight: 700, color: "#0F172A", lineHeight: 1.2, margin: 0 }}>
-            Edit Trip #{tripId} &amp; 36-Seat Pricing
+            Edit Trip &amp; 36-Seat Pricing
           </h1>
           <p style={{ fontSize: "0.875rem", color: "#64748B", marginTop: "0.25rem" }}>
             Adjust journey timings, bus allocation, and custom Upper &amp; Lower deck berth fare presets.
@@ -372,78 +384,7 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
             </div>
           </div>
 
-          {/* 4. 36-Seat Deck Pricing Presets */}
-          <div style={{ ...CARD_SECTION, borderColor: "#FED7AA", backgroundColor: "#FFFBF5" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#9A3412" }}>
-                  Deck Pricing Presets (36 Sleeper Berths)
-                </h3>
-                <span style={{ fontSize: "0.72rem", color: "#C2410C" }}>
-                  Bulk adjust prices for Lower Deck (L1-L18) and Upper Deck (U1-U18)
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={applyPresetToAllSeats}
-                style={{
-                  padding: "0.45rem 0.85rem", borderRadius: 6, border: "none",
-                  backgroundColor: "#EA580C", color: "#fff", fontSize: "0.75rem",
-                  fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.25rem"
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>sync</span>
-                Apply Preset Fares to All 36 Berths
-              </button>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1rem" }}>
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Lower Deck Fare (₹)
-                </label>
-                <input
-                  type="number"
-                  min="100"
-                  step="50"
-                  value={lowerDeckBaseFare}
-                  onChange={e => setLowerDeckBaseFare(e.target.value)}
-                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
-                />
-              </div>
-
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Upper Deck Fare (₹)
-                </label>
-                <input
-                  type="number"
-                  min="100"
-                  step="50"
-                  value={upperDeckBaseFare}
-                  onChange={e => setUpperDeckBaseFare(e.target.value)}
-                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
-                />
-              </div>
-
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Single Window Premium (₹)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="25"
-                  value={singleWindowSurcharge}
-                  onChange={e => setSingleWindowSurcharge(e.target.value)}
-                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* 5. Interactive 36-Berth Visual Layout */}
+          {/* 4. Interactive 36-Berth Visual Layout */}
           <div style={CARD_SECTION}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem" }}>
               <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#0F172A" }}>
@@ -610,6 +551,77 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
             )}
           </div>
 
+          {/* 5. 36-Seat Deck Pricing Presets */}
+          <div style={{ ...CARD_SECTION, borderColor: "#FED7AA", backgroundColor: "#FFFBF5" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#9A3412" }}>
+                  Deck Pricing Presets (36 Sleeper Berths)
+                </h3>
+                <span style={{ fontSize: "0.72rem", color: "#C2410C" }}>
+                  Bulk adjust prices for Lower Deck (L1-L18) and Upper Deck (U1-U18)
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={applyPresetToAllSeats}
+                style={{
+                  padding: "0.45rem 0.85rem", borderRadius: 6, border: "none",
+                  backgroundColor: "#EA580C", color: "#fff", fontSize: "0.75rem",
+                  fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: "0.25rem"
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>sync</span>
+                Apply Preset Fares to All 36 Berths
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1rem" }}>
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Lower Deck Fare (₹)
+                </label>
+                <input
+                  type="number"
+                  min="100"
+                  step="50"
+                  value={lowerDeckBaseFare}
+                  onChange={e => setLowerDeckBaseFare(e.target.value)}
+                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
+                />
+              </div>
+
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Upper Deck Fare (₹)
+                </label>
+                <input
+                  type="number"
+                  min="100"
+                  step="50"
+                  value={upperDeckBaseFare}
+                  onChange={e => setUpperDeckBaseFare(e.target.value)}
+                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
+                />
+              </div>
+
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Single Window Premium (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="25"
+                  value={singleWindowSurcharge}
+                  onChange={e => setSingleWindowSurcharge(e.target.value)}
+                  style={{ width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1", borderRadius: 6, fontWeight: 700 }}
+                />
+              </div>
+            </div>
+          </div>
+
         </div>
 
         {/* ── RIGHT COLUMN ── */}
@@ -620,11 +632,25 @@ export default function TripEditModal({ isOpen = true, onClose, tripId: propTrip
               <div style={{ fontSize: "0.6875rem", color: "#94A3B8", textTransform: "uppercase", fontWeight: 700 }}>
                 Trip Commercials
               </div>
-              <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "#FBBF24", marginTop: "0.25rem" }}>
-                ₹{totalTripGrossRevenue.toLocaleString('en-IN')}
-              </div>
-              <div style={{ fontSize: "0.72rem", color: "#94A3B8" }}>
-                Potential Gross Revenue (36 Berths)
+              <div style={{ display: "grid", gridTemplateColumns: tripStatus === "Scheduled" ? "1fr 1fr" : "1fr", gap: "0.75rem", marginTop: "0.35rem" }}>
+                <div>
+                  <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "#FBBF24" }}>
+                    ₹{totalTripGrossRevenue.toLocaleString('en-IN')}
+                  </div>
+                  <div style={{ fontSize: "0.7rem", color: "#94A3B8" }}>
+                    Potential / Expected
+                  </div>
+                </div>
+                {tripStatus === "Scheduled" && (
+                  <div style={{ borderLeft: "1px solid rgba(255,255,255,0.15)", paddingLeft: "0.75rem" }}>
+                    <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "#34D399" }}>
+                      ₹{actualRevenue.toLocaleString('en-IN')}
+                    </div>
+                    <div style={{ fontSize: "0.7rem", color: "#94A3B8" }}>
+                      Actual Revenue
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
             <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "0.65rem", fontSize: "0.8125rem" }}>

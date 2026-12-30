@@ -46,6 +46,7 @@ export default function PackageBookingsPage() {
   const [loading, setLoading]         = useState(true);
   const [error, setError]             = useState("");
   const [activeTab, setActiveTab]     = useState("All");
+  const [statusFilter, setStatusFilter] = useState("Successful"); // 'Successful' | 'Failed' | 'All'
   const [search, setSearch]           = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages]   = useState(1);
@@ -56,12 +57,14 @@ export default function PackageBookingsPage() {
   // Stats computed from current page data — full counts come from pagination total
   const [stats, setStats] = useState({ total: 0, confirmed: 0, pending: 0, cancelled: 0, refunded: 0 });
 
-  const fetchBookings = useCallback(async (page = 1, tab = "All", q = "") => {
+  const fetchBookings = useCallback(async (page = 1, tab = "All", q = "", stFilter = statusFilter) => {
     setLoading(true);
     setError("");
     try {
       const params = new URLSearchParams({ page: String(page), limit: String(pageSize) });
       if (tab !== "All") params.set("category", tab);
+      if (stFilter === "Successful") params.set("status", "Confirmed");
+      else if (stFilter === "Failed") params.set("status", "Cancelled");
       // Note: search is client-side filtered since the backend doesn't support text search yet
       const res = await adminFetch(`/api/admin/package-bookings?${params}`);
       const data = await res.json();
@@ -112,14 +115,20 @@ export default function PackageBookingsPage() {
   }, []);
 
   useEffect(() => {
-    fetchBookings(1, "All", "");
+    fetchBookings(1, "All", "", "Successful");
     fetchStats();
   }, [fetchBookings, fetchStats]);
 
   const handleTabChange = (tab) => {
     setActiveTab(tab);
     setCurrentPage(1);
-    fetchBookings(1, tab, search);
+    fetchBookings(1, tab, search, statusFilter);
+  };
+
+  const handleStatusFilterChange = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setCurrentPage(1);
+    fetchBookings(1, activeTab, search, nextStatus);
   };
 
   const handleSearchChange = (val) => {
@@ -129,7 +138,7 @@ export default function PackageBookingsPage() {
 
   const handlePageChange = (p) => {
     setCurrentPage(p);
-    fetchBookings(p, activeTab, search);
+    fetchBookings(p, activeTab, search, statusFilter);
   };
 
   const handleStatusChange = async (bookingId, newStatus) => {
@@ -269,7 +278,7 @@ export default function PackageBookingsPage() {
               />
             </div>
             <button
-              onClick={() => { setSearch(""); setActiveTab("All"); setCurrentPage(1); fetchBookings(1, "All", ""); }}
+              onClick={() => { setSearch(""); setActiveTab("All"); setStatusFilter("Successful"); setCurrentPage(1); fetchBookings(1, "All", "", "Successful"); }}
               style={{
                 display: "flex", alignItems: "center", gap: "0.3rem",
                 padding: "0.4375rem 0.75rem", border: "1px solid #E2E8F0",
@@ -282,34 +291,56 @@ export default function PackageBookingsPage() {
             </button>
           </div>
 
-          {/* Category Filter Tabs */}
-          <div style={{ flexShrink: 0, padding: "0 1.25rem 0.875rem", display: "flex", gap: "0.5rem", borderBottom: "1px solid #F1F5F9" }}>
-            {[
-              { label: "All",           key: "All",           icon: null },
-              { label: "Spiritual",     key: "Spiritual",     icon: "temple_hindu", color: "#B45309" },
-              { label: "Domestic",      key: "Domestic",      icon: "landscape",    color: "#0F766E" },
-              { label: "International", key: "International", icon: "public",       color: "#4338CA" },
-            ].map(tab => {
-              const isSelected = activeTab === tab.key;
-              return (
-                <button
-                  key={tab.key}
-                  onClick={() => handleTabChange(tab.key)}
-                  style={{
-                    display: "inline-flex", alignItems: "center", gap: "0.35rem",
-                    padding: "0.375rem 0.75rem", borderRadius: 20,
-                    fontSize: "0.75rem", fontWeight: 600, cursor: "pointer",
-                    border: isSelected && tab.key === "All" ? "none" : isSelected ? `1.5px solid ${tab.color}` : "1px solid #E2E8F0",
-                    backgroundColor: isSelected && tab.key === "All" ? "#B91C1C" : isSelected ? "#F8FAFC" : "#fff",
-                    color: isSelected && tab.key === "All" ? "#fff" : isSelected ? "#0F172A" : "#64748B",
-                    transition: "all 150ms",
-                  }}
-                >
-                  {tab.icon && <span className="material-symbols-outlined" style={{ fontSize: 14, color: tab.color }}>{tab.icon}</span>}
-                  {tab.label}
-                </button>
-              );
-            })}
+          {/* Category Filter Tabs + Status Dropdown */}
+          <div style={{ flexShrink: 0, padding: "0 1.25rem 0.875rem", display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", borderBottom: "1px solid #F1F5F9", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+              {[
+                { label: "All",           key: "All",           icon: null },
+                { label: "Spiritual",     key: "Spiritual",     icon: "temple_hindu", color: "#B45309" },
+                { label: "Domestic",      key: "Domestic",      icon: "landscape",    color: "#0F766E" },
+                { label: "International", key: "International", icon: "public",       color: "#4338CA" },
+              ].map(tab => {
+                const isSelected = activeTab === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    onClick={() => handleTabChange(tab.key)}
+                    style={{
+                      display: "inline-flex", alignItems: "center", gap: "0.35rem",
+                      padding: "0.375rem 0.75rem", borderRadius: 20,
+                      fontSize: "0.75rem", fontWeight: 600, cursor: "pointer",
+                      border: isSelected && tab.key === "All" ? "none" : isSelected ? `1.5px solid ${tab.color}` : "1px solid #E2E8F0",
+                      backgroundColor: isSelected && tab.key === "All" ? "#B91C1C" : isSelected ? "#F8FAFC" : "#fff",
+                      color: isSelected && tab.key === "All" ? "#fff" : isSelected ? "#0F172A" : "#64748B",
+                      transition: "all 150ms",
+                    }}
+                  >
+                    {tab.icon && <span className="material-symbols-outlined" style={{ fontSize: 14, color: tab.color }}>{tab.icon}</span>}
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <select
+              value={statusFilter}
+              onChange={(e) => handleStatusFilterChange(e.target.value)}
+              style={{
+                padding: "0.4rem 0.75rem",
+                borderRadius: 8,
+                border: "1px solid #E2E8F0",
+                backgroundColor: "#fff",
+                color: "#0F172A",
+                fontSize: "0.8rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                outline: "none",
+              }}
+            >
+              <option value="Successful">Successful Bookings</option>
+              <option value="Failed">Failed / Cancelled Bookings</option>
+              <option value="All">All Bookings</option>
+            </select>
           </div>
 
           {/* Error Banner */}

@@ -1,9 +1,10 @@
 import { Router, Request, Response } from 'express';
 import { prisma } from '../../prisma';
-import { sendSuccess, sendError } from '../../utils/response';
+import { sendSuccess, sendError, sendRouteError } from '../../utils/response';
 import { expireOverduePendingPayments } from '../payments';
 import { reconcilePendingRefund } from './payments';
 import { clearSeatGenderMarkers, toSeatStatusMap } from '../../utils/seatStatus';
+import { isEmailConfigured, sendBookingConfirmationEmail } from '../../services/emailService';
 
 const router = Router();
 
@@ -49,7 +50,7 @@ router.get('/', async (req: Request, res: Response) => {
     });
   } catch (err) {
     console.error('[admin/bookings GET]', err);
-    return sendError(res, 'Failed to fetch bookings.', 500);
+    return sendRouteError(res, err, 'Failed to fetch bookings.', 500);
   }
 });
 
@@ -73,7 +74,7 @@ router.get('/:id', async (req: Request, res: Response) => {
     return sendSuccess(res, booking);
   } catch (err) {
     console.error('[admin/bookings/:id GET]', err);
-    return sendError(res, 'Failed to fetch booking.', 500);
+    return sendRouteError(res, err, 'Failed to fetch booking.', 500);
   }
 });
 
@@ -129,6 +130,80 @@ router.patch('/:id/status', async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[admin/bookings/:id/status]', err);
     return sendError(res, 'Failed to update booking status.', 500);
+  }
+});
+
+// ── POST /api/admin/bookings/:id/resend-ticket ────────────────────
+router.post('/:id/resend-ticket', async (req: Request, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const booking = await prisma.busBooking.findUnique({
+      where: { id },
+      include: {
+        user: true,
+        trip: { include: { route: true, bus: true } },
+        payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+    });
+    if (!booking) return sendError(res, 'Booking not found.', 404);
+    const toEmail = String(booking.user?.email || '').trim();
+    if (!toEmail) return sendError(res, 'Customer does not have an email address on file.', 400);
+    if (!isEmailConfigured()) {
+      return sendError(res, 'Email service is not configured on the backend server.', 503);
+    }
+
+    const trip = booking.trip;
+    const route = trip?.route;
+    const depDate = trip?.departureDatetime ? new Date(trip.departureDatetime) : null;
+    const arrDate = trip?.arrivalDatetime ? new Date(trip.arrivalDatetime) : null;
+    const seats = Array.isArray(booking.seatNumbers) ? booking.seatNumbers : [];
+    const customerName = booking.user?.name || 'Traveller';
+    const passengers = Array.isArray(booking.passengerDetails) && (booking.passengerDetails as any[]).length > 0
+      ? (booking.passengerDetails as any[])
+      : seats.map((seat: string, idx: number) => ({
+          name: idx === 0 ? customerName : `Passenger ${idx + 1}`,
+          seat,
+        }));
+    const latestPay = booking.payments?.[0];
+
+    const emailRes = await sendBookingConfirmationEmail({
+      toEmail,
+      customerName,
+      bookingType: 'BUS',
+      bookingId: booking.id,
+      status: booking.status,
+      title: route ? `${route.originCity} -> ${route.destinationCity}` : 'Bus Ticket Booking',
+      subtitle: trip?.bus?.type || 'AC Sleeper Coach',
+      travelDateLabel: depDate
+        ? depDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' })
+        : 'Scheduled',
+      departureLabel: depDate
+        ? `${depDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })} at ${depDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })} IST`
+        : undefined,
+      arrivalLabel: arrDate
+        ? `${arrDate.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', timeZone: 'Asia/Kolkata' })} at ${arrDate.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })} IST`
+        : undefined,
+      coachOrTransportLabel: trip?.bus?.type || 'Volvo AC Sleeper',
+      busPlate: trip?.bus?.plateNumber || undefined,
+      seatsOrCountLabel: seats.join(', ') || 'Assigned',
+      passengers,
+      fareBreakdown: (booking.fareBreakdown as any) || null,
+      totalAmount: Number(booking.totalAmount || 0),
+      currency: latestPay?.currency || 'INR',
+      merchantOrderId: latestPay?.merchantOrderId,
+      providerTransactionId: latestPay?.providerTransactionId,
+      paymentMethod: latestPay?.paymentMethod,
+      paidAt: latestPay?.paidAt,
+    });
+
+    if (!emailRes.success) {
+      return sendError(res, 'Failed to send e-ticket email.', 502);
+    }
+
+    return sendSuccess(res, { sentTo: toEmail, provider: emailRes.provider }, `E-ticket email sent to ${toEmail}.`);
+  } catch (err) {
+    console.error('[admin/bookings/:id/resend-ticket POST]', err);
+    return sendError(res, 'Failed to resend ticket email.', 500);
   }
 });
 

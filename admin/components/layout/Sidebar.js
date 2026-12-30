@@ -114,13 +114,14 @@ export default function Sidebar({ isOpen, onClose }) {
             </div>
           </Link>
 
-          {/* Close button on mobile */}
+          {/* Close button on mobile only */}
           <button
             onClick={onClose}
             aria-label="Close sidebar"
+            className="admin-mobile-only"
             style={{
               background: "none", border: "none", color: "#94A3B8", cursor: "pointer",
-              display: "flex", padding: 4
+              padding: 4
             }}
           >
             <span className="material-symbols-outlined" style={{ fontSize: 20 }}>close</span>

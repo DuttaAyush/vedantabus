@@ -114,7 +114,10 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/40 backdrop-blur-xs overflow-x-hidden overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-900/40 backdrop-blur-xs overflow-x-hidden overflow-y-auto print:p-0 print:bg-white print:static print:overflow-visible"
+    >
       <style jsx global>{`
         @media print {
           body * {
@@ -143,7 +146,10 @@ export default function PrintableBoardingPassModal({ isOpen, onClose, ticketData
         }
       `}</style>
 
-      <div className="relative w-full max-w-3xl my-auto bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:border-none print:shadow-none">
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-3xl my-auto bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] print:max-h-none print:border-none print:shadow-none"
+      >
         {/* TOP ACTION BAR */}
         <div className="no-print bg-white text-slate-900 px-6 py-3.5 flex items-center justify-between shrink-0 border-b border-slate-200">
           <div className="text-sm font-semibold text-slate-900">

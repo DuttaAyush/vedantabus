@@ -184,6 +184,7 @@ export default function TripsPage() {
             return {
               id: t.id.length > 8 ? t.id.slice(0, 8).toUpperCase() : t.id,
               realId: t.id,
+              routeId: t.routeId || t.route?.id || "",
               from: t.route?.originCity || "Origin",
               to: t.route?.destinationCity || "Destination",
               via: t.route?.distanceKm ? `${t.route.distanceKm} km Express` : "Express Route",
@@ -562,20 +563,21 @@ export default function TripsPage() {
                   return (
                     <tr
                       key={t.id}
-                      style={{ borderBottom: idx < paginatedTrips.length - 1 ? "1px solid #F8FAFC" : "none" }}
+                      onClick={() => setEditingTripId(t.realId || t.id)}
+                      style={{ borderBottom: idx < paginatedTrips.length - 1 ? "1px solid #F8FAFC" : "none", cursor: "pointer" }}
                       onMouseEnter={e => e.currentTarget.style.backgroundColor = "#FAFAFA"}
                       onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
                     >
                       {/* Trip ID */}
                       <td style={{ padding: "0.75rem 0.875rem", fontSize: "0.8125rem", fontWeight: 700, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>
-                        <button type="button" onClick={() => setSeatsTripId(t.id)} style={{ color: cancelled ? "#94A3B8" : "#B91C1C", background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); setEditingTripId(t.realId || t.id); }} style={{ color: cancelled ? "#94A3B8" : "#B91C1C", background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" }}>
                           {t.id}
                         </button>
                       </td>
 
                       {/* Route */}
-                      <td style={{ padding: "0.75rem 0.875rem" }}>
-                        <Link href={`/routes/new`} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
+                      <td style={{ padding: "0.75rem 0.875rem" }} onClick={(e) => e.stopPropagation()}>
+                        <Link href={t.routeId ? `/routes?edit=${encodeURIComponent(t.routeId)}` : "/routes"} prefetch={false} style={{ textDecoration: "none", color: "inherit" }}>
                           <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: cancelled ? "#94A3B8" : "#0F172A", whiteSpace: "nowrap" }}>
                             {t.from} <span style={{ color: "#B91C1C" }}>→</span> {t.to}
                           </div>
@@ -584,7 +586,7 @@ export default function TripsPage() {
                       </td>
 
                       {/* Bus */}
-                      <td style={{ padding: "0.75rem 0.875rem", maxWidth: 220 }}>
+                      <td style={{ padding: "0.75rem 0.875rem", maxWidth: 220 }} onClick={(e) => e.stopPropagation()}>
                         <Link href={`/buses?edit=${encodeURIComponent(t.plate)}`} prefetch={false} style={{ display: "flex", alignItems: "center", gap: "0.5rem", textDecoration: "none", color: "inherit" }}>
                           <BusThumbnail style={t.busStyle} />
                           <div style={{ minWidth: 0 }}>
@@ -614,7 +616,7 @@ export default function TripsPage() {
                       </td>
 
                       {/* Actions */}
-                      <td style={{ padding: "0.75rem 0.875rem", position: "relative" }}>
+                      <td style={{ padding: "0.75rem 0.875rem", position: "relative" }} onClick={(e) => e.stopPropagation()}>
                         <div style={{ display: "flex", alignItems: "center", gap: "0.375rem" }}>
                           <ActionBtn icon="event_seat" label="View Seats" variant="primary" disabled={cancelled} onClick={() => setSeatsTripId(t.realId || t.id)} />
                           <button
@@ -1105,6 +1107,7 @@ export default function TripsPage() {
         isOpen={Boolean(seatsTripId)}
         onClose={() => setSeatsTripId(null)}
         tripId={seatsTripId}
+        onEditTrip={(id) => setEditingTripId(id)}
       />
     </AdminShell>
   );

@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import https from 'https';
 import { Response } from 'express';
-import { sendSuccess, sendError } from '../../src/utils/response';
+import { sendSuccess, sendError, isDbPoolExhaustedError, sendRouteError } from '../../src/utils/response';
 import { sendOtpEmail } from '../../src/lib/emailjs';
 
 describe('Unit: Response Helpers & EmailJS Client', () => {
@@ -10,6 +10,7 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
       const res: Partial<Response> = {};
       res.status = jest.fn().mockReturnValue(res);
       res.json = jest.fn().mockReturnValue(res);
+      res.set = jest.fn().mockReturnValue(res);
       return res as Response;
     }
 
@@ -31,6 +32,35 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
       expect(res.json).toHaveBeenCalledWith({
         success: false,
         message: 'Bad request',
+      });
+    });
+
+    it('isDbPoolExhaustedError detects P2037 and pool messages', () => {
+      expect(isDbPoolExhaustedError({ code: 'P2037', message: 'Too many connections' })).toBe(true);
+      expect(isDbPoolExhaustedError({ code: 'P2024', message: 'Timed out' })).toBe(true);
+      expect(isDbPoolExhaustedError(new Error('FATAL: remaining connection slots are reserved'))).toBe(true);
+      expect(isDbPoolExhaustedError(new Error('Some unrelated validation failure'))).toBe(false);
+    });
+
+    it('sendRouteError returns 503 with Retry-After when DB pool is exhausted', () => {
+      const res = createRes();
+      sendRouteError(res, { code: 'P2037', message: 'FATAL: remaining connection slots are reserved' }, 'Fallback', 500);
+      expect(res.set).toHaveBeenCalledWith('Retry-After', '5');
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        code: 'DB_POOL_EXHAUSTED',
+        message: 'Database connections are temporarily busy. Please retry in a few seconds.',
+      });
+    });
+
+    it('sendRouteError delegates non-pool errors to fallback status and message', () => {
+      const res = createRes();
+      sendRouteError(res, new Error('Unexpected failure'), 'Failed to load data.', 500);
+      expect(res.status).toHaveBeenCalledWith(500);
+      expect(res.json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Failed to load data.',
       });
     });
   });

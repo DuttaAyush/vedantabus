@@ -3,6 +3,23 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { adminFetch } from "../../lib/api";
+
+const NOTIF_CLIENT_TTL_MS = 45 * 1000;
+let cachedNotifState = { items: null, fetchedAt: 0 };
+let inFlightNotifPromise = null;
+
+function formatRelativeTime(isoString) {
+  if (!isoString) return "";
+  const diffMs = Date.now() - new Date(isoString).getTime();
+  if (diffMs < 60000) return "Just now";
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  return `${days}d ago`;
+}
 
 export default function Topbar({ onToggleSidebar }) {
   const router = useRouter();
@@ -12,9 +29,10 @@ export default function Topbar({ onToggleSidebar }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const searchRef = useRef(null);
 
-  // Notification state
+  // Notification state (latest 3 real backend events)
   const [notifOpen, setNotifOpen] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(3);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const notifRef = useRef(null);
 
   // Admin dropdown state
@@ -33,11 +51,50 @@ export default function Topbar({ onToggleSidebar }) {
     }
   }, []);
 
-  const NOTIFICATIONS = [
-    { id: 1, title: "New Booking Confirmed", desc: "Booking #VB250915001 • Pune → Nagpur", time: "5m ago", icon: "confirmation_number", color: "#16A34A" },
-    { id: 2, title: "Trip Departure Notice", desc: "Bus MH-12-RN-4820 departed on schedule", time: "42m ago", icon: "directions_bus", color: "#2563EB" },
-    { id: 3, title: "Package Inquiry Received", desc: "Kashmir Holiday (5D/4N) by Priya D.", time: "2h ago", icon: "luggage", color: "#D97706" },
-  ];
+  useEffect(() => {
+    let active = true;
+    async function loadNotifications() {
+      try {
+        const now = Date.now();
+        let items = null;
+
+        if (cachedNotifState.items && now - cachedNotifState.fetchedAt < NOTIF_CLIENT_TTL_MS) {
+          items = cachedNotifState.items;
+        } else {
+          if (!inFlightNotifPromise) {
+            inFlightNotifPromise = adminFetch("/api/admin/dashboard/notifications")
+              .then(async (res) => {
+                if (!res.ok) return null;
+                const json = await res.json();
+                const list = Array.isArray(json?.data) ? json.data : [];
+                cachedNotifState = { items: list, fetchedAt: Date.now() };
+                return list;
+              })
+              .catch(() => null)
+              .finally(() => {
+                inFlightNotifPromise = null;
+              });
+          }
+          items = await inFlightNotifPromise;
+        }
+
+        if (!active || !Array.isArray(items)) return;
+        setNotifications(items);
+        const seenAt = Number(localStorage.getItem("admin_notif_seen_at") || 0);
+        const unread = items.filter((n) => new Date(n.createdAt).getTime() > seenAt).length;
+        setUnreadCount(unread);
+      } catch {}
+    }
+    loadNotifications();
+    return () => { active = false; };
+  }, []);
+
+  const handleMarkAllRead = () => {
+    setUnreadCount(0);
+    if (typeof window !== "undefined") {
+      localStorage.setItem("admin_notif_seen_at", String(Date.now()));
+    }
+  };
 
   // Close popovers on outside click
   useEffect(() => {
@@ -245,7 +302,7 @@ export default function Topbar({ onToggleSidebar }) {
               {unreadCount > 0 && (
                 <button
                   type="button"
-                  onClick={() => setUnreadCount(0)}
+                  onClick={handleMarkAllRead}
                   style={{
                     background: "none", border: "none",
                     color: "#B91C1C", fontSize: "0.75rem", fontWeight: 600,
@@ -258,9 +315,17 @@ export default function Topbar({ onToggleSidebar }) {
             </div>
 
             <div style={{ maxHeight: 280, overflowY: "auto" }}>
-              {NOTIFICATIONS.map((n) => (
+              {notifications.length === 0 ? (
+                <div style={{ padding: "1.25rem 1rem", textAlign: "center", fontSize: "0.75rem", color: "#94A3B8" }}>
+                  No recent activity yet.
+                </div>
+              ) : notifications.map((n) => (
                 <div
                   key={n.id}
+                  onClick={() => {
+                    setNotifOpen(false);
+                    if (n.href) router.push(n.href);
+                  }}
                   style={{
                     display: "flex", alignItems: "flex-start", gap: "0.625rem",
                     padding: "0.75rem 1rem",
@@ -282,7 +347,7 @@ export default function Topbar({ onToggleSidebar }) {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: "0.8125rem", fontWeight: 600, color: "#0F172A" }}>{n.title}</div>
                     <div style={{ fontSize: "0.75rem", color: "#64748B", marginTop: 1 }}>{n.desc}</div>
-                    <div style={{ fontSize: "0.6875rem", color: "#94A3B8", marginTop: 4 }}>{n.time}</div>
+                    <div style={{ fontSize: "0.6875rem", color: "#94A3B8", marginTop: 4 }}>{formatRelativeTime(n.createdAt)}</div>
                   </div>
                 </div>
               ))}

@@ -62,63 +62,43 @@ const AMENITIES = [
 
 const STATUS_DOTS = { "Active": "#22C55E", "In_Maintenance": "#F59E0B", "Retired": "#F87171" };
 
-const PHOTO_CATEGORIES = [
-  { id: "sleeper",   name: "Sleeper Berths" },
-  { id: "interiors", name: "Cabin Ambiance" },
-  { id: "exterior",  name: "Exterior Fleet" },
-  { id: "amenities", name: "Amenities & Tech" },
+const BUS_LAYOUT_OPTIONS = [
+  { value: "sleeper",   label: "Sleeper (1+2 RedBus 36-Berth)", seats: 36, style: "sleeper" },
+  { value: "sleeper40", label: "Sleeper (1+2 40-Berth)",       seats: 40, style: "sleeper" },
+  { value: "seater",    label: "Seater / Recliner (2+2 44-Seat)", seats: 44, style: "seater" },
+  { value: "seater49",  label: "Seater / Coach (2+2 49-Seat)",    seats: 49, style: "seater" },
 ];
 
-const CURATED_FLEET_PRESETS = [
-  {
-    url: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?q=80&w=1200&auto=format&fit=crop",
-    category: "sleeper",
-    categoryName: "Sleeper Berths",
-    caption: "36-Berth Luxury Sleeper Coach (1+2 Layout)",
-    badge: "Flagship Sleeper",
-    isPrimary: true,
-  },
-  {
-    url: "https://images.unsplash.com/photo-1519003722824-194d4455a60c?q=80&w=1200&auto=format&fit=crop",
-    category: "sleeper",
-    categoryName: "Sleeper Berths",
-    caption: "Lower Deck Single Window Berth with UV Tint",
-    badge: "Solo Traveler Choice",
-    isPrimary: false,
-  },
-  {
-    url: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?q=80&w=1200&auto=format&fit=crop",
-    category: "sleeper",
-    categoryName: "Sleeper Berths",
-    caption: "Upper Deck Double Sharing Berth with Reading Console",
-    badge: "Couples & Family",
-    isPrimary: false,
-  },
-  {
-    url: "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?q=80&w=1200&auto=format&fit=crop",
-    category: "interiors",
-    categoryName: "Cabin Ambiance",
-    caption: "Ambient Starlight LED Ceiling with Low Noise Acoustic Panels",
-    badge: "Mood Lighting",
-    isPrimary: false,
-  },
-  {
-    url: "https://images.unsplash.com/photo-1557223562-6c77ef16210f?q=80&w=1200&auto=format&fit=crop",
-    category: "exterior",
-    categoryName: "Exterior Fleet",
-    caption: "Aerodynamic Volvo Multi-Axle Exterior Coach",
-    badge: "Euro-6 Luxury",
-    isPrimary: false,
-  },
-  {
-    url: "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?q=80&w=1200&auto=format&fit=crop",
-    category: "amenities",
-    categoryName: "Amenities & Tech",
-    caption: "Dedicated 45W Type-C Fast Charger & Bedside Switch",
-    badge: "Fast Charging",
-    isPrimary: false,
-  },
+const BUS_IMAGE_OPTIONS = [
+  { id: "sleeper-coach",  label: "36-Berth Luxury Sleeper Coach",        url: "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?q=80&w=1200&auto=format&fit=crop" },
+  { id: "lower-berth",    label: "Lower Deck Single Window Berth",       url: "https://images.unsplash.com/photo-1519003722824-194d4455a60c?q=80&w=1200&auto=format&fit=crop" },
+  { id: "upper-berth",    label: "Upper Deck Double Sharing Berth",      url: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?q=80&w=1200&auto=format&fit=crop" },
+  { id: "cabin-ambiance", label: "Ambient Starlight LED Cabin",          url: "https://images.unsplash.com/photo-1570125909232-eb263c188f7e?q=80&w=1200&auto=format&fit=crop" },
+  { id: "volvo-exterior", label: "Aerodynamic Volvo Multi-Axle Exterior",url: "https://images.unsplash.com/photo-1557223562-6c77ef16210f?q=80&w=1200&auto=format&fit=crop" },
 ];
+
+function compressBusImageFile(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1000;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/webp", 0.8));
+      };
+      img.onerror = reject;
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
 
 // ── Sub-components ────────────────────────────────────────────────────────────
 
@@ -158,19 +138,18 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
   const [successMsg, setSuccessMsg] = useState("");
 
   const [regPlate, setRegPlate] = useState("");
+  const [layoutOption, setLayoutOption] = useState("sleeper");
   const [seats, setSeats] = useState(36);
   const [busTypeName, setBusTypeName] = useState("BharatBenz AC Sleeper (2+1)");
   const [busStyle, setBusStyle] = useState("sleeper");
   const [selectedAmenities, setSelectedAmenities] = useState(new Set(["wifi", "charging", "blanket", "gps", "water"]));
+  const [customAmenities, setCustomAmenities] = useState([]);
+  const [newAmenityInput, setNewAmenityInput] = useState("");
   const [status, setStatus] = useState("Active");
   const [lastServiced, setLastServiced] = useState("");
 
-  // Gallery Photos
-  const [photos, setPhotos] = useState([]);
-  const [newPhotoUrl, setNewPhotoUrl] = useState("");
-  const [newPhotoCategory, setNewPhotoCategory] = useState("sleeper");
-  const [newPhotoCaption, setNewPhotoCaption] = useState("");
-  const [newPhotoBadge, setNewPhotoBadge] = useState("");
+  const [selectedImageUrl, setSelectedImageUrl] = useState(BUS_IMAGE_OPTIONS[0].url);
+  const [uploadedImageName, setUploadedImageName] = useState("");
 
   useEffect(() => {
     if (!isOpen || !busId) return;
@@ -181,9 +160,13 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
         if (data.success && data.data) {
           const b = data.data;
           setRegPlate(b.plateNumber || "");
-          setSeats(b.totalSeats || 36);
+          const totalS = b.totalSeats || 36;
+          setSeats(totalS);
           setBusTypeName(b.type || "BharatBenz AC Sleeper (2+1)");
-          setBusStyle(b.busStyle || "sleeper");
+          const st = b.busStyle || "sleeper";
+          setBusStyle(st);
+          const matchedOpt = BUS_LAYOUT_OPTIONS.find(o => o.style === st && o.seats === totalS) || BUS_LAYOUT_OPTIONS.find(o => o.style === st);
+          if (matchedOpt) setLayoutOption(matchedOpt.value);
           setStatus(b.status || "Active");
           if (b.lastServiced) {
             setLastServiced(new Date(b.lastServiced).toISOString().split("T")[0]);
@@ -191,29 +174,15 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
           if (b.amenities && typeof b.amenities === "object") {
             const keys = Object.keys(b.amenities).filter(k => b.amenities[k]);
             setSelectedAmenities(new Set(keys));
+            const extras = keys
+              .filter(k => !AMENITIES.some(a => a.id === k))
+              .map(k => ({ id: k, label: k.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()), icon: "check_circle" }));
+            setCustomAmenities(extras);
           }
-          if (Array.isArray(b.images)) {
-            const normalized = b.images.map((img, idx) => {
-              if (typeof img === "string") {
-                return {
-                  url: img,
-                  category: "sleeper",
-                  categoryName: "Sleeper Berths",
-                  caption: `Photo ${idx + 1}`,
-                  badge: idx === 0 ? "Cover Photo" : "",
-                  isPrimary: idx === 0,
-                };
-              }
-              return {
-                url: img.url || "",
-                category: img.category || "sleeper",
-                categoryName: img.categoryName || "Sleeper Berths",
-                caption: img.caption || `Photo ${idx + 1}`,
-                badge: img.badge || "",
-                isPrimary: !!img.isPrimary,
-              };
-            });
-            setPhotos(normalized);
+          if (Array.isArray(b.images) && b.images.length > 0) {
+            const primary = b.images.find(img => img?.isPrimary) || b.images[0];
+            const url = typeof primary === "string" ? primary : (primary?.url || "");
+            if (url) setSelectedImageUrl(url);
           }
         } else {
           setErrorMsg(data.message || "Bus not found");
@@ -226,6 +195,15 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
       });
   }, [isOpen, busId]);
 
+  const handleLayoutChange = (val) => {
+    setLayoutOption(val);
+    const match = BUS_LAYOUT_OPTIONS.find(o => o.value === val);
+    if (match) {
+      setSeats(match.seats);
+      setBusStyle(match.style);
+    }
+  };
+
   const toggleAmenity = (id) => {
     setSelectedAmenities(prev => {
       const next = new Set(prev);
@@ -234,46 +212,31 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
     });
   };
 
-  const handleAddPhoto = (e) => {
-    e.preventDefault();
-    if (!newPhotoUrl.trim()) return;
-    const catObj = PHOTO_CATEGORIES.find(c => c.id === newPhotoCategory);
-    const newEntry = {
-      url: newPhotoUrl.trim(),
-      category: newPhotoCategory,
-      categoryName: catObj ? catObj.name : "Fleet Gallery",
-      caption: newPhotoCaption.trim() || `${busTypeName} View`,
-      badge: newPhotoBadge.trim() || (photos.length === 0 ? "Primary Cover" : ""),
-      isPrimary: photos.length === 0,
-    };
-    setPhotos(prev => [...prev, newEntry]);
-    setNewPhotoUrl("");
-    setNewPhotoCaption("");
-    setNewPhotoBadge("");
-  };
-
-  const handleRemovePhoto = (index) => {
-    setPhotos(prev => {
-      const updated = prev.filter((_, i) => i !== index);
-      if (prev[index]?.isPrimary && updated.length > 0) {
-        updated[0].isPrimary = true;
-      }
-      return updated;
-    });
-  };
-
-  const handleSetPrimary = (index) => {
-    setPhotos(prev => prev.map((p, i) => ({
-      ...p,
-      isPrimary: i === index,
-    })));
-  };
-
-  const handleLoadCuratedPresets = () => {
-    if (photos.length > 0 && !window.confirm("Append curated 36-seat sleeper luxury photos to this bus?")) {
-      return;
+  const handleAddCustomAmenity = () => {
+    const label = newAmenityInput.trim();
+    if (!label) return;
+    const id = label.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    if (!customAmenities.some(a => a.id === id) && !AMENITIES.some(a => a.id === id)) {
+      setCustomAmenities(prev => [...prev, { id, label, icon: "check_circle" }]);
     }
-    setPhotos(prev => [...prev, ...CURATED_FLEET_PRESETS]);
+    setSelectedAmenities(prev => {
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setNewAmenityInput("");
+  };
+
+  const handleUploadBusImage = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressBusImageFile(file);
+      setSelectedImageUrl(dataUrl);
+      setUploadedImageName(file.name);
+    } catch {
+      setErrorMsg("Could not process selected image file.");
+    }
   };
 
   const handleSave = async (e) => {
@@ -288,9 +251,21 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
     setSuccessMsg("");
 
     const amenitiesObj = {};
-    AMENITIES.forEach(a => {
+    [...AMENITIES, ...customAmenities].forEach(a => {
       amenitiesObj[a.id] = selectedAmenities.has(a.id);
     });
+
+    const selectedPreset = BUS_IMAGE_OPTIONS.find(o => o.url === selectedImageUrl);
+    const imagesPayload = selectedImageUrl
+      ? [{
+          url: selectedImageUrl,
+          category: busStyle,
+          categoryName: busStyle === "sleeper" ? "Sleeper Berths" : "Exterior Fleet",
+          caption: uploadedImageName || selectedPreset?.label || `${busTypeName} Cover`,
+          badge: "Primary Cover",
+          isPrimary: true,
+        }]
+      : [];
 
     try {
       const res = await adminFetch(`/api/admin/fleet/${busId}`, {
@@ -302,7 +277,7 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
           amenities: amenitiesObj,
           busStyle,
           status,
-          images: photos,
+          images: imagesPayload,
           lastServiced: lastServiced ? new Date(lastServiced).toISOString() : undefined,
         }),
       });
@@ -329,7 +304,7 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
     color: "#0F172A", backgroundColor: "#fff", outline: "none", boxSizing: "border-box",
   };
 
-  const primaryPhoto = photos.find(p => p.isPrimary) || photos[0];
+  const primaryPhoto = selectedImageUrl ? { url: selectedImageUrl } : null;
 
   return (
     <AdminModal isOpen={isOpen} onClose={onClose} title={`Edit Bus ${regPlate || propBusId || ""}`} subtitle={"Update fleet vehicle details, amenities, and gallery photos."}>
@@ -437,200 +412,22 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
                 <div>
                   <Label required>Bus Layout Style</Label>
                   <select
-                    value={busStyle}
-                    onChange={e => setBusStyle(e.target.value)}
+                    value={layoutOption}
+                    onChange={e => handleLayoutChange(e.target.value)}
                     style={{ ...inputStyle, cursor: "pointer" }}
                   >
-                    <option value="sleeper">Sleeper (1+2 RedBus 36-Berth)</option>
-                    <option value="seater">Seater / Recliner Pushback</option>
+                    {BUS_LAYOUT_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    ))}
                   </select>
                 </div>
               </div>
             </SectionCard>
 
-            {/* Section 2: Fleet Gallery & Photo Manager */}
-            <SectionCard
-              icon="photo_library"
-              title="Bus Photo & Fleet Gallery Manager"
-              subtitle={`Manage high-resolution images for this coach (${photos.length} photos assigned). Displayed on Customer /gallery page.`}
-              rightAction={
-                <button
-                  type="button"
-                  onClick={handleLoadCuratedPresets}
-                  style={{
-                    padding: "0.375rem 0.75rem", borderRadius: 6, border: "1px solid #BFDBFE",
-                    backgroundColor: "#EFF6FF", color: "#1D4ED8", fontSize: "0.75rem", fontWeight: 600,
-                    cursor: "pointer", display: "flex", alignItems: "center", gap: "0.375rem",
-                  }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 15 }}>add_photo_alternate</span>
-                  Load Curated 36-Seat Photos
-                </button>
-              }
-            >
-              {/* Existing Photos Grid */}
-              {photos.length === 0 ? (
-                <div style={{
-                  padding: "2rem", border: "2px dashed #E2E8F0", borderRadius: 10,
-                  textAlign: "center", backgroundColor: "#F8FAFC", marginBottom: "1.25rem",
-                }}>
-                  <span className="material-symbols-outlined" style={{ fontSize: 36, color: "#94A3B8" }}>add_photo_alternate</span>
-                  <div style={{ fontWeight: 600, color: "#334155", marginTop: "0.5rem" }}>No photos uploaded for this bus yet</div>
-                  <div style={{ fontSize: "0.8125rem", color: "#64748B", marginTop: "0.25rem" }}>
-                    Add photos using the form below or click &quot;Load Curated 36-Seat Photos&quot; to populate standard luxury pictures.
-                  </div>
-                </div>
-              ) : (
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))", gap: "1rem", marginBottom: "1.25rem" }}>
-                  {photos.map((photo, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        borderRadius: 10, border: `1.5px solid ${photo.isPrimary ? "#B91C1C" : "#E2E8F0"}`,
-                        overflow: "hidden", backgroundColor: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
-                        display: "flex", flexDirection: "column",
-                      }}
-                    >
-                      {/* Photo Thumbnail */}
-                      <div style={{ position: "relative", width: "100%", height: 130, backgroundColor: "#0F172A" }}>
-                        <img
-                          src={photo.url}
-                          alt={photo.caption || "Bus photo"}
-                          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                          onError={(e) => {
-                            e.currentTarget.src = "https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?q=80&w=600&auto=format&fit=crop";
-                          }}
-                        />
-                        {photo.isPrimary && (
-                          <span style={{
-                            position: "absolute", top: 8, left: 8, backgroundColor: "#B91C1C", color: "#fff",
-                            fontSize: "0.6875rem", fontWeight: 700, padding: "2px 8px", borderRadius: 4,
-                            boxShadow: "0 1px 3px rgba(0,0,0,0.3)",
-                          }}>
-                            ★ Primary Cover
-                          </span>
-                        )}
-                        <span style={{
-                          position: "absolute", bottom: 8, right: 8, backgroundColor: "rgba(15,23,42,0.75)",
-                          color: "#fff", fontSize: "0.6875rem", padding: "2px 6px", borderRadius: 4,
-                        }}>
-                          {photo.categoryName || photo.category}
-                        </span>
-                      </div>
-
-                      {/* Photo Info & Actions */}
-                      <div style={{ padding: "0.75rem", flex: 1, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                        <div>
-                          <div style={{ fontWeight: 600, fontSize: "0.8125rem", color: "#0F172A", marginBottom: 2 }}>
-                            {photo.caption || "Bus Photo"}
-                          </div>
-                          {photo.badge && (
-                            <span style={{ fontSize: "0.6875rem", color: "#B91C1C", backgroundColor: "#FEF2F2", padding: "1px 6px", borderRadius: 4, display: "inline-block" }}>
-                              {photo.badge}
-                            </span>
-                          )}
-                        </div>
-
-                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: "0.75rem", paddingTop: "0.5rem", borderTop: "1px solid #F1F5F9" }}>
-                          {!photo.isPrimary ? (
-                            <button
-                              type="button"
-                              onClick={() => handleSetPrimary(idx)}
-                              style={{
-                                border: "none", background: "none", color: "#2563EB", fontSize: "0.75rem",
-                                fontWeight: 600, cursor: "pointer", padding: 0,
-                              }}
-                            >
-                              Make Cover
-                            </button>
-                          ) : (
-                            <span style={{ fontSize: "0.75rem", color: "#059669", fontWeight: 600 }}>Active Cover</span>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => handleRemovePhoto(idx)}
-                            style={{
-                              border: "none", background: "none", color: "#EF4444", fontSize: "0.75rem",
-                              fontWeight: 600, cursor: "pointer", padding: 0,
-                            }}
-                          >
-                            Remove
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Add New Photo Form */}
-              <div style={{ backgroundColor: "#F8FAFC", borderRadius: 8, border: "1px solid #E2E8F0", padding: "1rem" }}>
-                <div style={{ fontSize: "0.875rem", fontWeight: 600, color: "#1E293B", marginBottom: "0.75rem" }}>
-                  Add Photo to Bus Fleet
-                </div>
-                <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: "0.75rem", marginBottom: "0.75rem" }}>
-                  <div>
-                    <Label required>Image Direct URL / CDN Link</Label>
-                    <input
-                      value={newPhotoUrl}
-                      onChange={e => setNewPhotoUrl(e.target.value)}
-                      placeholder="https://images.unsplash.com/... or Cloudinary URL"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <Label>Category</Label>
-                    <select
-                      value={newPhotoCategory}
-                      onChange={e => setNewPhotoCategory(e.target.value)}
-                      style={{ ...inputStyle, cursor: "pointer" }}
-                    >
-                      {PHOTO_CATEGORIES.map(c => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr auto", gap: "0.75rem", alignItems: "flex-end" }}>
-                  <div>
-                    <Label>Caption / Title</Label>
-                    <input
-                      value={newPhotoCaption}
-                      onChange={e => setNewPhotoCaption(e.target.value)}
-                      placeholder="e.g. Upper Deck 2-Sharing Cabin"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div>
-                    <Label>Badge Tag</Label>
-                    <input
-                      value={newPhotoBadge}
-                      onChange={e => setNewPhotoBadge(e.target.value)}
-                      placeholder="e.g. Solo Traveler Choice"
-                      style={inputStyle}
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAddPhoto}
-                    style={{
-                      padding: "0.6rem 1.25rem", borderRadius: 8, border: "none",
-                      backgroundColor: "#0F172A", color: "#fff", fontSize: "0.8125rem",
-                      fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
-                    }}
-                  >
-                    + Add Photo
-                  </button>
-                </div>
-              </div>
-            </SectionCard>
-
-            {/* Section 3: Amenities */}
+            {/* Section 2: Amenities */}
             <SectionCard icon="settings" title="Amenities" subtitle="On-board facilities offered in this coach">
               <div style={{ display: "flex", gap: "0.625rem", flexWrap: "wrap" }}>
-                {AMENITIES.map(a => {
+                {[...AMENITIES, ...customAmenities].map(a => {
                   const on = selectedAmenities.has(a.id);
                   return (
                     <div
@@ -654,6 +451,27 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
                     </div>
                   );
                 })}
+              </div>
+              <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.875rem" }}>
+                <input
+                  type="text"
+                  value={newAmenityInput}
+                  onChange={(e) => setNewAmenityInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleAddCustomAmenity(); } }}
+                  placeholder="Add custom amenity (e.g. Reading Light, Pillows)..."
+                  style={{ ...inputStyle, flex: 1 }}
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomAmenity}
+                  style={{
+                    padding: "0.5rem 1rem", borderRadius: 8, border: "none",
+                    backgroundColor: "#0F172A", color: "#fff", fontSize: "0.8125rem",
+                    fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap",
+                  }}
+                >
+                  + Add Amenity
+                </button>
               </div>
             </SectionCard>
           </div>
@@ -716,12 +534,50 @@ export default function BusEditModal({ isOpen = true, onClose, busId: propBusId,
                       <span className="material-symbols-outlined" style={{ fontSize: 48 }}>directions_bus</span>
                     </div>
                   )}
-                  <span style={{
-                    position: "absolute", top: 8, right: 8, backgroundColor: "rgba(0,0,0,0.7)",
-                    color: "#fff", fontSize: "0.6875rem", padding: "2px 6px", borderRadius: 4,
+                </div>
+
+                {/* Single Bus Image Dropdown + Upload */}
+                <div style={{ marginTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                  <Label>Select Bus Image</Label>
+                  <select
+                    value={BUS_IMAGE_OPTIONS.some(o => o.url === selectedImageUrl) ? selectedImageUrl : "__custom__"}
+                    onChange={e => {
+                      if (e.target.value !== "__custom__") {
+                        setSelectedImageUrl(e.target.value);
+                        setUploadedImageName("");
+                      }
+                    }}
+                    style={{ ...inputStyle, cursor: "pointer", fontSize: "0.8rem" }}
+                  >
+                    {BUS_IMAGE_OPTIONS.map(opt => (
+                      <option key={opt.id} value={opt.url}>{opt.label}</option>
+                    ))}
+                    {!BUS_IMAGE_OPTIONS.some(o => o.url === selectedImageUrl) && (
+                      <option value="__custom__">Uploaded: {uploadedImageName || "Custom Image"}</option>
+                    )}
+                  </select>
+                  <label style={{
+                    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "0.35rem",
+                    padding: "0.45rem 0.75rem", borderRadius: 8, border: "1px dashed #CBD5E1",
+                    backgroundColor: "#F8FAFC", color: "#2563EB", fontSize: "0.78rem", fontWeight: 600,
+                    cursor: "pointer",
                   }}>
-                    📷 {photos.length} Photos
-                  </span>
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>upload</span>
+                    <span>{uploadedImageName ? `Uploaded: ${uploadedImageName}` : "Or Upload Image from Device"}</span>
+                    <input type="file" accept="image/*" onChange={handleUploadBusImage} style={{ display: "none" }} />
+                  </label>
+                  {!BUS_IMAGE_OPTIONS.some(o => o.url === selectedImageUrl) && (
+                    <div>
+                      <Label>Custom Image Name</Label>
+                      <input
+                        type="text"
+                        value={uploadedImageName}
+                        onChange={e => setUploadedImageName(e.target.value)}
+                        placeholder="Enter image name to save..."
+                        style={{ ...inputStyle, fontSize: "0.8rem" }}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ marginTop: "0.875rem" }}>

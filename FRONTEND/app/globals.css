@@ -1530,4 +1530,64 @@ body, label, p, .hero-label, .description, .ui-label {
   }
 }
 
+/* ── Global dropdown (<select>) base UI ────────────── */
+:where(select) {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-color: #FFFFFF;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.625rem center;
+  background-size: 1rem 1rem;
+  padding-right: 2.125rem;
+  color: #0F172A;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+:where(select):focus {
+  border-color: #D8232A;
+  box-shadow: 0 0 0 3px #FEE2E2;
+}
+:where(select) option {
+  background-color: #FFFFFF;
+  color: #0F172A;
+}
+
+@supports (appearance: base-select) {
+  :where(select),
+  ::picker(select) {
+    appearance: base-select;
+  }
+  :where(select)::picker-icon {
+    display: none;
+  }
+  ::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    background-color: #FFFFFF;
+    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(15, 23, 42, 0.04);
+  }
+  :where(select) option {
+    padding: 0.45rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #0F172A;
+    cursor: pointer;
+    transition: background-color 120ms ease;
+  }
+  :where(select) option:hover {
+    background-color: #F8FAFC;
+  }
+  :where(select) option:checked {
+    background-color: #FEF2F2;
+    color: #D8232A;
+    font-weight: 600;
+  }
+}
+
 

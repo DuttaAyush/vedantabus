@@ -103,6 +103,20 @@ export default function CheckoutPage() {
         }
 
         setHasValidBooking(true);
+
+        // Sync saved passengers from DB if available
+        apiFetch('/api/users/passengers')
+          .then((res) => (res.ok ? res.json() : null))
+          .then((json) => {
+            const dbList = Array.isArray(json?.data) ? json.data : null;
+            if (dbList && dbList.length > 0) {
+              setSavedPassengersList(dbList);
+              try {
+                localStorage.setItem(passengersKey, JSON.stringify(dbList));
+              } catch {}
+            }
+          })
+          .catch(() => {});
       } catch (err) {
         console.error('Failed to load pending booking:', err);
         setHasValidBooking(false);

@@ -353,21 +353,6 @@ export default function ScheduleNewTripPage() {
             Create a scheduled journey, assign coach registration, and configure RedBus-style Upper/Lower deck berth price tiers.
           </p>
         </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          <button
-            type="button"
-            onClick={applyPresetToAllSeats}
-            style={{
-              padding: "0.5rem 1rem", borderRadius: 8, border: "1px solid #CBD5E1",
-              backgroundColor: "#F8FAFC", color: "#334155", fontSize: "0.8125rem",
-              fontWeight: 700, display: "flex", alignItems: "center", gap: "0.35rem", cursor: "pointer"
-            }}
-          >
-            <span className="material-symbols-outlined" style={{ fontSize: 16, color: "#B91C1C" }}>auto_fix_high</span>
-            Reset to Default Presets
-          </button>
-        </div>
       </div>
 
       {feedbackMsg && (
@@ -649,106 +634,7 @@ export default function ScheduleNewTripPage() {
             )}
           </div>
 
-          {/* 4. 36-SEAT SLEEPER PRICING PRESET CONTROLS */}
-          <div style={{ ...CARD_SECTION, borderColor: "#FED7AA", backgroundColor: "#FFFBF5" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span className="material-symbols-outlined" style={{ fontSize: 22, color: "#EA580C" }}>payments</span>
-                <div>
-                  <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#9A3412" }}>
-                    36-Seat Sleeper Deck Pricing Tier Presets
-                  </h3>
-                  <div style={{ fontSize: "0.72rem", color: "#C2410C" }}>
-                    Configure standard base fares for Upper Deck (U1-U18) vs Lower Deck (L1-L18) + Single Window Berth Premium
-                  </div>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={applyPresetToAllSeats}
-                style={{
-                  padding: "0.45rem 0.85rem", borderRadius: 6, border: "none",
-                  backgroundColor: "#EA580C", color: "#fff", fontSize: "0.75rem",
-                  fontWeight: 700, display: "flex", alignItems: "center", gap: "0.25rem", cursor: "pointer",
-                  boxShadow: "0 1px 3px rgba(234,88,12,0.3)"
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>sync</span>
-                Apply Preset Fares to All 36 Berths
-              </button>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1rem" }}>
-              {/* Lower Deck Base */}
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Lower Deck Fare (₹)
-                </label>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>₹</span>
-                  <input
-                    type="number"
-                    min="100"
-                    step="50"
-                    value={lowerDeckBaseFare}
-                    onChange={e => setLowerDeckBaseFare(e.target.value)}
-                    style={{
-                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
-                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Berths L1 - L18</span>
-              </div>
-
-              {/* Upper Deck Base */}
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Upper Deck Fare (₹)
-                </label>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>₹</span>
-                  <input
-                    type="number"
-                    min="100"
-                    step="50"
-                    value={upperDeckBaseFare}
-                    onChange={e => setUpperDeckBaseFare(e.target.value)}
-                    style={{
-                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
-                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Berths U1 - U18</span>
-              </div>
-
-              {/* Single Window Premium */}
-              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
-                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
-                  Single Berth Premium (₹)
-                </label>
-                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>+₹</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="25"
-                    value={singleWindowSurcharge}
-                    onChange={e => setSingleWindowSurcharge(e.target.value)}
-                    style={{
-                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
-                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
-                    }}
-                  />
-                </div>
-                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Single Window Side</span>
-              </div>
-            </div>
-          </div>
-
-          {/* 5. INTERACTIVE 36-SEAT VISUAL LAYOUT (LOWER & UPPER DECK) */}
+          {/* 4. INTERACTIVE 36-SEAT VISUAL LAYOUT (LOWER & UPPER DECK) */}
           <div style={CARD_SECTION}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.75rem" }}>
               <div>
@@ -974,6 +860,105 @@ export default function ScheduleNewTripPage() {
                 </div>
               </div>
             )}
+          </div>
+
+          {/* 5. 36-SEAT SLEEPER PRICING PRESET CONTROLS */}
+          <div style={{ ...CARD_SECTION, borderColor: "#FED7AA", backgroundColor: "#FFFBF5" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "1rem", flexWrap: "wrap", gap: "0.5rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                <span className="material-symbols-outlined" style={{ fontSize: 22, color: "#EA580C" }}>payments</span>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: "0.9375rem", fontWeight: 700, color: "#9A3412" }}>
+                    36-Seat Sleeper Deck Pricing Tier Presets
+                  </h3>
+                  <div style={{ fontSize: "0.72rem", color: "#C2410C" }}>
+                    Configure standard base fares for Upper Deck (U1-U18) vs Lower Deck (L1-L18) + Single Window Berth Premium
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={applyPresetToAllSeats}
+                style={{
+                  padding: "0.45rem 0.85rem", borderRadius: 6, border: "none",
+                  backgroundColor: "#EA580C", color: "#fff", fontSize: "0.75rem",
+                  fontWeight: 700, display: "flex", alignItems: "center", gap: "0.25rem", cursor: "pointer",
+                  boxShadow: "0 1px 3px rgba(234,88,12,0.3)"
+                }}
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>sync</span>
+                Apply Preset Fares to All 36 Berths
+              </button>
+            </div>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "1rem" }}>
+              {/* Lower Deck Base */}
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Lower Deck Fare (₹)
+                </label>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>₹</span>
+                  <input
+                    type="number"
+                    min="100"
+                    step="50"
+                    value={lowerDeckBaseFare}
+                    onChange={e => setLowerDeckBaseFare(e.target.value)}
+                    style={{
+                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
+                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Berths L1 - L18</span>
+              </div>
+
+              {/* Upper Deck Base */}
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Upper Deck Fare (₹)
+                </label>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>₹</span>
+                  <input
+                    type="number"
+                    min="100"
+                    step="50"
+                    value={upperDeckBaseFare}
+                    onChange={e => setUpperDeckBaseFare(e.target.value)}
+                    style={{
+                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
+                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Berths U1 - U18</span>
+              </div>
+
+              {/* Single Window Premium */}
+              <div style={{ backgroundColor: "#fff", padding: "0.75rem", borderRadius: 8, border: "1px solid #FED7AA" }}>
+                <label style={{ display: "block", fontSize: "0.75rem", fontWeight: 700, color: "#7C2D12", marginBottom: "0.25rem" }}>
+                  Single Berth Premium (₹)
+                </label>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
+                  <span style={{ fontSize: "0.875rem", fontWeight: 700, color: "#9A3412" }}>+₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="25"
+                    value={singleWindowSurcharge}
+                    onChange={e => setSingleWindowSurcharge(e.target.value)}
+                    style={{
+                      width: "100%", padding: "0.4rem 0.5rem", border: "1px solid #CBD5E1",
+                      borderRadius: 6, fontSize: "0.875rem", fontWeight: 700, color: "#0F172A", outline: "none"
+                    }}
+                  />
+                </div>
+                <span style={{ fontSize: "0.68rem", color: "#9A3412", marginTop: "0.25rem", display: "block" }}>Single Window Side</span>
+              </div>
+            </div>
           </div>
 
         </div>

@@ -455,52 +455,83 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
               </button>
 
               {/* Secondary action pills */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginBottom: "0.5rem" }}>
-                <button
-                  type="button"
-                  onClick={() => handleApplyStatus("Cancelled")}
-                  disabled={isUpdating || status === "Cancelled"}
-                  style={{
-                    padding: "0.45rem", border: "1px solid #FCA5A5", borderRadius: 6,
-                    backgroundColor: "#FFF5F5", color: "#DC2626", fontSize: "0.72rem",
-                    fontWeight: 600, cursor: isUpdating || status === "Cancelled" ? "not-allowed" : "pointer",
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
-                    opacity: status === "Cancelled" ? 0.5 : 1
-                  }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>cancel</span>
-                  Cancel Booking
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleApplyStatus("Refunded")}
-                  disabled={isUpdating || status === "Refunded"}
-                  style={{
-                    padding: "0.45rem", border: "1px solid #DDD6FE", borderRadius: 6,
-                    backgroundColor: "#F5F3FF", color: "#7C3AED", fontSize: "0.72rem",
-                    fontWeight: 600, cursor: isUpdating || status === "Refunded" ? "not-allowed" : "pointer",
-                    display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
-                    opacity: status === "Refunded" ? 0.5 : 1
-                  }}
-                >
-                  <span className="material-symbols-outlined" style={{ fontSize: 14 }}>restart_alt</span>
-                  Process Refund
-                </button>
-              </div>
+              {(() => {
+                const latestPay = String(booking?.payments?.[0]?.status || "").toUpperCase();
+                const isSuccessfulBooking =
+                  status === "Confirmed" && !["FAILED", "CANCELLED", "EXPIRED"].includes(latestPay);
+                const disableRefund = isUpdating || !isSuccessfulBooking;
+                const disableTicketSend = !isSuccessfulBooking;
+                return (
+                  <>
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem", marginBottom: "0.5rem" }}>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyStatus("Cancelled")}
+                        disabled={isUpdating || status === "Cancelled" || status === "Refunded"}
+                        style={{
+                          padding: "0.45rem", border: "1px solid #FCA5A5", borderRadius: 6,
+                          backgroundColor: "#FFF5F5", color: "#DC2626", fontSize: "0.72rem",
+                          fontWeight: 600, cursor: isUpdating || status === "Cancelled" || status === "Refunded" ? "not-allowed" : "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
+                          opacity: status === "Cancelled" || status === "Refunded" ? 0.5 : 1
+                        }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 14 }}>cancel</span>
+                        Cancel Booking
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleApplyStatus("Refunded")}
+                        disabled={disableRefund}
+                        style={{
+                          padding: "0.45rem", border: "1px solid #DDD6FE", borderRadius: 6,
+                          backgroundColor: "#F5F3FF", color: "#7C3AED", fontSize: "0.72rem",
+                          fontWeight: 600, cursor: disableRefund ? "not-allowed" : "pointer",
+                          display: "flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
+                          opacity: disableRefund ? 0.45 : 1
+                        }}
+                      >
+                        <span className="material-symbols-outlined" style={{ fontSize: 14 }}>restart_alt</span>
+                        Process Refund
+                      </button>
+                    </div>
 
-              <button
-                type="button"
-                onClick={() => showToast("E-ticket resent to customer email and SMS")}
-                style={{
-                  width: "100%", padding: "0.45rem", border: "1px solid #E2E8F0", borderRadius: 6,
-                  backgroundColor: "#fff", color: "#475569", fontSize: "0.72rem",
-                  fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center",
-                  justifyContent: "center", gap: "0.25rem"
-                }}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>send</span>
-                Resend Ticket
-              </button>
+                    <button
+                      type="button"
+                      disabled={disableTicketSend || isUpdating}
+                      onClick={async () => {
+                        setIsUpdating(true);
+                        try {
+                          const res = await adminFetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/resend-ticket`, {
+                            method: "POST",
+                          });
+                          const data = await res.json().catch(() => ({}));
+                          if (res.ok && data.success) {
+                            showToast(data.message || "E-ticket sent to customer email");
+                          } else {
+                            showToast(data.message || "Failed to send e-ticket email");
+                          }
+                        } catch {
+                          showToast("Network error while sending e-ticket");
+                        } finally {
+                          setIsUpdating(false);
+                        }
+                      }}
+                      style={{
+                        width: "100%", padding: "0.45rem", border: "1px solid #E2E8F0", borderRadius: 6,
+                        backgroundColor: "#fff", color: "#475569", fontSize: "0.72rem",
+                        fontWeight: 600, cursor: disableTicketSend || isUpdating ? "not-allowed" : "pointer",
+                        display: "flex", alignItems: "center",
+                        justifyContent: "center", gap: "0.25rem",
+                        opacity: disableTicketSend || isUpdating ? 0.45 : 1
+                      }}
+                    >
+                      <span className="material-symbols-outlined" style={{ fontSize: 14 }}>send</span>
+                      Resend Ticket
+                    </button>
+                  </>
+                );
+              })()}
 
             </div>
           </div>

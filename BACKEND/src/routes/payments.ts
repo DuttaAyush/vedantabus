@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { Router, Request, Response } from 'express';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
-import { sendError } from '../utils/response';
+import { sendError, isDbPoolExhaustedError } from '../utils/response';
 import { forceReleaseSeats } from '../utils/seatLock';
 import { clearSeatGenderMarkers, toSeatStatusMap } from '../utils/seatStatus';
 import {
@@ -474,6 +474,13 @@ export async function expireOverduePendingPayments() {
   inFlightSweepPromise = runExpireOverduePendingPayments()
     .then(() => {
       lastSweepAtMs = Date.now();
+    })
+    .catch((err) => {
+      if (isDbPoolExhaustedError(err)) {
+        console.warn('[expiry-sweep] Deferred due to DB connection pool saturation.');
+        return;
+      }
+      throw err;
     })
     .finally(() => {
       inFlightSweepPromise = null;

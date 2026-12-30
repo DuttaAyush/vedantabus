@@ -2,8 +2,9 @@ import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../prisma';
 import { authenticateJWT, AuthRequest } from '../middleware/auth';
-import { sendSuccess, sendError } from '../utils/response';
+import { sendSuccess, sendError, sendRouteError } from '../utils/response';
 import { expireOverduePendingPayments, reconcilePaymentStatus } from './payments';
+import { resolvePublicImageUrl } from '../utils/imageProcessor';
 
 const router = Router();
 
@@ -134,10 +135,27 @@ router.get('/my-bookings', async (req: AuthRequest, res: Response) => {
       [busBookings, packageBookings] = await fetchBookings();
     }
 
-    return sendSuccess(res, { busBookings, packageBookings });
+    const resolvedPackageBookings = packageBookings.map((pb) => {
+      const it: any = pb.package?.itinerary;
+      if (it && typeof it === 'object' && typeof it.image === 'string') {
+        return {
+          ...pb,
+          package: {
+            ...pb.package,
+            itinerary: {
+              ...it,
+              image: resolvePublicImageUrl(req, it.image),
+            },
+          },
+        };
+      }
+      return pb;
+    });
+
+    return sendSuccess(res, { busBookings, packageBookings: resolvedPackageBookings });
   } catch (err) {
     console.error('[users/my-bookings]', err);
-    return sendError(res, 'Failed to fetch bookings.', 500);
+    return sendRouteError(res, err, 'Failed to fetch bookings.', 500);
   }
 });
 
@@ -232,7 +250,106 @@ router.get('/my-payments', async (req: AuthRequest, res: Response) => {
     return sendSuccess(res, { payments });
   } catch (err) {
     console.error('[users/my-payments]', err);
-    return sendError(res, 'Failed to fetch payments.', 500);
+    return sendRouteError(res, err, 'Failed to fetch payments.', 500);
+  }
+});
+
+// ── GET /api/users/passengers ─────────────────────────────────────
+router.get('/passengers', async (req: AuthRequest, res: Response) => {
+  try {
+    const passengers = await prisma.savedPassenger.findMany({
+      where: { userId: req.user!.id },
+      orderBy: { createdAt: 'asc' },
+    });
+    return sendSuccess(res, passengers);
+  } catch (err) {
+    console.error('[users/passengers GET]', err);
+    return sendError(res, 'Failed to fetch saved passengers.', 500);
+  }
+});
+
+// ── POST /api/users/passengers ────────────────────────────────────
+router.post('/passengers', async (req: AuthRequest, res: Response) => {
+  try {
+    const { name, age, gender, relation, idType, idNumber } = req.body;
+    const cleanName = String(name || '').trim();
+    const parsedAge = parseInt(String(age || ''), 10);
+    const cleanGender = String(gender || 'Male').trim();
+
+    if (!cleanName || Number.isNaN(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+      return sendError(res, 'Valid passenger name and age are required.', 400);
+    }
+
+    const created = await prisma.savedPassenger.create({
+      data: {
+        userId: req.user!.id,
+        name: cleanName,
+        age: parsedAge,
+        gender: cleanGender,
+        relation: relation ? String(relation).trim() : 'Co-Traveller',
+        idType: idType ? String(idType).trim() : 'Aadhaar',
+        idNumber: idNumber ? String(idNumber).trim() : null,
+      },
+    });
+    return sendSuccess(res, created, 'Passenger saved.', 201);
+  } catch (err) {
+    console.error('[users/passengers POST]', err);
+    return sendError(res, 'Failed to save passenger.', 500);
+  }
+});
+
+// ── PUT /api/users/passengers/:id ─────────────────────────────────
+router.put('/passengers/:id', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.savedPassenger.findFirst({
+      where: { id, userId: req.user!.id },
+    });
+    if (!existing) {
+      return sendError(res, 'Saved passenger not found.', 404);
+    }
+
+    const { name, age, gender, relation, idType, idNumber } = req.body;
+    const cleanName = String(name || existing.name).trim();
+    const parsedAge = age !== undefined ? parseInt(String(age), 10) : existing.age;
+    if (!cleanName || Number.isNaN(parsedAge) || parsedAge < 1 || parsedAge > 120) {
+      return sendError(res, 'Valid passenger name and age are required.', 400);
+    }
+
+    const updated = await prisma.savedPassenger.update({
+      where: { id },
+      data: {
+        name: cleanName,
+        age: parsedAge,
+        gender: gender ? String(gender).trim() : existing.gender,
+        relation: relation !== undefined ? String(relation).trim() : existing.relation,
+        idType: idType !== undefined ? String(idType).trim() : existing.idType,
+        idNumber: idNumber !== undefined ? (idNumber ? String(idNumber).trim() : null) : existing.idNumber,
+      },
+    });
+    return sendSuccess(res, updated, 'Passenger updated.');
+  } catch (err) {
+    console.error('[users/passengers PUT]', err);
+    return sendError(res, 'Failed to update passenger.', 500);
+  }
+});
+
+// ── DELETE /api/users/passengers/:id ──────────────────────────────
+router.delete('/passengers/:id', async (req: AuthRequest, res: Response) => {
+  try {
+    const id = String(req.params.id);
+    const existing = await prisma.savedPassenger.findFirst({
+      where: { id, userId: req.user!.id },
+    });
+    if (!existing) {
+      return sendError(res, 'Saved passenger not found.', 404);
+    }
+
+    await prisma.savedPassenger.delete({ where: { id } });
+    return sendSuccess(res, { id }, 'Passenger deleted.');
+  } catch (err) {
+    console.error('[users/passengers DELETE]', err);
+    return sendError(res, 'Failed to delete passenger.', 500);
   }
 });
 
