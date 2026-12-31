@@ -122,7 +122,7 @@ export default function BusHero() {
 
   return (
     <section
-      className={`relative isolate min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)] flex items-center justify-center pt-8 sm:pt-8 md:pt-10 pb-8 sm:pb-12 md:pb-16 bg-slate-950 sticky top-0 transition-all ${
+      className={`hero-responsive-section relative isolate min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)] flex items-center justify-center pt-8 sm:pt-8 md:pt-10 pb-8 sm:pb-12 md:pb-16 bg-slate-950 sticky top-0 transition-all ${
         (isFromOpen || isToOpen || isDatePickerOpen || isPassengerOpen) ? 'z-40' : 'z-0'
       }`}
       id="heroSearch"
@@ -149,7 +149,7 @@ export default function BusHero() {
       {/* MAIN CONTENT CONTAINER */}
       <div
         ref={heroContentRef}
-        className="w-full max-w-[1700px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-12 relative z-10 space-y-6 sm:space-y-8 md:space-y-10"
+        className="hero-responsive-content w-full max-w-[1700px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-12 relative z-10 space-y-6 sm:space-y-8 md:space-y-10"
         style={{
           transform: 'translateY(var(--hero-content-y, 0px))',
           opacity: 'var(--hero-content-opacity, 1)',

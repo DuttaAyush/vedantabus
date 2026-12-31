@@ -1590,4 +1590,20 @@ body, label, p, .hero-label, .description, .ui-label {
   }
 }
 
+/* ── Height-responsive hero fit for shorter laptop viewports (e.g. 14-inch at 100% zoom) ── */
+@media (min-width: 768px) and (max-height: 820px) {
+  .hero-responsive-section {
+    padding-top: 1.25rem !important;
+    padding-bottom: 1.5rem !important;
+  }
+  .hero-responsive-content {
+    gap: 1.25rem !important;
+    transform: translateY(var(--hero-content-y, 0px)) scale(0.92) !important;
+    transform-origin: center center;
+  }
+  .hero-responsive-content > * + * {
+    margin-top: 1.25rem !important;
+  }
+}
+
 

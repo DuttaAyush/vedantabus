@@ -131,7 +131,7 @@ export default function SpiritualHero() {
   };
 
   return (
-    <section className="relative min-h-screen flex items-center justify-center overflow-hidden pb-20 pt-10 w-full sticky top-0 z-0" id="hero">
+    <section className="hero-responsive-section relative min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-4.5rem)] lg:min-h-[calc(100svh-5rem)] flex items-center justify-center overflow-hidden pb-20 pt-10 w-full sticky top-0 z-0" id="hero">
       <div className="absolute inset-0 z-0">
         <img
           alt="Spiritual Yatra Sacred Darshan Background"
@@ -143,7 +143,7 @@ export default function SpiritualHero() {
         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/35 to-transparent"></div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full text-center">
+      <div className="hero-responsive-content max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full text-center">
         <div
           style={{
             transform: `translateY(${isLoaded ? textY * 0.7 : 20}px)`,
