@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 function computeSeriesTrend(values) {
   if (!Array.isArray(values) || values.length < 2) return null;
@@ -555,9 +556,16 @@ export default function DashboardPage() {
       if (updatesRes.ok && Array.isArray(updatesData?.data)) {
         setRecentUpdates(updatesData.data);
       }
+      if (forceRefresh) {
+        showAdminToast("Dashboard refreshed successfully", "success");
+      }
     } catch (err) {
       console.error('[Dashboard] Error fetching stats:', err);
-      setLoadError(err?.message || 'Unable to load dashboard data from server.');
+      const msg = err?.message || 'Unable to load dashboard data from server.';
+      setLoadError(msg);
+      if (forceRefresh) {
+        showAdminToast(msg, "error");
+      }
     } finally {
       setIsLoading(false);
     }

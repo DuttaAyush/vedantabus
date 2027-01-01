@@ -6,6 +6,7 @@ import AdminShell from "@/components/layout/AdminShell";
 import BookingDetailModal from "@/components/modals/BookingDetailModal";
 import PackageBookingDetailModal from "@/components/modals/PackageBookingDetailModal";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 const STATUS_STYLE = {
   SUCCESS: { label: "Paid", bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
@@ -53,7 +54,7 @@ export default function AdminPaymentsPage() {
     return () => clearTimeout(t);
   }, [search]);
 
-  const fetchPayments = useCallback(async () => {
+  const fetchPayments = useCallback(async (manualRefresh = false) => {
     setLoading(true);
     setError("");
     try {
@@ -76,8 +77,15 @@ export default function AdminPaymentsPage() {
       if (payload.summary) setSummary(payload.summary);
       setTotalPages(payload.pagination?.totalPages || 1);
       setTotalRecords(payload.pagination?.total || 0);
+      if (manualRefresh) {
+        showAdminToast("Payments refreshed successfully", "success");
+      }
     } catch (err) {
-      setError(err?.message || "Network error while loading payments.");
+      const msg = err?.message || "Network error while loading payments.";
+      setError(msg);
+      if (manualRefresh) {
+        showAdminToast(msg, "error");
+      }
     } finally {
       setLoading(false);
     }
@@ -115,7 +123,7 @@ export default function AdminPaymentsPage() {
           </div>
           <button
             type="button"
-            onClick={fetchPayments}
+            onClick={() => fetchPayments(true)}
             disabled={loading}
             style={{
               display: "inline-flex",

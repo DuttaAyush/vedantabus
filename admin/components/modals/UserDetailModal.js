@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 function InfoRow({ icon, text }) {
   return (
@@ -56,8 +57,9 @@ export default function UserDetailModal({ isOpen = true, onClose, userId: propUs
   const [isUpdating, setIsUpdating] = useState(false);
   const [toastMessage, setToastMessage] = useState("");
 
-  const showToast = (msg) => {
+  const showToast = (msg, type) => {
     setToastMessage(msg);
+    showAdminToast(msg, type);
     setTimeout(() => setToastMessage(""), 3500);
   };
 

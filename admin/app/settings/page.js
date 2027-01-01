@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState("profile"); // "profile" | "admins"
@@ -48,7 +49,7 @@ export default function SettingsPage() {
     }
   }, []);
 
-  const loadAdmins = async () => {
+  const loadAdmins = async (manualRefresh = false) => {
     setLoadingAdmins(true);
     setAdminError("");
     try {
@@ -56,11 +57,16 @@ export default function SettingsPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         setAdmins(data.data || []);
+        if (manualRefresh) showAdminToast("Admin list refreshed successfully", "success");
       } else {
-        setAdminError(data.message || "Failed to load admin team list.");
+        const msg = data.message || "Failed to load admin team list.";
+        setAdminError(msg);
+        if (manualRefresh) showAdminToast(msg, "error");
       }
     } catch {
-      setAdminError("Could not connect to admin service.");
+      const msg = "Could not connect to admin service.";
+      setAdminError(msg);
+      if (manualRefresh) showAdminToast(msg, "error");
     } finally {
       setLoadingAdmins(false);
     }
@@ -694,7 +700,7 @@ export default function SettingsPage() {
 
               <button
                 type="button"
-                onClick={loadAdmins}
+                onClick={() => loadAdmins(true)}
                 title="Refresh Admin List"
                 style={{
                   background: "none",

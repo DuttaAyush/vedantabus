@@ -5,6 +5,7 @@ import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import PackageBookingDetailModal from "@/components/modals/PackageBookingDetailModal";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -57,7 +58,7 @@ export default function PackageBookingsPage() {
   // Stats computed from current page data — full counts come from pagination total
   const [stats, setStats] = useState({ total: 0, confirmed: 0, pending: 0, cancelled: 0, refunded: 0 });
 
-  const fetchBookings = useCallback(async (page = 1, tab = "All", q = "", stFilter = statusFilter) => {
+  const fetchBookings = useCallback(async (page = 1, tab = "All", q = "", stFilter = statusFilter, notifyOnDone = false) => {
     setLoading(true);
     setError("");
     try {
@@ -79,11 +80,20 @@ export default function PackageBookingsPage() {
           ...prev,
           // These will be refined by the all-bookings fetch below
         }));
+        if (notifyOnDone) {
+          showAdminToast("Package bookings refreshed successfully", "success");
+        }
       } else {
         setError(data.message || "Failed to load bookings.");
+        if (notifyOnDone) {
+          showAdminToast(data.message || "Failed to refresh package bookings", "error");
+        }
       }
     } catch {
       setError("Network error. Make sure the backend is running.");
+      if (notifyOnDone) {
+        showAdminToast("Network error while refreshing package bookings", "error");
+      }
     } finally {
       setLoading(false);
     }
@@ -152,8 +162,13 @@ export default function PackageBookingsPage() {
       if (data.success) {
         setBookings(prev => prev.map(b => b.id === bookingId ? { ...b, status: newStatus } : b));
         fetchStats();
+        showAdminToast(`Booking status updated to ${newStatus}`, "success");
+      } else {
+        showAdminToast(data?.message || "Failed to update booking status", "error");
       }
-    } catch {}
+    } catch {
+      showAdminToast("Network error while updating status", "error");
+    }
     setUpdatingId(null);
   };
 
@@ -218,7 +233,7 @@ export default function PackageBookingsPage() {
             </p>
           </div>
           <button
-            onClick={() => { fetchBookings(currentPage, activeTab, search); fetchStats(); }}
+            onClick={() => { fetchBookings(currentPage, activeTab, search, statusFilter, true); fetchStats(); }}
             style={{
               display: "inline-flex", alignItems: "center", gap: "0.375rem",
               padding: "0.5rem 1rem",
@@ -392,7 +407,8 @@ export default function PackageBookingsPage() {
                   return (
                     <tr
                       key={b.id}
-                      style={{ borderBottom: idx < filtered.length - 1 ? "1px solid #F8FAFC" : "none" }}
+                      onClick={() => setSelectedBookingId(b.id)}
+                      style={{ borderBottom: idx < filtered.length - 1 ? "1px solid #F8FAFC" : "none", cursor: "pointer" }}
                       onMouseEnter={e => e.currentTarget.style.backgroundColor = "#FAFAFA"}
                       onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
                     >
@@ -476,6 +492,7 @@ export default function PackageBookingsPage() {
                         <select
                           value={b.status}
                           disabled={updatingId === b.id}
+                          onClick={e => e.stopPropagation()}
                           onChange={e => handleStatusChange(b.id, e.target.value)}
                           style={{
                             padding: "0.2rem 0.5rem",
@@ -517,7 +534,7 @@ export default function PackageBookingsPage() {
                         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.375rem" }}>
                           <button
                             type="button"
-                            onClick={() => setSelectedBookingId(b.id)}
+                            onClick={(e) => { e.stopPropagation(); setSelectedBookingId(b.id); }}
                             style={{
                               display: "inline-flex", alignItems: "center", gap: "0.25rem",
                               padding: "0.3rem 0.625rem", borderRadius: 6,

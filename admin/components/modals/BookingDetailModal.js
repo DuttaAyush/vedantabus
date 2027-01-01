@@ -6,6 +6,7 @@ import AdminModal from "@/components/ui/AdminModal";
 import AdminBoardingPassModal from "@/components/ui/AdminBoardingPassModal";
 import PaymentDetailsCard from "@/components/modals/PaymentDetailsCard";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 export default function BookingDetailModal({ isOpen = true, onClose, bookingId: propBookingId, onUpdated }) {
   const bookingId = propBookingId || "";
@@ -15,11 +16,9 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
   const [copied, setCopied] = useState(false);
   const [isTicketModalOpen, setIsTicketModalOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3500);
+  const showToast = (msg, type) => {
+    showAdminToast(msg, type);
   };
 
   const loadBooking = () => {
@@ -127,14 +126,28 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
     ? new Date(booking.bookingDate).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) + ", " + new Date(booking.bookingDate).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', hour12: true })
     : "15 Oct 2026, 10:12 AM";
 
-  const passengerRows = seatList.map((seat, idx) => ({
-    num: idx + 1,
-    name: idx === 0 ? userName : `Passenger ${idx + 1}`,
-    age: 26,
-    gender: idx === 0 ? "Primary" : "Adult",
-    seat: seat,
-    status: status
-  }));
+  const rawPassengers = Array.isArray(booking?.passengerDetails) ? booking.passengerDetails : [];
+  const passengerRowCount = Math.max(seatList.length, rawPassengers.length);
+  const formatGenderLabel = (g) => {
+    const val = String(g || "").trim();
+    if (!val) return "—";
+    return val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
+  };
+  const passengerRows = Array.from({ length: passengerRowCount }).map((_, idx) => {
+    const seat = rawPassengers[idx]?.seat || seatList[idx] || "—";
+    const matched =
+      rawPassengers.find((p) => p?.seat && seatList[idx] && String(p.seat) === String(seatList[idx])) ||
+      rawPassengers[idx] ||
+      null;
+    return {
+      num: idx + 1,
+      name: String(matched?.name || matched?.passengerName || (idx === 0 ? userName : `Passenger ${idx + 1}`)).trim(),
+      age: matched?.age ? String(matched.age) : "—",
+      gender: formatGenderLabel(matched?.gender),
+      seat,
+      status,
+    };
+  });
 
   return (
     <AdminModal isOpen={isOpen} onClose={onClose} title={`Booking ${displayId}`} subtitle={"View complete booking information, passenger details, payment status and manage the booking."}>
@@ -507,12 +520,12 @@ export default function BookingDetailModal({ isOpen = true, onClose, bookingId: 
                           });
                           const data = await res.json().catch(() => ({}));
                           if (res.ok && data.success) {
-                            showToast(data.message || "E-ticket sent to customer email");
+                            showToast(data.message || "Ticket sent successfully to customer email", "success");
                           } else {
-                            showToast(data.message || "Failed to send e-ticket email");
+                            showToast(data.message || "Failed to send e-ticket email", "error");
                           }
                         } catch {
-                          showToast("Network error while sending e-ticket");
+                          showToast("Network error while sending e-ticket", "error");
                         } finally {
                           setIsUpdating(false);
                         }

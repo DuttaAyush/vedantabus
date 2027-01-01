@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import AdminShell from "@/components/layout/AdminShell";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 const AVATAR_COLORS = [
   "#2563EB", "#D97706", "#059669", "#DC2626",
@@ -75,7 +76,7 @@ export default function AdminsManagementPage() {
     }
   }, []);
 
-  const fetchAdmins = useCallback(async () => {
+  const fetchAdmins = useCallback(async (manualRefresh = false) => {
     setLoading(true);
     setErrorMsg("");
     try {
@@ -83,11 +84,16 @@ export default function AdminsManagementPage() {
       const data = await res.json();
       if (res.ok && data.success) {
         setAdmins(data.data || []);
+        if (manualRefresh) showAdminToast("Admins list refreshed successfully", "success");
       } else {
-        setErrorMsg(data.message || "Failed to fetch admins list.");
+        const msg = data.message || "Failed to fetch admins list.";
+        setErrorMsg(msg);
+        if (manualRefresh) showAdminToast(msg, "error");
       }
     } catch {
-      setErrorMsg("Unable to reach backend server. Please verify the service.");
+      const msg = "Unable to reach backend server. Please verify the service.";
+      setErrorMsg(msg);
+      if (manualRefresh) showAdminToast(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -326,7 +332,7 @@ export default function AdminsManagementPage() {
 
           <div style={{ display: "flex", gap: "0.5rem" }}>
             <button
-              onClick={fetchAdmins}
+              onClick={() => fetchAdmins(true)}
               title="Refresh list"
               style={{
                 display: "inline-flex", alignItems: "center", gap: "0.35rem",

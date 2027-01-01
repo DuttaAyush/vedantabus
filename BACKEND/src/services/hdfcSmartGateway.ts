@@ -106,7 +106,7 @@ export async function getHdfcOrderStatus(orderId: string, customerId?: string) {
     })
   );
   // Temporary HDFC testing log — comment out or delete this line after sharing Order Status API logs
-  console.info('[HDFC_ORDER_STATUS_LOG]', JSON.stringify(sanitized));
+  console.info('[HDFC_ORDER_STATUS_LOG]', JSON.stringify(sanitized, null, 4));
   return sanitized;
 }
 

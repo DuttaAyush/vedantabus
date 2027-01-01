@@ -6,6 +6,7 @@ import AdminModal from "@/components/ui/AdminModal";
 import AdminBoardingPassModal from "@/components/ui/AdminBoardingPassModal";
 import PaymentDetailsCard from "@/components/modals/PaymentDetailsCard";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 export default function PackageBookingDetailModal({ isOpen = true, onClose, bookingId: propBookingId, onUpdated }) {
   const bookingId = propBookingId || "";
@@ -15,11 +16,9 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
   const [copied, setCopied] = useState(false);
   const [isVoucherModalOpen, setIsVoucherModalOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
-  const [toastMessage, setToastMessage] = useState("");
 
-  const showToast = (msg) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(""), 3500);
+  const showToast = (msg, type) => {
+    showAdminToast(msg, type);
   };
 
   const loadBooking = () => {
@@ -127,14 +126,24 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
         ? new Date(booking.bookingDate).toLocaleDateString("en-GB", { day: '2-digit', month: 'short', year: 'numeric' }) + ", " + new Date(booking.bookingDate).toLocaleTimeString("en-IN", { hour: '2-digit', minute: '2-digit', hour12: true })
         : (status === "Pending" ? "Pending" : status === "Cancelled" ? "Cancelled" : status === "Refunded" ? "Refunded" : "Confirmed Booking"));
 
-  const travelersList = Array.from({ length: totalTravelers }).map((_, idx) => ({
-    num: idx + 1,
-    name: idx === 0 ? `${userName} (Lead Traveller)` : `Traveller ${idx + 1}`,
-    age: idx === 0 ? 28 : 26,
-    gender: idx === 0 ? "Male" : "Female",
-    meal: idx % 2 === 0 ? "Vegetarian" : "Non-Vegetarian",
-    passport: `IN-${String(100240 + idx).padStart(7, '0')}`
-  }));
+  const rawTravelers = Array.isArray(booking?.passengerDetails) ? booking.passengerDetails : [];
+  const travelerRowCount = Math.max(totalTravelers, rawTravelers.length);
+  const formatGenderLabel = (g) => {
+    const val = String(g || "").trim();
+    if (!val) return "—";
+    return val.charAt(0).toUpperCase() + val.slice(1).toLowerCase();
+  };
+  const travelersList = Array.from({ length: travelerRowCount }).map((_, idx) => {
+    const t = rawTravelers[idx] || null;
+    return {
+      num: idx + 1,
+      name: String(t?.name || t?.passengerName || (idx === 0 ? `${userName} (Lead Traveller)` : `Traveller ${idx + 1}`)).trim(),
+      age: t?.age ? String(t.age) : "—",
+      gender: formatGenderLabel(t?.gender),
+      meal: t?.meal || t?.mealPreference || "—",
+      passport: t?.idNumber || t?.passport || t?.seat || "—",
+    };
+  });
 
   return (
     <AdminModal isOpen={isOpen} onClose={onClose} title={`Package Booking ${displayId}`} subtitle={"View complete package booking information, traveller details, payment status and manage the booking."}>
@@ -519,12 +528,12 @@ export default function PackageBookingDetailModal({ isOpen = true, onClose, book
                     });
                     const data = await res.json().catch(() => ({}));
                     if (res.ok && data.success) {
-                      showToast(data.message || "Package itinerary sent to customer email");
+                      showToast(data.message || "Package itinerary sent successfully to customer email", "success");
                     } else {
-                      showToast(data.message || "Failed to send package itinerary email");
+                      showToast(data.message || "Failed to send package itinerary email", "error");
                     }
                   } catch {
-                    showToast("Network error while sending itinerary");
+                    showToast("Network error while sending itinerary", "error");
                   } finally {
                     setIsUpdating(false);
                   }

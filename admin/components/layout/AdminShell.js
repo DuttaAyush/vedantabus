@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
+import AdminToastHost from "../ui/AdminToastHost";
 
 export default function AdminShell({ children, noScroll = false }) {
   const router = useRouter();
@@ -81,6 +82,7 @@ export default function AdminShell({ children, noScroll = false }) {
           {children}
         </main>
       </div>
+      <AdminToastHost />
     </div>
   );
 }

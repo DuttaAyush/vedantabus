@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import AdminModal from "@/components/ui/AdminModal";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 // ── 36-Seat Sleeper Bus Layout Definition for Admin Seat Editor ──────────────
 // Lower Deck: 18 Seats (L1 to L18)
@@ -124,8 +125,9 @@ export default function TripSeatsModal({ isOpen = true, onClose, tripId: propTri
   const currentSeats = activeDeck === "lower" ? lowerSeats : upperSeats;
   const setCurrentSeats = activeDeck === "lower" ? setLowerSeats : setUpperSeats;
 
-  const showToast = (msg) => {
+  const showToast = (msg, type) => {
     setToastMessage(msg);
+    showAdminToast(msg, type);
     setTimeout(() => setToastMessage(""), 3500);
   };
 

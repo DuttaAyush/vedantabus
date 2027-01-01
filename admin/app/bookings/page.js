@@ -6,6 +6,7 @@ import AdminShell from "@/components/layout/AdminShell";
 import DateRangePicker from "@/components/ui/DateRangePicker";
 import BookingDetailModal from "@/components/modals/BookingDetailModal";
 import { adminFetch } from "@/lib/api";
+import { showAdminToast } from "@/lib/toast";
 
 const STATUS_MAP = {
   "Confirmed":         { bg: "#DCFCE7", color: "#166534", dot: "#16A34A" },
@@ -36,11 +37,15 @@ export default function BusBookingsPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const pageSize = 10;
 
-  const loadBookings = async () => {
+  const loadBookings = async (manualRefresh = false) => {
     setIsRefreshing(true);
     try {
       const res = await adminFetch('/api/admin/bookings?limit=50');
       const data = await res.json();
+      if (!res.ok) {
+        if (manualRefresh) showAdminToast(data?.message || "Failed to refresh bookings", "error");
+        return;
+      }
       const list = Array.isArray(data) ? data : data.data?.bookings || data.bookings;
       if (Array.isArray(list)) {
         if (list.length === 0) {
@@ -91,9 +96,13 @@ export default function BusBookingsPage() {
         });
         setBookings(mapped);
         }
+        if (manualRefresh) {
+          showAdminToast("Bookings refreshed successfully", "success");
+        }
       }
     } catch (err) {
       console.error('[Bookings] Error loading bookings:', err);
+      if (manualRefresh) showAdminToast("Failed to refresh bookings", "error");
     } finally {
       setIsRefreshing(false);
     }
@@ -312,7 +321,7 @@ export default function BusBookingsPage() {
 
           {/* Refresh Bookings Button */}
           <button
-            onClick={loadBookings}
+            onClick={() => loadBookings(true)}
             disabled={isRefreshing}
             style={{
               display: "flex", alignItems: "center", gap: "0.3rem",
@@ -409,7 +418,8 @@ export default function BusBookingsPage() {
                 return (
                   <tr
                     key={`${b.id}-${idx}`}
-                    style={{ borderBottom: idx < paginatedBookings.length - 1 ? "1px solid #F8FAFC" : "none" }}
+                    onClick={() => setSelectedBookingId(b.id)}
+                    style={{ borderBottom: idx < paginatedBookings.length - 1 ? "1px solid #F8FAFC" : "none", cursor: "pointer" }}
                     onMouseEnter={e => e.currentTarget.style.backgroundColor = "#FAFAFA"}
                     onMouseLeave={e => e.currentTarget.style.backgroundColor = "transparent"}
                   >
@@ -494,7 +504,7 @@ export default function BusBookingsPage() {
                       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.375rem" }}>
                         <button
                           type="button"
-                          onClick={() => setSelectedBookingId(b.id)}
+                          onClick={(e) => { e.stopPropagation(); setSelectedBookingId(b.id); }}
                           style={{
                             display: "inline-flex", alignItems: "center", gap: "0.25rem",
                             padding: "0.3rem 0.625rem", borderRadius: 6,
@@ -506,12 +516,17 @@ export default function BusBookingsPage() {
                           <span className="material-symbols-outlined" style={{ fontSize: 14 }}>visibility</span>
                           View
                         </button>
-                        <button style={{
-                          width: 28, height: 28, borderRadius: 6,
-                          border: "1px solid #E2E8F0", backgroundColor: "#fff",
-                          color: "#94A3B8", cursor: "pointer",
-                          display: "flex", alignItems: "center", justifyContent: "center"
-                        }}>
+                        <button
+                          type="button"
+                          title="Open booking details"
+                          onClick={(e) => { e.stopPropagation(); setSelectedBookingId(b.id); }}
+                          style={{
+                            width: 28, height: 28, borderRadius: 6,
+                            border: "1px solid #E2E8F0", backgroundColor: "#fff",
+                            color: "#94A3B8", cursor: "pointer",
+                            display: "flex", alignItems: "center", justifyContent: "center"
+                          }}
+                        >
                           <span className="material-symbols-outlined" style={{ fontSize: 16 }}>more_vert</span>
                         </button>
                       </div>
