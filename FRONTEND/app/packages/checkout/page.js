@@ -269,7 +269,7 @@ function PackageCheckoutContent() {
         setCouponCode(data.data.code);
       } else {
         setAppliedCoupon(null);
-        setCouponError(data.message || 'Invalid or expired offer code.');
+        setCouponError(toUserFriendlyError(res.status, data.message, 'Invalid or expired offer code.', data.code));
       }
     } catch {
       setAppliedCoupon(null);

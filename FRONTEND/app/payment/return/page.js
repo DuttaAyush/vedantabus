@@ -19,6 +19,18 @@ function getStatusPresentation(payment, fallbackError) {
     };
   }
   if (status === 'REFUND_PENDING') {
+    const isMismatch = /mismatch/i.test(payment?.providerErrorMessage || '');
+    if (isMismatch) {
+      return {
+        tone: 'failed',
+        icon: '!',
+        heading: 'Payment verification failed',
+        detail:
+          'The payment amount or order details returned by HDFC did not match your booking. No booking was confirmed and our team has been notified for review.',
+        ctaHref: '/profile',
+        ctaLabel: 'Check my bookings',
+      };
+    }
     return {
       tone: 'pending',
       icon: '!',
@@ -360,21 +372,41 @@ function PaymentReturnContent() {
       <main className="min-h-screen bg-slate-50 py-8 px-4">
         <div className="max-w-2xl mx-auto space-y-5">
           {/* Confirmation Banner */}
-          <div className="rounded-3xl bg-white border border-emerald-200 shadow-sm p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 text-xl font-bold">
-                ✓
+          <div className="rounded-3xl bg-white border border-emerald-200 shadow-sm p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700 text-xl font-bold">
+                  ✓
+                </div>
+                <div>
+                  <h1 className="text-xl font-serif font-bold text-slate-900">Payment Successful — Booking Confirmed!</h1>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Payment verified by HDFC SmartGateway
+                  </p>
+                </div>
               </div>
-              <div>
-                <h1 className="text-xl font-serif font-bold text-slate-900">Booking Confirmed!</h1>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Payment verified by HDFC SmartGateway • Order <span className="font-mono">{p.merchantOrderId}</span>
-                </p>
+              <div className="text-left sm:text-right text-xs">
+                <div className="text-slate-400 font-semibold">Booking ID</div>
+                <div className="font-mono font-bold text-slate-900 text-sm">#{booking?.id || p.id.slice(0, 8)}</div>
               </div>
             </div>
-            <div className="text-left sm:text-right text-xs">
-              <div className="text-slate-400 font-semibold">Booking ID</div>
-              <div className="font-mono font-bold text-slate-900 text-sm">#{booking?.id || p.id.slice(0, 8)}</div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
+              <div className="rounded-2xl bg-slate-50 px-4 py-2.5">
+                <div className="text-slate-400 font-semibold">Order Number</div>
+                <div className="font-mono font-bold text-slate-900 mt-0.5">{p.merchantOrderId}</div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 px-4 py-2.5">
+                <div className="text-slate-400 font-semibold">Amount Paid ({p.currency || 'INR'})</div>
+                <div className="font-black text-emerald-700 text-sm mt-0.5">
+                  ₹{Number(booking?.totalAmount ?? p.amount ?? 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="rounded-2xl bg-slate-50 px-4 py-2.5">
+                <div className="text-slate-400 font-semibold">HDFC Transaction ID</div>
+                <div className="font-mono font-bold text-slate-900 mt-0.5 truncate" title={p.providerTransactionId || p.providerOrderId || p.merchantOrderId}>
+                  {p.providerTransactionId || p.providerOrderId || p.merchantOrderId}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -520,9 +552,29 @@ function PaymentReturnContent() {
         <h1 className="text-2xl font-bold text-slate-900">{view.heading}</h1>
         <p className="text-sm leading-6 text-slate-600">{view.detail}</p>
         {state.payment && (
-          <div className="text-xs font-mono text-slate-400 space-y-0.5">
-            <p>Payment {state.payment.id}</p>
-            {state.payment.merchantOrderId && <p>Order {state.payment.merchantOrderId}</p>}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left text-xs space-y-2">
+            {state.payment.merchantOrderId && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 font-semibold">Order Number</span>
+                <span className="font-mono font-bold text-slate-900">{state.payment.merchantOrderId}</span>
+              </div>
+            )}
+            {state.payment.amount != null && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 font-semibold">Amount ({state.payment.currency || 'INR'})</span>
+                <span className="font-bold text-slate-900">₹{Number(state.payment.amount).toLocaleString('en-IN')}</span>
+              </div>
+            )}
+            {state.payment.providerTransactionId && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 font-semibold">HDFC Transaction ID</span>
+                <span className="font-mono font-bold text-slate-900">{state.payment.providerTransactionId}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/80">
+              <span className="text-slate-400 font-semibold">Payment Ref</span>
+              <span className="font-mono text-slate-500">{state.payment.id}</span>
+            </div>
           </div>
         )}
         <Link href={view.ctaHref} className="inline-flex rounded-xl bg-brand-scarlet px-5 py-3 text-xs font-bold uppercase tracking-wide text-white">

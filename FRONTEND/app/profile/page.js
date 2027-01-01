@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Header from '@/components/site/Header';
 import Footer from '@/components/site/Footer';
-import { apiFetch, API_BASE_URL } from '@/lib/api';
+import { apiFetch, API_BASE_URL, toUserFriendlyError } from '@/lib/api';
 
 const resolvePackageImageUrl = (raw) => {
   if (!raw || typeof raw !== 'string') return '/images/yatra_all_india_spiritual_darshan_bus_tickets_holiday_packages_9.jpg';
@@ -680,7 +680,9 @@ export default function CustomerProfilePage() {
           setAccountSuccess('');
         }, 1200);
       } else {
-        setAccountError(data.message || 'Failed to update account. Please try again.');
+        setAccountError(
+          toUserFriendlyError(res.status, data.message, 'Failed to update account. Please try again.', data.code)
+        );
       }
     } catch {
       setAccountError('Network error. Could not connect to server.');

@@ -21,7 +21,7 @@ import adminRoutes    from './routes/admin/index';
 import paymentRoutes, { processHdfcWebhook } from './routes/payments';
 import { attachOptionalUser } from './middleware/auth';
 import { prisma }     from './prisma';
-import { isDbPoolExhaustedError } from './utils/response';
+import { isDbPoolExhaustedError, ERROR_CODES, sendError } from './utils/response';
 
 export const app = express();
 
@@ -113,7 +113,7 @@ const globalLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipLocalhostOrTest,
-  message: { success: false, message: 'Too many requests. Please try again later.' },
+  message: { success: false, code: ERROR_CODES.RATE_LIMITED, message: 'Too many requests. Please try again later.' },
 });
 
 // Stricter limiter for auth endpoints to prevent brute-force
@@ -123,7 +123,7 @@ const authLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipLocalhostOrTest,
-  message: { success: false, message: 'Too many auth attempts. Please try again in 15 minutes.' },
+  message: { success: false, code: ERROR_CODES.RATE_LIMITED, message: 'Too many auth attempts. Please try again in 15 minutes.' },
 });
 
 app.use(globalLimiter);
@@ -189,7 +189,7 @@ app.use('/api/admin',    adminRoutes);
 
 // ── 404 ───────────────────────────────────────────────────────────
 app.use((_req: Request, res: Response) => {
-  res.status(404).json({ success: false, message: 'Route not found.' });
+  sendError(res, 'Route not found.', 404, ERROR_CODES.NOT_FOUND);
 });
 
 // ── Global error handler ──────────────────────────────────────────
@@ -198,24 +198,29 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   if (isDbPoolExhaustedError(err)) {
     console.error(`[error][DB_POOL_EXHAUSTED] ${err.message}`);
     res.set('Retry-After', '5');
-    res.status(503).json({
-      success: false,
-      code: 'DB_POOL_EXHAUSTED',
-      message: 'Database connections are temporarily busy. Please retry in a few seconds.',
-    });
+    sendError(
+      res,
+      'Database connections are temporarily busy. Please retry in a few seconds.',
+      503,
+      ERROR_CODES.DB_POOL_EXHAUSTED
+    );
     return;
   }
   const statusCode: number = err.statusCode || err.status || 500;
   console.error(`[error] ${err.message}`);
-  const safeMessage =
-    process.env.NODE_ENV === 'production' && statusCode >= 500
-      ? 'Internal Server Error.'
-      : err.message || 'Internal Server Error.';
-  res.status(statusCode).json({
-    success: false,
-    message: safeMessage,
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
-  });
+  if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+    sendError(res, 'Invalid JSON request payload.', 400, ERROR_CODES.BAD_REQUEST);
+    return;
+  }
+  if (statusCode === 403 && /^CORS:/i.test(String(err.message || ''))) {
+    sendError(res, 'Access denied.', 403, ERROR_CODES.FORBIDDEN);
+    return;
+  }
+  const fallback =
+    statusCode >= 500
+      ? 'Something went wrong. Please try again later.'
+      : String(err.message || 'Invalid request.');
+  sendError(res, fallback, statusCode);
 });
 
 export default app;

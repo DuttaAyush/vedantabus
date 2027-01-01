@@ -16,7 +16,12 @@ function maybeMultipart(req: Request, res: Response, next: NextFunction) {
   if (req.is('multipart/form-data')) {
     upload.single('coverImage')(req, res, (err: any) => {
       if (err) {
-        return sendError(res, err?.message || 'Invalid image upload.', 400);
+        console.error('[admin/packages upload]', err?.message || err);
+        const msg =
+          err?.code === 'LIMIT_FILE_SIZE'
+            ? 'Image file exceeds the 10 MB limit.'
+            : 'Invalid image upload. Please upload a supported image file.';
+        return sendError(res, msg, 400);
       }
       return next();
     });
@@ -106,7 +111,8 @@ router.post('/', maybeMultipart, async (req: Request, res: Response) => {
         itineraryObj.image = processedImage;
       }
     } catch (imgErr: any) {
-      return sendError(res, imgErr?.message || 'Failed to process cover image.', 400);
+      console.error('[admin/packages create coverImage]', imgErr?.message || imgErr);
+      return sendError(res, 'Failed to process cover image. Please check the file or image URL.', 400);
     }
 
     const pkg = await prisma.tourPackage.create({
@@ -194,7 +200,8 @@ router.patch('/:id', maybeMultipart, async (req: Request, res: Response) => {
           mergedItinerary.image = processedImage;
         }
       } catch (imgErr: any) {
-        return sendError(res, imgErr?.message || 'Failed to process cover image.', 400);
+        console.error('[admin/packages update coverImage]', imgErr?.message || imgErr);
+        return sendError(res, 'Failed to process cover image. Please check the file or image URL.', 400);
       }
     }
 

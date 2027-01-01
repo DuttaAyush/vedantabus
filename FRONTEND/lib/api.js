@@ -22,21 +22,43 @@ export const API_BASE_URL = resolveApiBaseUrl();
 export function toUserFriendlyError(
   status,
   rawMessage,
-  fallbackMessage = 'Something went wrong. Please try again.'
+  fallbackMessage = 'Something went wrong. Please try again.',
+  errorCode
 ) {
   const msg = String(rawMessage || '').trim();
-  if (status === 401 || status === 403 || /token|authorization|jwt|unauthorized/i.test(msg)) {
-    return 'Your session has expired. Please sign in again to continue.';
+  const code = String(errorCode || '').toUpperCase();
+  if (
+    status === 401 ||
+    status === 403 ||
+    code === 'UNAUTHORIZED' ||
+    code === 'FORBIDDEN' ||
+    /token|authorization|jwt|unauthorized/i.test(msg)
+  ) {
+    return status === 403 || code === 'FORBIDDEN'
+      ? 'You do not have permission to perform this action.'
+      : 'Your session has expired. Please sign in again to continue.';
   }
-  if (status >= 500) {
+  if (status === 429 || code === 'RATE_LIMITED') {
+    return 'Too many requests. Please wait a moment and try again.';
+  }
+  if (status === 503 || code === 'SERVICE_UNAVAILABLE' || code === 'DB_POOL_EXHAUSTED') {
+    return 'Our servers are temporarily busy. Please retry in a few seconds.';
+  }
+  if (status >= 500 || code === 'INTERNAL_ERROR') {
     return fallbackMessage;
   }
   if (
     !msg ||
-    /prisma|sql|database|hdfc request failed|not configured|gateway|socket|econn|timeout|fetch failed|stack|syntax|undefined/i.test(
+    /prisma|postgres|p20\d{2}|p10\d{2}|\bsql\b|database|hdfc request failed|not configured|gateway|socket|econn|enotfound|etimedout|fetch failed|stack|syntax|undefined|multer|sharp/i.test(
       msg
     )
   ) {
+    if (status === 404 || code === 'NOT_FOUND') {
+      return 'The requested record could not be found.';
+    }
+    if (status === 409 || code === 'CONFLICT') {
+      return 'This action conflicts with a recent update. Please refresh and try again.';
+    }
     return fallbackMessage;
   }
   return msg;

@@ -526,7 +526,7 @@ router.post(['/', '/create'], authenticateJWT, async (req: AuthRequest, res: Res
       return created;
     }).catch((txErr: any) => {
       if (txErr?.statusCode === 409) {
-        res.status(409).json({ success: false, message: txErr.message });
+        sendError(res, txErr.message, 409, 'CONFLICT');
         return null;
       }
       throw txErr;

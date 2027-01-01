@@ -1,7 +1,13 @@
 import { EventEmitter } from 'events';
 import https from 'https';
 import { Response } from 'express';
-import { sendSuccess, sendError, isDbPoolExhaustedError, sendRouteError } from '../../src/utils/response';
+import {
+  sendSuccess,
+  sendError,
+  isDbPoolExhaustedError,
+  sendRouteError,
+  ERROR_CODES,
+} from '../../src/utils/response';
 import { sendOtpEmail } from '../../src/lib/emailjs';
 
 describe('Unit: Response Helpers & EmailJS Client', () => {
@@ -25,13 +31,31 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
       });
     });
 
-    it('sendError formats standard error envelope', () => {
+    it('sendError formats standard error envelope with code and sanitizes technical leaks', () => {
       const res = createRes();
       sendError(res, 'Bad request', 400);
       expect(res.status).toHaveBeenCalledWith(400);
       expect(res.json).toHaveBeenCalledWith({
         success: false,
+        code: ERROR_CODES.BAD_REQUEST,
         message: 'Bad request',
+      });
+
+      const dbLeakRes = createRes();
+      sendError(dbLeakRes, 'Invalid `prisma.user.findUnique()` invocation in /var/app/src/routes/bookings.ts', 500);
+      expect(dbLeakRes.status).toHaveBeenCalledWith(500);
+      expect(dbLeakRes.json).toHaveBeenCalledWith({
+        success: false,
+        code: ERROR_CODES.INTERNAL_ERROR,
+        message: 'Something went wrong. Please try again later.',
+      });
+
+      const conflictRes = createRes();
+      sendError(conflictRes, 'Seat already booked', 409);
+      expect(conflictRes.json).toHaveBeenCalledWith({
+        success: false,
+        code: ERROR_CODES.CONFLICT,
+        message: 'Seat already booked',
       });
     });
 
@@ -60,6 +84,7 @@ describe('Unit: Response Helpers & EmailJS Client', () => {
       expect(res.status).toHaveBeenCalledWith(500);
       expect(res.json).toHaveBeenCalledWith({
         success: false,
+        code: ERROR_CODES.INTERNAL_ERROR,
         message: 'Failed to load data.',
       });
     });

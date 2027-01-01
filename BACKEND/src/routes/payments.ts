@@ -228,7 +228,13 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
 
     const errorMessage =
       gatewayStatus === 'FAILED' || gatewayStatus === 'CANCELLED'
-        ? payload.error_message || payload.resp_message || payload.status_description || current.providerErrorMessage || null
+        ? payload.error_message ||
+          payload.bank_error_message ||
+          payload.resp_message ||
+          payload?.txn_detail?.error_message ||
+          payload.status_description ||
+          current.providerErrorMessage ||
+          null
         : current.providerErrorMessage;
 
     const update: any = {
@@ -245,6 +251,7 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
     if (gatewayStatus === 'SUCCESS') {
       const rawAmount = payload.amount ?? payload?.content?.amount;
       const rawCurrency = payload.currency ?? payload?.content?.currency;
+      const rawOrderId = payload.order_id ?? payload?.content?.order_id;
       const amountMismatch =
         rawAmount != null &&
         rawAmount !== '' &&
@@ -253,14 +260,22 @@ async function applyGatewayOutcome(payment: any, gatewayStatus: 'SUCCESS' | 'FAI
         rawCurrency != null &&
         String(rawCurrency).trim() !== '' &&
         String(rawCurrency).trim().toUpperCase() !== String(current.currency || 'INR').toUpperCase();
+      const expectedMerchantOrderId = current.merchantOrderId ?? payment.merchantOrderId;
+      const expectedProviderOrderId = current.providerOrderId ?? payment.providerOrderId;
+      const orderMismatch =
+        rawOrderId != null &&
+        String(rawOrderId).trim() !== '' &&
+        Boolean(expectedMerchantOrderId || expectedProviderOrderId) &&
+        String(rawOrderId).trim() !== expectedMerchantOrderId &&
+        (!expectedProviderOrderId || String(rawOrderId).trim() !== expectedProviderOrderId);
 
-      if (amountMismatch || currencyMismatch) {
+      if (amountMismatch || currencyMismatch || orderMismatch) {
         return tx.payment.update({
           where: { id: current.id },
           data: {
             ...update,
             status: 'REFUND_PENDING',
-            providerErrorMessage: 'Gateway amount or currency mismatch; manual verification required.',
+            providerErrorMessage: 'Gateway order, amount, or currency mismatch; manual verification required.',
           },
         });
       }

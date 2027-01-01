@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, toUserFriendlyError } from '@/lib/api';
 
 export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
   const [mounted, setMounted] = useState(false);
@@ -113,7 +113,10 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
-        setErrors(p => ({ ...p, otp: data.message || 'Failed to send OTP. Please try again.' }));
+        setErrors(p => ({
+          ...p,
+          otp: toUserFriendlyError(res.status, data.message, 'Failed to send OTP. Please try again.', data.code),
+        }));
         return false;
       }
 
@@ -204,7 +207,14 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
         setSuccessMessage(`Welcome back, ${user.name}! Logging in...`);
         setTimeout(() => onClose(), 600);
       } else {
-        setErrors({ general: data.message || (loginMethod === 'otp' ? 'Invalid OTP. Please check and try again.' : 'Invalid email or password.') });
+        setErrors({
+          general: toUserFriendlyError(
+            res.status,
+            data.message,
+            loginMethod === 'otp' ? 'Invalid OTP. Please check and try again.' : 'Invalid email or password.',
+            data.code
+          ),
+        });
       }
     } catch {
       setErrors({ general: 'Unable to reach the server. Please try again.' });
@@ -245,7 +255,14 @@ export default function AuthModal({ isOpen, onClose, initialMode = 'login' }) {
         setSuccessMessage(`Account created for ${fullName}! Welcome aboard.`);
         setTimeout(() => onClose(), 600);
       } else {
-        setErrors({ general: data.message || 'Registration failed. Please check your details.' });
+        setErrors({
+          general: toUserFriendlyError(
+            res.status,
+            data.message,
+            'Registration failed. Please check your details.',
+            data.code
+          ),
+        });
       }
     } catch {
       setErrors({ general: 'Unable to reach the server. Please try again.' });

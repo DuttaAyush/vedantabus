@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, toUserFriendlyError } from '@/lib/api';
 
 export default function ContactForm() {
   const [formData, setFormData] = useState({
@@ -33,7 +33,9 @@ export default function ContactForm() {
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setSubmitError(data.message || 'Failed to submit inquiry. Please try again.');
+        setSubmitError(
+          toUserFriendlyError(res.status, data.message, 'Failed to submit inquiry. Please try again.', data.code)
+        );
         setIsSubmitting(false);
         return;
       }
